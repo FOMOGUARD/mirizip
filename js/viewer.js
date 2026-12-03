@@ -8,22 +8,30 @@ const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_
 function fail(msg) { const l = $('loading'); if (l) l.textContent = msg; }
 if (!window.THREE) return fail('3D 라이브러리를 불러오지 못했어요. 새로고침해 주세요.');
 
-let house;
+let house, floorUrl;
+const localId = params.get('local');
 try {
-  const r = await fetch(base + '/house.json');
-  if (!r.ok) throw new Error(r.status);
-  house = await r.json();
-} catch (e) { return fail('집 정보를 찾지 못했어요. 주소를 확인해 주세요.'); }
+  if (localId) {
+    // 내가 만든 집: 이 브라우저의 저장소에서 읽어요
+    const rec = typeof MirijipStore !== 'undefined' && await MirijipStore.get(localId);
+    if (!rec) throw new Error('none');
+    house = rec.house; floorUrl = URL.createObjectURL(rec.image);
+  } else {
+    const r = await fetch(base + '/house.json');
+    if (!r.ok) throw new Error(r.status);
+    house = await r.json(); floorUrl = base + '/' + house.floor.image;
+  }
+} catch (e) { return fail(localId ? '이 브라우저에서 저장된 집을 찾지 못했어요. 만든 브라우저에서 열어주세요.' : '집 정보를 찾지 못했어요. 주소를 확인해 주세요.'); }
 
 // ---------- 옆 패널 ----------
 document.title = house.name + ' 3D 둘러보기 | 미리집';
 $('title').textContent = house.name + ' 3D 둘러보기';
-$('src').textContent = [house.complex, house.source].filter(Boolean).join(', ') + (house.source ? '로 만든 모델이에요.' : '');
+$('src').textContent = [house.complex, house.source].filter(Boolean).join(', ') + (house.source ? '(으)로 만든 모델이에요.' : '');
 if (house.exclusiveAreaM2) {
   $('area').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡';
   $('pyeong').textContent = '주거전용, 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
 }
-$('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.';
+$('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
 rooms.forEach((r, i) => {
   const tr = document.createElement('tr');
@@ -67,7 +75,7 @@ const sun2 = new THREE.DirectionalLight(0xffffff, .25); sun2.position.set(5, 6, 
 
 const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
 const floorMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
-new THREE.TextureLoader().load(base + '/' + house.floor.image, t => {
+new THREE.TextureLoader().load(floorUrl, t => {
   t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   floorMat.map = t; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
 });
@@ -160,6 +168,7 @@ let mode = 'ov', measuring = false, low = false, ovPos = null;
 const st = house.start || { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
 const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05 };
 P.yaw = Math.atan2(-(wx(st.lookAtMm[0]) - P.x), -(wz(st.lookAtMm[1]) - P.z));
+placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -185,16 +194,19 @@ btn.ov.onclick = () => setMode('ov'); btn.fp.onclick = () => setMode('fp'); btn.
 tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => setLow(!low);
 hintEl.innerHTML = HINTS.ov;
 
+function placeNear(x, z) {
+  for (let a = 0; a < 40; a++) for (let k = 0; k < 8; k++) {
+    const ang = k * Math.PI / 4, rr = a * .08, nx = x + Math.cos(ang) * rr, nz = z + Math.sin(ang) * rr;
+    if (free(nx, nz)) { P.x = nx; P.z = nz; return; }
+  }
+}
 function goRoom(i) {
   const x = wx(rooms[i].posMm[0]), z = wz(rooms[i].posMm[1]);
   if (mode === 'ov') {
     const off = camera.position.clone().sub(orbit.target); off.setLength(Math.min(off.length(), 6.5));
     orbit.target.set(x, 0, z); camera.position.copy(orbit.target).add(off);
   } else {
-    search: for (let a = 0; a < 24; a++) for (let k = 0; k < 8; k++) {
-      const ang = k * Math.PI / 4, rr = a * .08, nx = x + Math.cos(ang) * rr, nz = z + Math.sin(ang) * rr;
-      if (free(nx, nz)) { P.x = nx; P.z = nz; break search; }
-    }
+    placeNear(x, z);
   }
   if (innerWidth <= 760) view.scrollIntoView({ behavior: 'smooth' });
 }

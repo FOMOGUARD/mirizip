@@ -21,7 +21,7 @@
     <p class="lead">분양 팸플릿의 평면도를 3D 집으로 바꿔 드려요. 모델하우스에 못 가도 방 구조와 크기를 직접 걸어다니며 확인할 수 있어요.</p>
     <div class="ctas">
       <a class="btn primary" href="viewer.html?house=samples/goyang-55a">예시 집 둘러보기</a>
-      <span class="btn ghost" aria-disabled="true">내 평면도로 만들기 <small>준비 중</small></span>
+      <a class="btn ghost" href="create.html">내 평면도로 만들기</a>
     </div>
   </div>
   <a class="hero-pic" href="viewer.html?house=samples/goyang-55a" aria-label="예시 집 3D로 열기">
@@ -32,10 +32,16 @@
 <section class="band how" id="how">
   <h2>세 단계면 충분해요</h2>
   <ol class="steps">
-    <li><b>1</b><h3>평면도 올리기</h3><p>LH나 분양 사무소에서 받은 팸플릿 PDF, 또는 평면도 사진을 올려요.</p></li>
+    <li><b>1</b><h3>평면도 올리기</h3><p>LH나 분양 사무소에서 받은 팸플릿 PDF, 또는 평면도 사진을 올려요. <a href="create.html">지금 해보기</a></p></li>
     <li><b>2</b><h3>치수 하나 입력</h3><p>도면에 적힌 치수 하나(예: 3,800mm)만 알려주면 실제 크기로 맞춰요.</p></li>
     <li><b>3</b><h3>3D로 걸어보기</h3><p>1인칭, 3인칭으로 집 안을 걷고 줄자로 방 크기를 재요.</p></li>
   </ol>
+</section>
+
+<section class="band mine" id="mine" hidden>
+  <h2>내가 만든 집</h2>
+  <p class="sub">이 브라우저에 저장된 집이에요.</p>
+  <ul class="mylist" id="mylist"></ul>
 </section>
 
 <section class="band samples" id="samples">
@@ -53,5 +59,24 @@
 <footer class="band foot">
   <p>미리집이 만든 3D 집은 팸플릿 평면도를 바탕으로 한 근사 모델이에요. 실제 시공과 수 cm 차이가 날 수 있으니 계약이나 가구 주문 전에는 실측을 꼭 확인하세요.</p>
 </footer>
+<script src="js/store.js"></script>
+<script>
+(async () => {
+  try {
+    const list = (await MirijipStore.list()).sort((a, b) => b.created - a.created);
+    if (!list.length) return;
+    const ul = document.getElementById('mylist');
+    list.forEach(r => {
+      const li = document.createElement('li'), a = document.createElement('a'), d = document.createElement('button');
+      a.href = 'viewer.html?local=' + encodeURIComponent(r.id);
+      a.textContent = r.house.name + (r.house.complex ? ' · ' + r.house.complex : '');
+      d.type = 'button'; d.textContent = '삭제';
+      d.onclick = async () => { if (d.dataset.sure) { await MirijipStore.remove(r.id); li.remove(); if (!ul.children.length) document.getElementById('mine').hidden = true; } else { d.dataset.sure = 1; d.textContent = '정말 삭제'; } };
+      li.append(a, d); ul.appendChild(li);
+    });
+    document.getElementById('mine').hidden = false;
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>

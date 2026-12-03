@@ -16,7 +16,8 @@ h1{font-size:clamp(32px,4.6vw,52px);line-height:1.12;letter-spacing:-.02em;margi
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;font-weight:700;font-size:16px;text-decoration:none}
 .btn.primary{background:var(--acc);color:#fff}
 .btn.primary:hover{filter:brightness(1.08)}
-.btn.ghost{border:1px solid var(--line);color:var(--mute);background:var(--bg);cursor:not-allowed}
+.btn.ghost{border:1px solid var(--line);color:var(--ink);background:var(--bg)}
+.btn.ghost:hover{border-color:var(--acc);color:var(--acc)}
 .btn small{font-size:12px;font-weight:500;background:var(--chip);padding:2px 8px;border-radius:99px}
 .hero-pic{display:block;border-radius:16px;overflow:hidden;background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.08)}
 .hero-pic img{width:100%;height:auto}
@@ -39,3 +40,11 @@ h3{font-size:19px;margin:0 0 6px;font-weight:700}
 .card{grid-template-columns:minmax(0,1fr)}
 .top nav{gap:14px}
 }
+.steps a{color:var(--acc);font-weight:700}
+.sub{color:var(--mute);margin:-14px 0 16px}
+.mylist{list-style:none;margin:0;padding:0;max-width:1000px}
+.mylist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mylist a{color:var(--ink);font-weight:700;text-decoration:none}
+.mylist a:hover{color:var(--acc)}
+.mylist button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--mute);border-radius:8px;padding:6px 12px;cursor:pointer}
+[hidden]{display:none!important}
