@@ -184,6 +184,9 @@ async function finishAuto() {
   let ocr = [];
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
+  S.table = await readAreaTable(S.page);
+  if (S.table) for (const r of S.rooms) { const v = S.table.rooms[normName(r.name)]; if (v) { r.area = v; r.fromPdf = true; } }
+  if (S.table && !$('hArea').value) { const ex = S.table.house.find(([k]) => k === '주거전용'); if (ex) $('hArea').value = ex[1]; }
   prog(4, 'ok', S.rooms.length ? `${S.rooms.length}곳` : '못 읽었어요');
   if (!$('hName').value) $('hName').value = S.fileName ? S.fileName.slice(0, 40) : '우리 집';
   S.busy = false; $('sum').hidden = false;
@@ -201,6 +204,7 @@ function summarize() {
   const rows = [
     ['창문', n('window') + '개'], ['문', n('door') + n('entry') + '개'],
     ['붙박이 설비', fx || '찾지 못했어요'],
+    ...(S.table ? [['PDF 면적 표', `방 ${S.rooms.filter(r => r.fromPdf).length}곳 면적을 표에서 가져왔어요`]] : []),
     ['방', S.rooms.length ? S.rooms.map(r => r.name + (r.area ? ` ${r.area.toFixed(1)}㎡` : '')).join(', ') : '이름을 읽지 못했어요']
   ];
   const ul = $('sumList'); ul.innerHTML = '';
@@ -226,6 +230,56 @@ function calUpdate() {
 }
 $('s3next').onclick = () => { prog(1, 'ok', '직접 맞춤'); finishAuto(); };
 
+// ---------- PDF 글자 층에서 면적 표 읽기 ----------
+// 분양 팸플릿 PDF에는 '실별면적' 표가 글자로 들어 있는 경우가 많아요. 그림을 읽는 것보다 정확해요.
+const HOUSE_KEYS = ['주거전용', '주거공용', '기타공용', '주차장', '계약면적', '발코니계', '초과발코니', '서비스면적'];
+const normName = t => t.replace(/\s+/g, '').replace(/[·∙ㆍ]/g, '/');
+async function readAreaTable(page) {
+  if (!page) return null;
+  let tc; try { tc = await page.getTextContent(); } catch (e) { return null; }
+  const items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] }));
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    const ln = lines.find(l => Math.abs(l.y - it.y) < 2.5);
+    if (ln) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
+  }
+  const rooms = {}, house = [];
+  for (const ln of lines) {
+    ln.items.sort((a, b) => a.x - b.x);
+    const toks = ln.items.flatMap(it => it.s.split(/\s+/));
+    let name = '', skip = false;
+    for (const t of toks) {
+      const num = /^\d{1,3}(,\d{3})*\.\d{1,4}(㎡|m2)?$/.test(t);
+      if (num) {
+        if (name && !skip) {
+          const k = normName(name), v = parseFloat(t.replace(/,/g, ''));
+          if (HOUSE_KEYS.includes(k)) house.push([k, v]);
+          else if (k !== '계' && k !== '합계' && v > 0 && v < 80 && !(k in rooms)) rooms[k] = v;
+          skip = true;
+        }
+        name = '';
+      } else if (/면적$|^구분$|^세대$/.test(t)) { name = ''; skip = false; }
+      else if (/^[가-힣/·]+\d?$/.test(t) || (/^\d$/.test(t) && name)) { if (skip) { skip = false; } name += t; }
+      else { name = ''; skip = false; }
+    }
+  }
+  return Object.keys(rooms).length || house.length ? { rooms, house } : null;
+}
+function applyAreaTable(house, tbl) {
+  if (!tbl) return 0;
+  let n = 0;
+  for (const r of house.rooms) {
+    const v = tbl.rooms[normName(r.name)];
+    if (v) { r.areaM2 = v; n++; }
+  }
+  if (tbl.house.length) house.areas = tbl.house.map(([k, v]) => [k, String(v)]);
+  const ex = tbl.house.find(([k]) => k === '주거전용');
+  if (ex && !house.exclusiveAreaM2) house.exclusiveAreaM2 = ex[1];
+  if (n) house.note += ' 방 면적은 PDF에 적힌 실별면적 표 값이에요.';
+  return n;
+}
+
 // ---------- 저장하고 3D로 보기 ----------
 $('toEdit').onclick = () => show(4);
 $('saveForm').onsubmit = async e => {
@@ -237,6 +291,7 @@ $('saveForm').onsubmit = async e => {
       name: $('hName').value.trim(), complex: $('hComplex').value.trim(),
       ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null
     });
+    applyAreaTable(house, S.table);
     const [x0, y0, x1, y1] = house.floor.cropPx;
     const fl = document.createElement('canvas'); fl.width = x1 - x0; fl.height = y1 - y0;
     fl.getContext('2d').drawImage(S.plan, x0, y0, fl.width, fl.height, 0, 0, fl.width, fl.height);

@@ -88,7 +88,7 @@ const MirijipAuto = (() => {
   }
   function findTick(P, x, cy, th, dir, limit) {
     // x에서 dir 방향으로 가며, 세로로 길게(글자 키의 2배 이상) 이어진 어두운 선을 찾아요
-    const { W, H, gray } = P, need = Math.max(6, th * 2), y0 = Math.max(0, Math.round(cy - th * 4)), y1 = Math.min(H - 1, Math.round(cy + th * 4));
+    const { W, H, gray } = P, need = Math.max(6, th * 1.4), y0 = Math.max(0, Math.round(cy - th * 4)), y1 = Math.min(H - 1, Math.round(cy + th * 4));
     for (let k = 0; k < limit; k++) {
       const xx = Math.round(x + dir * k); if (xx < 0 || xx >= W) return null;
       let run = 0, best = 0;
@@ -132,17 +132,28 @@ const MirijipAuto = (() => {
   }
 
   // ---------- 2. 벽 ----------
-  function walls(P, thr = 60, k = 7) {
+  function walls(P, thr = 60, k = 7, gap = 40) {
     const { W, H, gray } = P; let m = new Uint8Array(W * H);
     for (let i = 0; i < m.length; i++) m[i] = gray[i] < thr ? 1 : 0;
     m = open(m, W, H, k);
     // 집 밖의 작은 조각(치수선 눈금 등)은 지워요
     const { lab, comps } = components(m, W, H);
     if (comps.length) {
-      // 큰 덩어리들이 차지하는 범위를 집으로 보고, 그 밖의 조각은 버려요
-      const big = comps.reduce((a, b) => a.n > b.n ? a : b), pad = Math.max(W, H) * .015;
-      let X0 = W, Y0 = H, X1 = 0, Y1 = 0;
-      for (const c of comps) if (c.n >= big.n * .08) { X0 = Math.min(X0, c.x0); Y0 = Math.min(Y0, c.y0); X1 = Math.max(X1, c.x1); Y1 = Math.max(Y1, c.y1); }
+      // 가장 큰 벽 덩어리에서 시작해, 가까이 붙은 큰 덩어리만 이어서 집으로 봐요
+      // (페이지의 다른 그림, 예를 들어 단지 조감도나 입체 그림은 멀리 떨어져 있어서 빠져요)
+      const big = comps.reduce((a, b) => a.n > b.n ? a : b), pad = Math.max(W, H) * .006;
+      let X0 = big.x0, Y0 = big.y0, X1 = big.x1, Y1 = big.y1, grew = true;
+      const used = new Set([big.id]);
+      while (grew) {
+        grew = false;
+        for (const c of comps) {
+          if (used.has(c.id) || c.n < big.n * .03) continue;
+          if (c.x0 < X1 + gap && c.x1 > X0 - gap && c.y0 < Y1 + gap && c.y1 > Y0 - gap) {
+            used.add(c.id); grew = true;
+            X0 = Math.min(X0, c.x0); Y0 = Math.min(Y0, c.y0); X1 = Math.max(X1, c.x1); Y1 = Math.max(Y1, c.y1);
+          }
+        }
+      }
       const keep = new Uint8Array(comps.length + 1);
       for (const c of comps) keep[c.id] = (c.n >= big.n * .002 && c.x0 > X0 - pad && c.x1 < X1 + pad && c.y0 > Y0 - pad && c.y1 < Y1 + pad) ? 1 : 0;
       for (let i = 0; i < m.length; i++) if (m[i] && !keep[lab[i]]) m[i] = 0;
@@ -244,10 +255,18 @@ const MirijipAuto = (() => {
     for (let i = 0; i < light.length; i++) if (edge[i]) light[i] = 0;
     const k = Math.max(3, Math.round(90 / mmPerPx) | 1);
     light = open(light, W, H, k); dark = open(dark, W, H, k);
+    // 어두운 타일 욕실용: 조금 덜 하얀(음영 있는) 설비도 잡아요. 주변이 어두울 때만 써요.
+    let soft = new Uint8Array(W * H), edge2 = new Uint8Array(W * H);
+    for (let i = 0; i < soft.length; i++) { edge2[i] = mn[i] < 150 ? 1 : 0; }
+    edge2 = runs(runs(edge2, W, H, 1, true, false), W, H, 1, false, false);
+    for (let i = 0; i < soft.length; i++) if (!wall[i] && !out[i] && !block[i] && !edge2[i] && inB(i) && mn[i] >= 185 && sat[i] <= 8 && !light[i]) soft[i] = 1;
+    for (let i = 0; i < soft.length; i++) if (light[i]) soft[i] = 1;
+    soft = open(close(soft, W, H, 3), W, H, k);
     const res = [];
-    for (const [m, tone] of [[light, 'light'], [dark, 'dark']]) {
+    for (const [m, tone] of [[light, 'light'], [dark, 'dark'], [soft, 'soft']]) {
       const { lab, comps } = components(m, W, H);
       for (const c of comps) {
+        if (tone === 'soft' && res.some(f => f.rect[0] < c.x1 && f.rect[2] > c.x0 && f.rect[1] < c.y1 && f.rect[3] > c.y0)) continue;
         const wmm = (c.x1 - c.x0) * mmPerPx, hmm = (c.y1 - c.y0) * mmPerPx, L = Math.max(wmm, hmm), D = Math.min(wmm, hmm);
         const area = c.n * A / 1e6, fill = c.n / ((c.x1 - c.x0) * (c.y1 - c.y0));
         if (area < .07 || area > 6 || D < 220 || D > 3500 || fill < .25) continue;
@@ -256,10 +275,13 @@ const MirijipAuto = (() => {
         for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (lab[y * W + x] === c.id) sub[(y - c.y0) * sw + x - c.x0] = 1;
         const minA = Math.max(4, (150 / mmPerPx) ** 2);
         const parts = rects(sub, sw, c.y1 - c.y0, minA).map(r => [r[0] + c.x0, r[1] + c.y0, r[2] + c.x0, r[3] + c.y0]);
-        res.push({ rect: [c.x0, c.y0, c.x1, c.y1], parts, tone, L, D, area, fill, ring: ring(P, wall, c, mmPerPx) });
+        const rg = ring(P, wall, c, mmPerPx);
+        if (tone === 'soft' && rg.bright > 190) continue;
+        res.push({ rect: [c.x0, c.y0, c.x1, c.y1], parts, tone: tone === 'soft' ? 'light' : tone, L, D, area, fill, ring: rg });
       }
     }
     for (const f of res) f.kind = classify(f, wall, P, mmPerPx);
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.fxAll = res.map(f => f.kind + ' ' + f.tone + ' ' + Math.round(f.L) + 'x' + Math.round(f.D) + ' r' + f.ring.sat.toFixed(0) + '/' + f.ring.bright.toFixed(0) + ' @' + f.rect + ' ' + (f.dd || ''));
     // 주방 상판 모서리에 붙은 작은 조각은 상판의 일부로 합쳐요
     const near = Math.round(150 / mmPerPx);
     for (const f of res) {
@@ -298,6 +320,18 @@ const MirijipAuto = (() => {
     }
     return n ? { sat: s / n, bright: b / n } : { sat: 99, bright: 0 };
   }
+  // 사각형 한 변에서 바깥쪽으로 가장 가까운 벽까지 거리(px)
+  function wallDist(wall, P, at, a0, a1, dx, dy) {
+    const { W, H } = P; let best = 1e9;
+    for (let a = a0; a < a1; a += 2) {
+      for (let k = 1; k < 80; k++) {
+        const x = dx ? at + dx * k : a, y = dy ? at + dy * k : a;
+        if (x < 0 || y < 0 || x >= W || y >= H) break;
+        if (wall[y * W + x]) { if (k < best) best = k; break; }
+      }
+    }
+    return best;
+  }
   function classify(f, wall, P, mmPerPx) {
     if (f.tone === 'dark') return f.area >= .1 ? 'shaft' : null;
     const wet = f.ring.sat < 22;   // 주변이 무채색 타일이면 욕실·현관 같은 곳
@@ -305,7 +339,25 @@ const MirijipAuto = (() => {
     if (L >= 1900 && D <= 1000) return 'counter';   // 욕조보다 긴 건 주방 상판
     if (wet) {
       if (L >= 1150 && D >= 600 && f.fill > .6) return 'tub';
-      if (L >= 450 && L <= 850 && D >= 300 && D <= 560) return 'toilet';
+      if (L >= 300 && L <= 850 && D >= 220 && D <= 560) {
+        // 변기는 긴 쪽이 벽과 수직, 세면대는 긴 쪽이 벽과 나란해요
+        const [x0, y0, x1, y1] = f.rect, horiz = (x1 - x0) >= (y1 - y0);
+        const d = { l: wallDist(wall, P, x0, y0, y1, -1, 0), r: wallDist(wall, P, x1, y0, y1, 1, 0), t: wallDist(wall, P, y0, x0, x1, 0, -1), b: wallDist(wall, P, y1, x0, x1, 0, 1) };
+        const ends = horiz ? ['l', 'r'] : ['t', 'b'], endNear = ends.reduce((a, b) => d[a] <= d[b] ? a : b);
+        const anyNear = Object.keys(d).reduce((a, b) => d[a] <= d[b] ? a : b);
+        const near = d[anyNear] <= 4 ? anyNear : (d[endNear] * mmPerPx <= 400 ? endNear : anyNear), gap = d[near];
+        // 세면대는 벽에 딱 붙어 있고, 변기는 물탱크만큼 벽에서 떨어져 그려져요
+        if (gap <= 4) return f.fill > .95 ? null : (D >= 280 ? 'basin' : null);
+        if (gap * mmPerPx <= 400) {
+          const r = f.rect.slice();
+          if (near === 'l') r[0] -= gap; else if (near === 'r') r[2] += gap; else if (near === 't') r[1] -= gap; else r[3] += gap;
+          const tank = near === 'l' ? [r[0], f.rect[1], f.rect[0], f.rect[3]] : near === 'r' ? [f.rect[2], f.rect[1], r[2], f.rect[3]] : near === 't' ? [f.rect[0], r[1], f.rect[2], f.rect[1]] : [f.rect[0], f.rect[3], f.rect[2], r[3]];
+          f.rect = r; f.parts = [...f.parts, tank];
+          return 'toilet';
+        }
+        if (D >= 280) return 'basin';
+        return null;
+      }
       if (D < 480 && L >= 800) return 'cabinet';
       if (L <= 1000 && D >= 300) return 'basin';
       return null;
@@ -411,7 +463,7 @@ const MirijipAuto = (() => {
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
   function analyze(plan, mmPerPx) {
-    const P = pixels(plan), wall = walls(P), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
+    const P = pixels(plan), wall = walls(P, 60, 7, Math.round(2500 / mmPerPx)), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
     const out = outside(P, wall), opens = openings(P, wall, out, mmPerPx);
     const fx = fixtures(P, wall, out, opens, mmPerPx, bb);
     return { P, wall, bb, out, opens, fx };
