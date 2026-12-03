@@ -1,0 +1,439 @@
+// 미리집 자동 분석: 평면도 그림 한 장에서 축척, 벽, 창문·문, 붙박이 설비, 방을 찾아요.
+// 모두 브라우저 안에서 계산하고, 글자 읽기(OCR)는 tesseract.js를 써요.
+const MirijipAuto = (() => {
+  const TESS = {
+    workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+    langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/'
+  };
+  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실'];
+
+  // ---------- 그림 도우미 ----------
+  function pixels(canvas) {
+    const W = canvas.width, H = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+    const gray = new Uint8Array(W * H), mn = new Uint8Array(W * H), sat = new Uint8Array(W * H);
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+      const r = d[j], g = d[j + 1], b = d[j + 2], lo = Math.min(r, g, b), hi = Math.max(r, g, b);
+      gray[i] = (r * 299 + g * 587 + b * 114) / 1000; mn[i] = lo; sat[i] = hi - lo;
+    }
+    return { W, H, gray, mn, sat };
+  }
+  // 한 방향으로 길이 2r+1 창을 훑어 모두(all)/하나라도(any) 1이면 1 — 침식·팽창에 써요
+  function runs(src, W, H, r, horiz, all) {
+    const out = new Uint8Array(W * H), n = 2 * r + 1, L = horiz ? H : W, M = horiz ? W : H;
+    for (let a = 0; a < L; a++) {
+      let cnt = 0;
+      for (let b = -r; b < M + r; b++) {
+        const inn = b + r, outb = b - r - 1;
+        if (inn >= 0 && inn < M) cnt += src[horiz ? a * W + inn : inn * W + a];
+        if (outb >= 0 && outb < M) cnt -= src[horiz ? a * W + outb : outb * W + a];
+        if (b >= 0 && b < M) out[horiz ? a * W + b : b * W + a] = all ? (cnt === n ? 1 : 0) : (cnt > 0 ? 1 : 0);
+      }
+    }
+    return out;
+  }
+  function open(m, W, H, k) {
+    const r = (k - 1) >> 1; if (r <= 0) return m;
+    m = runs(m, W, H, r, true, true); m = runs(m, W, H, r, false, true);
+    m = runs(m, W, H, r, true, false); return runs(m, W, H, r, false, false);
+  }
+  function close(m, W, H, k) {
+    const r = (k - 1) >> 1; if (r <= 0) return m;
+    m = runs(m, W, H, r, true, false); m = runs(m, W, H, r, false, false);
+    m = runs(m, W, H, r, true, true); return runs(m, W, H, r, false, true);
+  }
+  // 연결된 덩어리 찾기 (4방향)
+  function components(m, W, H) {
+    const lab = new Int32Array(W * H), comps = [], st = new Int32Array(W * H);
+    for (let s = 0; s < m.length; s++) {
+      if (!m[s] || lab[s]) continue;
+      const id = comps.length + 1; let sp = 0, n = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+      st[sp++] = s; lab[s] = id;
+      while (sp) {
+        const p = st[--sp], x = p % W, y = (p - x) / W; n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = id; st[sp++] = p - 1; }
+        if (x < W - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = id; st[sp++] = p + 1; }
+        if (y > 0 && m[p - W] && !lab[p - W]) { lab[p - W] = id; st[sp++] = p - W; }
+        if (y < H - 1 && m[p + W] && !lab[p + W]) { lab[p + W] = id; st[sp++] = p + W; }
+      }
+      comps.push({ id, n, x0, y0, x1: x1 + 1, y1: y1 + 1 });
+    }
+    return { lab, comps };
+  }
+  function rects(mask, W, H, minArea = 6) {
+    const used = new Uint8Array(W * H), out = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W;) {
+      const i = y * W + x;
+      if (mask[i] && !used[i]) {
+        let x2 = x; while (x2 < W && mask[y * W + x2] && !used[y * W + x2]) x2++;
+        let y2 = y + 1;
+        grow: for (; y2 < H; y2++) for (let k = x; k < x2; k++) if (!mask[y2 * W + k] || used[y2 * W + k]) break grow;
+        for (let yy = y; yy < y2; yy++) used.fill(1, yy * W + x, yy * W + x2);
+        if ((x2 - x) * (y2 - y) >= minArea) out.push([x, y, x2, y2]);
+        x = x2;
+      } else x++;
+    }
+    return out;
+  }
+
+  // ---------- 1. 축척: 치수 숫자를 읽고 양쪽 눈금 사이 거리와 맞춰요 ----------
+  let tessWorker = null;
+  async function worker(lang) {
+    if (!window.Tesseract) throw new Error('글자 읽기 도구를 불러오지 못했어요.');
+    if (tessWorker && tessWorker.lang === lang) return tessWorker.w;
+    if (tessWorker) await tessWorker.w.terminate();
+    const w = await Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
+    tessWorker = { lang, w }; return w;
+  }
+  function findTick(P, x, cy, th, dir, limit) {
+    // x에서 dir 방향으로 가며, 세로로 길게(글자 키의 2배 이상) 이어진 어두운 선을 찾아요
+    const { W, H, gray } = P, need = Math.max(6, th * 2), y0 = Math.max(0, Math.round(cy - th * 4)), y1 = Math.min(H - 1, Math.round(cy + th * 4));
+    for (let k = 0; k < limit; k++) {
+      const xx = Math.round(x + dir * k); if (xx < 0 || xx >= W) return null;
+      let run = 0, best = 0;
+      for (let y = y0; y <= y1; y++) { if (gray[y * W + xx] < 120) { run++; if (run > best) best = run; } else run = 0; }
+      if (best >= need) {
+        let e = xx; while (e + dir >= 0 && e + dir < W && colDark(P, e + dir, y0, y1) >= need) e += dir;
+        return (xx + e) / 2;
+      }
+    }
+    return null;
+  }
+  function colDark(P, x, y0, y1) {
+    let run = 0, best = 0;
+    for (let y = y0; y <= y1; y++) { if (P.gray[y * P.W + x] < 120) { run++; if (run > best) best = run; } else run = 0; }
+    return best;
+  }
+  async function readScale(hi, onStep) {
+    onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
+    const w = await worker('eng');
+    await w.setParameters({ tessedit_char_whitelist: '0123456789,()', tessedit_pageseg_mode: '11' });
+    const { data } = await w.recognize(hi);
+    const P = pixels(hi), cands = [];
+    for (const wd of data.words || []) {
+      const t = wd.text.replace(/[()]/g, ''); if (!/^\d{1,2},\d{3}$|^\d{3,5}$/.test(t)) continue;
+      const v = +t.replace(',', ''); if (v < 500 || v > 20000 || wd.confidence < 55) continue;
+      const b = wd.bbox, bw = b.x1 - b.x0, th = b.y1 - b.y0; if (bw < th) continue;
+      const cy = (b.y0 + b.y1) / 2, lim = Math.max(200, th * 60);
+      const L = findTick(P, b.x0 - 2, cy, th, -1, lim), R = findTick(P, b.x1 + 2, cy, th, 1, lim);
+      if (L == null || R == null) continue;
+      const px = R - L; if (px < th * 4) continue;
+      cands.push({ v, px, k: v / px, paren: wd.text.includes('(') });
+    }
+    if (cands.length < 2) return { ok: false, cands };
+    const ks = cands.map(c => c.k).sort((a, b) => a - b), med = ks[ks.length >> 1];
+    const good = cands.filter(c => Math.abs(c.k / med - 1) < .03);
+    if (good.length < 2) return { ok: false, cands };
+    const sumV = good.reduce((s, c) => s + c.v, 0), sumP = good.reduce((s, c) => s + c.px, 0);
+    return { ok: true, mmPerPx: sumV / sumP, used: good.length, cands };
+  }
+
+  // ---------- 2. 벽 ----------
+  function walls(P, thr = 60, k = 7) {
+    const { W, H, gray } = P; let m = new Uint8Array(W * H);
+    for (let i = 0; i < m.length; i++) m[i] = gray[i] < thr ? 1 : 0;
+    m = open(m, W, H, k);
+    // 집 밖의 작은 조각(치수선 눈금 등)은 지워요
+    const { lab, comps } = components(m, W, H);
+    if (comps.length) {
+      // 큰 덩어리들이 차지하는 범위를 집으로 보고, 그 밖의 조각은 버려요
+      const big = comps.reduce((a, b) => a.n > b.n ? a : b), pad = Math.max(W, H) * .015;
+      let X0 = W, Y0 = H, X1 = 0, Y1 = 0;
+      for (const c of comps) if (c.n >= big.n * .08) { X0 = Math.min(X0, c.x0); Y0 = Math.min(Y0, c.y0); X1 = Math.max(X1, c.x1); Y1 = Math.max(Y1, c.y1); }
+      const keep = new Uint8Array(comps.length + 1);
+      for (const c of comps) keep[c.id] = (c.n >= big.n * .002 && c.x0 > X0 - pad && c.x1 < X1 + pad && c.y0 > Y0 - pad && c.y1 < Y1 + pad) ? 1 : 0;
+      for (let i = 0; i < m.length; i++) if (m[i] && !keep[lab[i]]) m[i] = 0;
+    }
+    return m;
+  }
+  function bbox(m, W, H) {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < x0 ? null : [x0, y0, x1 + 1, y1 + 1];
+  }
+  // 집 바깥: 그림 가장자리에서 하얀 바탕을 따라 채워요
+  function outside(P, wall) {
+    const { W, H, mn, sat } = P, o = new Uint8Array(W * H), st = new Int32Array(W * H); let sp = 0;
+    const ok = i => !o[i] && !wall[i] && mn[i] >= 243 && sat[i] <= 8;
+    const push = i => { if (ok(i)) { o[i] = 1; st[sp++] = i; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (sp) {
+      const p = st[--sp], x = p % W;
+      if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (p >= W) push(p - W); if (p < W * (H - 1)) push(p + W);
+    }
+    return o;
+  }
+
+  // ---------- 3. 창문과 문: 같은 줄에 놓인 두 벽 사이의 틈 ----------
+  function openings(P, wall, out, mmPerPx) {
+    const { W, H } = P, found = [], mm = v => v * mmPerPx;
+    const rs = rects(wall, W, H, 20).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) * mmPerPx >= 60);
+    const isOut = (x, y) => x < 0 || y < 0 || x >= W || y >= H || out[(y | 0) * W + (x | 0)];
+    const wallFrac = (x0, y0, x1, y1) => { let c = 0, n = 0; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { n++; c += wall[y * W + x]; } return n ? c / n : 0; };
+    for (const r of rs) {
+      const w = r[2] - r[0], h = r[3] - r[1];
+      if (Math.max(w, h) * mmPerPx < 150) continue;
+      const ors = Math.max(w, h) < Math.min(w, h) * 2 ? [true, false] : [w >= h];
+      for (const horiz of ors) for (const dir of [1, -1]) {
+        // 벽 끝 단면에서 실제 벽 두께(띠)를 다시 재요 (잘게 쪼개진 조각이어도 괜찮게)
+        const e = dir > 0 ? (horiz ? r[2] - 1 : r[3] - 1) : (horiz ? r[0] : r[1]);
+        const c0 = Math.round(horiz ? (r[1] + r[3] - 1) / 2 : (r[0] + r[2] - 1) / 2);
+        const at = (along, across) => horiz ? wall[across * W + along] : wall[along * W + across];
+        let a0 = c0, a1 = c0;
+        while (a0 - 1 >= 0 && at(e, a0 - 1)) a0--;
+        while (a1 + 1 < (horiz ? H : W) && at(e, a1 + 1)) a1++;
+        a1++;
+        const t = a1 - a0;
+        if (t * mmPerPx < 100 || t * mmPerPx > 450) continue;
+        let s = e + dir, g = 0, hit = false;
+        const maxG = 4600 / mmPerPx, inner0 = a0 + 1, inner1 = a1 - 1;
+        for (; g < maxG; g++, s += dir) {
+          if (s < 0 || s >= (horiz ? W : H)) break;
+          let c = 0; for (let a = inner0; a < inner1; a++) c += at(s, a);
+          if (c >= (inner1 - inner0) * .6) { hit = true; break; }
+          if (c > 0 && g === 0) break;
+        }
+        if (!hit || mm(g) < 550) continue;
+        const lo = dir > 0 ? e + 1 : s + 1, hi = lo + g;
+        const rect = horiz ? [lo, a0, hi, a1] : [a0, lo, a1, hi];
+        // 바깥쪽인지 확인: 틈 가운데에서 벽 양옆으로 조금 떨어진 곳
+        const cx = (rect[0] + rect[2]) / 2, cy = (rect[1] + rect[3]) / 2, off = t / 2 + 400 / mmPerPx;
+        let sideA = 0, sideB = 0;
+        for (const f of [-.3, 0, .3]) {
+          const px = horiz ? cx + f * (rect[2] - rect[0]) : cx, py = horiz ? cy : cy + f * (rect[3] - rect[1]);
+          if (horiz ? isOut(px, cy - off) : isOut(cx - off, py)) sideA++;
+          if (horiz ? isOut(px, cy + off) : isOut(cx + off, py)) sideB++;
+        }
+        if (sideA >= 2 && sideB >= 2) continue;          // 양쪽 다 바깥이면 틈이 아니라 그냥 바깥이에요
+        // 틈 안에 창틀 선이 있는지, 바깥 하늘인지 봐요
+        let dk = 0, of = 0, nn = 0;
+        for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) { const i = y * W + x; nn++; if (P.gray[i] < 150) dk++; if (out[i]) of++; }
+        const darkFrac = dk / nn, outFrac = of / nn;
+        if (outFrac > .5 && darkFrac < .02) continue;
+        const len = mm(g), ext = sideA >= 2 || sideB >= 2;
+        const kind = !ext ? 'door' : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
+        if (kind === 'door' && (len > 1300 || len < 600)) continue;
+        const ov = f => { const ix = Math.min(f.rect[2], rect[2]) - Math.max(f.rect[0], rect[0]), iy = Math.min(f.rect[3], rect[3]) - Math.max(f.rect[1], rect[1]); return ix > 0 && iy > 0 ? ix * iy / Math.min((rect[2] - rect[0]) * (rect[3] - rect[1]), (f.rect[2] - f.rect[0]) * (f.rect[3] - f.rect[1])) : 0; };
+        if (found.some(f => ov(f) > .3)) continue;
+        found.push({ rect, kind, lenMm: len });
+      }
+    }
+    return found;
+  }
+
+  // ---------- 4. 붙박이 설비: 바닥보다 하얗고 무채색인 덩어리 ----------
+  function fixtures(P, wall, out, opens, mmPerPx, bb) {
+    const { W, H, mn, sat, gray } = P, A = mmPerPx * mmPerPx, EDGE = window.__EDGE || 190;
+    const block = new Uint8Array(W * H);
+    for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) block.fill(1, y * W + o.rect[0], y * W + o.rect[2]);
+    const inB = i => { const x = i % W, y = (i - x) / W; return x >= bb[0] && x < bb[2] && y >= bb[1] && y < bb[3]; };
+    let light = new Uint8Array(W * H), dark = new Uint8Array(W * H);
+    for (let i = 0; i < light.length; i++) {
+      if (wall[i] || out[i] || block[i] || !inB(i)) continue;
+      if (mn[i] >= 219 && sat[i] <= 8) light[i] = 1;
+      else if (gray[i] >= 85 && gray[i] <= 145 && sat[i] <= 18) dark[i] = 1;
+    }
+    // 테두리 선(어두운 선) 바로 옆은 빼서, 설비와 타일 바닥이 서로 붙지 않게 해요
+    let edge = new Uint8Array(W * H);
+    for (let i = 0; i < edge.length; i++) edge[i] = mn[i] < EDGE ? 1 : 0;
+    edge = runs(runs(edge, W, H, 1, true, false), W, H, 1, false, false);
+    for (let i = 0; i < light.length; i++) if (edge[i]) light[i] = 0;
+    const k = Math.max(3, Math.round(90 / mmPerPx) | 1);
+    light = open(light, W, H, k); dark = open(dark, W, H, k);
+    const res = [];
+    for (const [m, tone] of [[light, 'light'], [dark, 'dark']]) {
+      const { lab, comps } = components(m, W, H);
+      for (const c of comps) {
+        const wmm = (c.x1 - c.x0) * mmPerPx, hmm = (c.y1 - c.y0) * mmPerPx, L = Math.max(wmm, hmm), D = Math.min(wmm, hmm);
+        const area = c.n * A / 1e6, fill = c.n / ((c.x1 - c.x0) * (c.y1 - c.y0));
+        if (area < .07 || area > 6 || D < 220 || D > 3500 || fill < .25) continue;
+        // 덩어리 모양을 사각형 몇 개로 나눠서 실제 모양에 가깝게 세워요
+        const sw = c.x1 - c.x0, sub = new Uint8Array(sw * (c.y1 - c.y0));
+        for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (lab[y * W + x] === c.id) sub[(y - c.y0) * sw + x - c.x0] = 1;
+        const minA = Math.max(4, (150 / mmPerPx) ** 2);
+        const parts = rects(sub, sw, c.y1 - c.y0, minA).map(r => [r[0] + c.x0, r[1] + c.y0, r[2] + c.x0, r[3] + c.y0]);
+        res.push({ rect: [c.x0, c.y0, c.x1, c.y1], parts, tone, L, D, area, fill, ring: ring(P, wall, c, mmPerPx) });
+      }
+    }
+    for (const f of res) f.kind = classify(f, wall, P, mmPerPx);
+    // 주방 상판 모서리에 붙은 작은 조각은 상판의 일부로 합쳐요
+    const near = Math.round(150 / mmPerPx);
+    for (const f of res) {
+      if (f.kind === 'counter' || f.tone !== 'light') continue;
+      const c = res.find(g => g.kind === 'counter' && f.area < g.area && f.rect[0] < g.rect[2] + near && f.rect[2] > g.rect[0] - near && f.rect[1] < g.rect[3] + near && f.rect[3] > g.rect[1] - near);
+      if (c && f.area < .4) { c.parts.push(...f.parts); c.rect = [Math.min(c.rect[0], f.rect[0]), Math.min(c.rect[1], f.rect[1]), Math.max(c.rect[2], f.rect[2]), Math.max(c.rect[3], f.rect[3])]; f.kind = null; }
+    }
+    for (const f of res) if (f.kind === 'counter') refineCounter(f, P, wall, out, block, mmPerPx);
+    for (const f of res) { const mn2 = 120 / mmPerPx; f.parts = f.parts.filter(p => Math.min(p[2] - p[0], p[3] - p[1]) >= mn2); }
+    return res.filter(f => f.kind && f.parts.length);
+  }
+  // 주방 상판은 개수대·가스레인지 그림 때문에 끊겨 보여서, 주변의 밝은 무채색을 넉넉히 이어 붙여요
+  function refineCounter(f, P, wall, out, block, mmPerPx) {
+    const { W, mn, sat } = P, pad = Math.round(300 / mmPerPx);
+    const x0 = Math.max(0, f.rect[0] - pad), y0 = Math.max(0, f.rect[1] - pad), x1 = Math.min(W, f.rect[2] + pad), y1 = Math.min(P.H, f.rect[3] + pad);
+    const w = x1 - x0, h = y1 - y0; let m = new Uint8Array(w * h);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; if (!wall[i] && !out[i] && !block[i] && mn[i] >= 160 && sat[i] <= 12) m[(y - y0) * w + x - x0] = 1; }
+    const kc = Math.round(200 / mmPerPx) | 1, ko = Math.round(250 / mmPerPx) | 1;
+    m = open(close(m, w, h, kc), w, h, ko);
+    const { lab, comps } = components(m, w, h);
+    const cx = Math.round((f.parts[0][0] + f.parts[0][2]) / 2) - x0, cy = Math.round((f.parts[0][1] + f.parts[0][3]) / 2) - y0;
+    let id = lab[cy * w + cx];
+    if (!id && comps.length) id = comps.reduce((a, b) => a.n > b.n ? a : b).id;
+    if (!id) return;
+    const sub = new Uint8Array(w * h); for (let i = 0; i < sub.length; i++) sub[i] = lab[i] === id ? 1 : 0;
+    f.parts = rects(sub, w, h, (200 / mmPerPx) ** 2).map(r => [r[0] + x0, r[1] + y0, r[2] + x0, r[3] + y0]);
+  }
+  function ring(P, wall, c, mmPerPx) {
+    const { W, H, mn, sat } = P, d = Math.max(2, Math.round(120 / mmPerPx));
+    let n = 0, s = 0, b = 0;
+    for (let y = c.y0 - d; y < c.y1 + d; y++) for (let x = c.x0 - d; x < c.x1 + d; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      if (x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1) continue;
+      const i = y * W + x; if (wall[i]) continue;
+      n++; s += sat[i]; b += mn[i];
+    }
+    return n ? { sat: s / n, bright: b / n } : { sat: 99, bright: 0 };
+  }
+  function classify(f, wall, P, mmPerPx) {
+    if (f.tone === 'dark') return f.area >= .1 ? 'shaft' : null;
+    const wet = f.ring.sat < 22;   // 주변이 무채색 타일이면 욕실·현관 같은 곳
+    const { L, D } = f;
+    if (L >= 1900 && D <= 1000) return 'counter';   // 욕조보다 긴 건 주방 상판
+    if (wet) {
+      if (L >= 1150 && D >= 600 && f.fill > .6) return 'tub';
+      if (L >= 450 && L <= 850 && D >= 300 && D <= 560) return 'toilet';
+      if (D < 480 && L >= 800) return 'cabinet';
+      if (L <= 1000 && D >= 300) return 'basin';
+      return null;
+    }
+    if (D <= 1000 && L >= 700) return 'counter';
+    if (D >= 1000 && f.fill < .7) return 'counter';   // ㄱ자 주방 상판
+    return null;
+  }
+
+  // ---------- 5. 방 이름 (한글 읽기) ----------
+  async function readRooms(hi, scaleToPlan, onStep) {
+    let s2p = scaleToPlan;
+    onStep && onStep('방 이름을 읽는 중이에요');
+    const w = await worker('kor');
+    await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
+    const { data } = await w.recognize(hi);
+    // 한 글자씩 떨어져 읽힌 글자를 같은 줄끼리 이어 붙여요
+    const ws = (data.words || []).filter(w => w.confidence >= 30 && w.text.trim()).map(w => ({ text: w.text.trim(), confidence: w.confidence, bbox: { ...w.bbox } }))
+      .sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    const merged = [];
+    for (const w of ws) {
+      const h = w.bbox.y1 - w.bbox.y0;
+      const m = merged.find(q => { const qh = q.bbox.y1 - q.bbox.y0, cyq = (q.bbox.y0 + q.bbox.y1) / 2, cyw = (w.bbox.y0 + w.bbox.y1) / 2;
+        return Math.abs(cyq - cyw) < Math.max(qh, h) * .45 && w.bbox.x0 - q.bbox.x1 < Math.max(qh, h) * .7 && w.bbox.x0 >= q.bbox.x1 - h * .3; });
+      if (m) { m.text += w.text; m.bbox.x1 = Math.max(m.bbox.x1, w.bbox.x1); m.bbox.y0 = Math.min(m.bbox.y0, w.bbox.y0); m.bbox.y1 = Math.max(m.bbox.y1, w.bbox.y1); }
+      else merged.push(w);
+    }
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
+    const out = [];
+    for (const wd of merged) {
+      const t = wd.text.replace(/\s/g, '');
+      const base = t.replace(/[0-9]/g, '');
+      let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
+      if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
+      if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
+      if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
+      if (!hit) continue;
+      const num = (t.match(/[0-9]/) || [''])[0];
+      const name = (hit || t) + (hit && num && !/[0-9]$/.test(hit) ? num : '');
+      out.push({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p });
+    }
+    // 같은 이름 근처 중복 제거
+    return out.filter((r, i) => !out.some((q, j) => j < i && q.name === r.name && Math.hypot(q.x - r.x, q.y - r.y) < 40));
+  }
+  // 방 면적: 벽과 문틈을 막고 이름 위치에서부터 채워요
+  function roomArea(P, wall, out, opens, fixturesList, x, y, mmPerPx) {
+    const { W, H } = P, bar = wall.slice();
+    for (const o of opens) for (let yy = o.rect[1]; yy < o.rect[3]; yy++) bar.fill(1, yy * W + o.rect[0], yy * W + o.rect[2]);
+    const seen = new Uint8Array(W * H), st = new Int32Array(W * H); let sp = 0, n = 0;
+    const s0 = (y | 0) * W + (x | 0); if (bar[s0] || out[s0]) return null;
+    seen[s0] = 1; st[sp++] = s0;
+    while (sp) {
+      const p = st[--sp], px = p % W; n++;
+      if (out[p]) return null;
+      for (const q of [px > 0 ? p - 1 : -1, px < W - 1 ? p + 1 : -1, p - W, p + W]) if (q >= 0 && q < W * H && !seen[q] && !bar[q]) { seen[q] = 1; st[sp++] = q; }
+    }
+    return n * mmPerPx * mmPerPx / 1e6;
+  }
+
+  // 방 나누기: 벽과 문·창 자리를 막고 집 안쪽을 덩어리로 나눠요.
+  // 이름을 읽은 방은 그 이름을, 못 읽은 방은 설비를 보고 이름을 붙여요.
+  function rooms(A, ocr, mmPerPx) {
+    const { P, wall, out, opens, fx, bb } = A, { W, H } = P; let bar = wall.slice();
+    for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) bar.fill(1, y * W + o.rect[0], y * W + o.rect[2]);
+    // 벽 사이 머리카락만 한 틈으로 방이 이어지지 않게 벽을 살짝 두껍게 봐요
+    const rr = Math.max(1, Math.round(40 / mmPerPx));
+    bar = runs(runs(bar, W, H, rr, true, false), W, H, rr, false, false);
+    const free = new Uint8Array(W * H);
+    for (let i = 0; i < free.length; i++) { const x = i % W, y = (i - x) / W; free[i] = !bar[i] && !out[i] && x >= bb[0] && x < bb[2] && y >= bb[1] && y < bb[3] ? 1 : 0; }
+    const { lab, comps } = components(free, W, H), A2 = mmPerPx * mmPerPx / 1e6;
+    if (window.MIRIJIP_DEBUG) Object.assign(window.MIRIJIP_DEBUG, { lab, comps });
+    const regs = comps.filter(c => c.n * A2 >= .8);
+    const res = [];
+    for (const c of regs) {
+      const at = (x, y) => lab[(y | 0) * W + (x | 0)] === c.id;
+      const names = ocr.filter(r => at(r.x, r.y));
+      const inside = f => at((f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2) || f.parts.some(p => at((p[0] + p[2]) / 2, (p[1] + p[3]) / 2));
+      const kinds = fx.filter(inside).map(f => f.kind), area = c.n * A2;
+      // 덩어리 안에서 가장 넓게 트인 곳을 이름표 자리로 써요
+      let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
+      const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
+      if (!at(cx, cy)) { const n = names[0]; if (n) { cx = n.x; cy = n.y; } }
+      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null }));
+      else {
+        let name = null;
+        if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
+        else if (kinds.includes('counter')) name = '주방·거실';
+        else if (kinds.includes('shaft') && area < 2.5) name = null;
+        else if (area >= 2) name = '방';
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, guessed: true });
+      }
+    }
+    // 같은 이름은 번호를 붙여 구분해요
+    const cnt = {};
+    for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
+    const k = {};
+    for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
+    return res;
+  }
+
+  // ---------- 모두 합쳐서 집 정보 만들기 ----------
+  function analyze(plan, mmPerPx) {
+    const P = pixels(plan), wall = walls(P), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
+    const out = outside(P, wall), opens = openings(P, wall, out, mmPerPx);
+    const fx = fixtures(P, wall, out, opens, mmPerPx, bb);
+    return { P, wall, bb, out, opens, fx };
+  }
+  function toHouse(A, mmPerPx, rooms, meta) {
+    const { P, wall, bb, opens, fx } = A, R = v => Math.round(v * mmPerPx), rr = r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])];
+    const pad = Math.round(400 / mmPerPx);
+    const fl = [Math.max(0, bb[0] - pad), Math.max(0, bb[1] - pad), Math.min(P.W, bb[2] + pad), Math.min(P.H, bb[3] + pad)];
+    const H = { walls: [], windows: [], doors: [] };
+    const wm = wall.slice();
+    const wins = opens.filter(o => o.kind === 'window');
+    for (const o of wins) for (let y = o.rect[1]; y < o.rect[3]; y++) wm.fill(0, y * P.W + o.rect[0], y * P.W + o.rect[2]);
+    const heights = { tub: .55, toilet: .42, basin: .85, counter: .87, cabinet: 2.1, shaft: 0 };
+    const live = rooms.find(r => r.name === '거실') || rooms[0];
+    return {
+      name: meta.name, complex: meta.complex || '', source: '올린 평면도',
+      note: '평면도와 도면 치수를 자동으로 읽어 만든 근사 모델이에요.',
+      ceilingM: meta.ceilingM || 2.3, doorHeadM: 2.1, exclusiveAreaM2: meta.areaM2 || null, areas: [],
+      floor: { image: 'floor.jpg', rectMm: rr(fl), cropPx: fl },
+      walls: rects(wm, P.W, P.H).map(rr),
+      windows: wins.map(o => ({ rectMm: rr(o.rect), sillM: o.lenMm > 1500 ? .3 : .9 })),
+      doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
+      entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
+      fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
+      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round(r.area * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)] })),
+      start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
+    };
+  }
+  return { readScale, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
+})();

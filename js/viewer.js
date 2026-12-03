@@ -78,7 +78,19 @@ const floorMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
 new THREE.TextureLoader().load(floorUrl, t => {
   t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   floorMat.map = t; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
+  floorTex = t; topMats.forEach(applyTop);
 });
+// 설비 윗면에 평면도 그림의 같은 자리를 붙여서, 개수대·가스레인지·변기 모양이 그대로 보이게 해요
+let floorTex = null; const topMats = [];
+function applyTop(m) {
+  if (!floorTex) return;
+  const r = m.userData.r, t = floorTex.clone(); t.needsUpdate = true;
+  // 상자 윗면은 v가 +z(도면 아래쪽) 방향이라 세로를 뒤집어 붙여요
+  t.repeat.set((r[2] - r[0]) / (fr[2] - fr[0]), -(r[3] - r[1]) / (fr[3] - fr[1]));
+  t.offset.set((r[0] - fr[0]) / (fr[2] - fr[0]), 1 - (r[1] - fr[1]) / (fr[3] - fr[1]));
+  m.map = t; m.color.set(0xffffff); m.needsUpdate = true;
+}
+function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, roughness: .5 }); m.userData.r = r; topMats.push(m); applyTop(m); return m; }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), floorMat);
 floor.rotation.x = -Math.PI / 2; scene.add(floor);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe4e1da }));
@@ -109,7 +121,57 @@ windows.forEach(w => {
 doors.forEach(d => box(d.rectMm, HEAD, H, wallMats, upper));
 const doorMat = new THREE.MeshStandardMaterial({ color: 0x7b6a58, roughness: .7 });
 entry.forEach(d => { const r = d.rectMm; box(r, HEAD, H, wallMats, upper); box([r[0] + 10, r[1], r[2] - 10, r[3]], 0, HEAD, doorMat, upper); });
-fixtures.forEach(f => box(f.rectMm, 0, f.heightM, new THREE.MeshStandardMaterial({ color: f.color || '#f2f1ec', roughness: .8 }), struct));
+// ---------- 붙박이 설비 ----------
+const M = {
+  white: new THREE.MeshStandardMaterial({ color: 0xfbfbfa, roughness: .25 }),
+  cab: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: .6 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: .7 }),
+  shaft: new THREE.MeshStandardMaterial({ color: 0x8d9198, roughness: .9 }),
+  water: new THREE.MeshStandardMaterial({ color: 0xdfe9ef, roughness: .1 })
+};
+const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
+// 벽이 가까운 쪽(변기 물탱크 방향)을 찾아요
+function wallSide(r) {
+  const near = (x, y) => walls.some(w => x >= w[0] - 160 && x <= w[2] + 160 && y >= w[1] - 160 && y <= w[3] + 160);
+  const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, horiz = r[2] - r[0] >= r[3] - r[1];
+  const a = horiz ? near(r[0] - 60, cy) : near(cx, r[1] - 60), b = horiz ? near(r[2] + 60, cy) : near(cx, r[3] + 60);
+  return { horiz, start: a && !b ? true : (!a && b ? false : (horiz ? true : true)) };
+}
+function toilet(r) {
+  const { horiz, start } = wallSide(r), L = horiz ? r[2] - r[0] : r[3] - r[1], D = horiz ? r[3] - r[1] : r[2] - r[0];
+  const tank = Math.min(200, L * .3), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+  // 물탱크
+  const tr = horiz ? (start ? [r[0], cy - D * .45, r[0] + tank, cy + D * .45] : [r[2] - tank, cy - D * .45, r[2], cy + D * .45])
+                   : (start ? [cx - D * .45, r[1], cx + D * .45, r[1] + tank] : [cx - D * .45, r[3] - tank, cx + D * .45, r[3]]);
+  box(tr, 0, .78, M.white, struct);
+  // 변기 몸체(타원 기둥)와 시트
+  const bl = (L - tank) / 1000, bw = D / 1000 * .9;
+  const g = new THREE.CylinderGeometry(.5, .42, .4, 28); const bowl = new THREE.Mesh(g, M.white);
+  const bx = horiz ? (start ? r[0] + tank + (L - tank) / 2 : r[2] - tank - (L - tank) / 2) : cx;
+  const bz = horiz ? cy : (start ? r[1] + tank + (L - tank) / 2 : r[3] - tank - (L - tank) / 2);
+  bowl.scale.set(horiz ? bl : bw, 1, horiz ? bw : bl); bowl.position.set(wx(bx), .2, wz(bz)); struct.add(bowl);
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .03, 28), M.cab);
+  seat.scale.copy(bowl.scale); seat.position.set(wx(bx), .415, wz(bz)); struct.add(seat);
+}
+function tub(r) {
+  const t = 70, h = .55;
+  box([r[0], r[1], r[2], r[1] + t], 0, h, M.white, struct); box([r[0], r[3] - t, r[2], r[3]], 0, h, M.white, struct);
+  box([r[0], r[1] + t, r[0] + t, r[3] - t], 0, h, M.white, struct); box([r[2] - t, r[1] + t, r[2], r[3] - t], 0, h, M.white, struct);
+  box([r[0] + t, r[1] + t, r[2] - t, r[3] - t], 0, .14, M.white, struct);
+  box([r[0] + t, r[1] + t, r[2] - t, r[3] - t], .14, .36, M.water, struct);
+}
+fixtures.forEach(f => {
+  const parts = f.parts && f.parts.length ? f.parts : [f.rectMm];
+  const kind = f.kind || (f.heightM >= 2.2 ? 'shaft' : null);
+  if (kind === 'shaft') return parts.forEach(r => box(r, 0, H, M.shaft, struct));
+  if (kind === 'toilet') return toilet(f.rectMm);
+  if (kind === 'tub') return tub(f.rectMm);
+  if (kind === 'basin') return parts.forEach(r => { box(r, 0, .8, M.cab, struct); box(r, .8, .86, mats6(M.white, topMat(r, 0xffffff)), struct); });
+  if (kind === 'counter') return parts.forEach(r => { box(r, .1, .82, M.cab, struct); box([r[0] + 50, r[1] + 50, r[2] - 50, r[3] - 50], 0, .1, M.shaft, struct); box(r, .82, .87, mats6(M.white, topMat(r, 0xf4f4f2)), struct); });
+  if (kind === 'tall') return parts.forEach(r => box(r, 0, 2.1, mats6(M.cab, topMat(r, 0xf1eee8)), struct));
+  if (kind === 'cabinet') return parts.forEach(r => box(r, 0, f.heightM || 2.1, mats6(M.wood, topMat(r, 0xe6dccb)), struct));
+  parts.forEach(r => box(r, 0, f.heightM || .85, new THREE.MeshStandardMaterial({ color: f.color || '#f2f1ec', roughness: .8 }), struct));
+});
 
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
 ceil.rotation.x = Math.PI / 2; ceil.position.y = H; ceil.visible = false; scene.add(ceil);
@@ -145,7 +207,7 @@ const nose = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, .12), am); nose.posi
 avatar.visible = false; scene.add(avatar);
 
 // 충돌 판정 (mm)
-const COL = walls.concat(fixtures.map(f => f.rectMm), windows.map(w => w.rectMm), entry.map(d => d.rectMm));
+const COL = walls.concat(...fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]), windows.map(w => w.rectMm), entry.map(d => d.rectMm));
 function free(x, z) {
   const X = x * 1000 + CX, Y = z * 1000 + CY;
   for (const r of COL) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); if (dx * dx + dy * dy < R * R) return false; }
@@ -193,6 +255,7 @@ function setLow(on) { low = on; tLow.setAttribute('aria-pressed', on); struct.sc
 btn.ov.onclick = () => setMode('ov'); btn.fp.onclick = () => setMode('fp'); btn.tp.onclick = () => setMode('tp');
 tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => setLow(!low);
 hintEl.innerHTML = HINTS.ov;
+if (params.get('low') === '1') setLow(true);
 
 function placeNear(x, z) {
   for (let a = 0; a < 40; a++) for (let k = 0; k < 8; k++) {
@@ -264,7 +327,8 @@ measClear.onclick = () => { mGroup.clear(); mA = null; measVal.textContent = '�
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix(); if (!touched && mode === 'ov') fitOverview();
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (!touched && mode === 'ov') { fitOverview(); const cam = (params.get('cam') || '').split(',').map(Number); if (cam.length === 6 && cam.every(isFinite)) { camera.position.set(cam[0], cam[1], cam[2]); orbit.target.set(cam[3], cam[4], cam[5]); orbit.update(); } }
 }).observe(view);
 
 // ---------- 매 프레임 ----------

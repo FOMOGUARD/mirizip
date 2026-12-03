@@ -1,30 +1,39 @@
-// 미리집 평면도 편집기: 올리기 → 부분 고르기 → 축척 → 벽 → 창문·방 → 저장
+// 미리집 만들기: 평면도 올리기 → 집 부분 고르기 → 자동으로 3D 만들기
+// (자동 결과가 틀렸을 때만 '직접 고치기'로 벽·창문·방 이름을 손볼 수 있어요)
 (() => {
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-const PLAN_MAX = 1400;   // 편집용 평면도의 긴 변(px)
+const PLAN_MAX = 1400;   // 분석용 평면도의 긴 변(px)
+const HI_MAX = 3000;     // 숫자 읽기용 고해상도 그림의 긴 변(px)
 const S = {
-  step: 1, src: null, crop: null, plan: null, W: 0, H: 0,
-  cal: [], mmPerPx: 0, gray: null, mask: null, undo: [],
-  windows: [], rooms: [], tool4: 'add', tool5: 'window', pendingRoom: null
+  view: '1', src: null, page: null, srcScale: 1, fileName: '', crop: null,
+  plan: null, hi: null, W: 0, H: 0, mmPerPx: 0, cal: [],
+  A: null, wall: null, opens: [], rooms: [], undo: [],
+  tool4: 'add', tool5: 'window', pendingRoom: null, busy: false
 };
+const SECTIONS = ['1', '2', 'A', '3', '4', '5'];
+const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
+const fmt = v => Math.round(v).toLocaleString('ko-KR');
+const m1 = v => (v / 1000).toFixed(1);
 
 // ---------- 화면 전환 ----------
-function show(n) {
-  if (n >= 2 && !S.src) return;
-  if (n >= 3 && !S.plan) makePlan();
-  if (n >= 4 && !S.mmPerPx) return;
-  if (n === 4 && !S.mask) detect();
-  S.step = n;
-  for (let i = 1; i <= 6; i++) $('s' + i).hidden = i !== n;
+function show(v) {
+  v = String(v);
+  if (v !== '1' && !S.src) return;
+  if (['4', '5'].includes(v) && !S.A) return;
+  S.view = v;
+  SECTIONS.forEach(k => { $('s' + k).hidden = k !== v; });
+  const n = STEP_OF[v];
   document.querySelectorAll('#steps li').forEach(li => {
     const k = +li.dataset.s; li.classList.toggle('on', k === n); li.classList.toggle('done', k < n);
   });
-  draw();
+  if (v === 'A' && S.A) summarize();
+  if (v === '5') renderMarks();
+  overlayDirty = true; draw();
 }
-document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(+b.dataset.go)));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (!S.busy) show(b.dataset.go); }));
 
 // ---------- 1. 파일 올리기 ----------
 const drop = $('drop'), msg1 = $('s1msg');
@@ -35,13 +44,13 @@ $('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target
 
 async function load(file) {
   $('thumbs').innerHTML = ''; msg1.className = 'msg';
-  resetAfter(1);
+  S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
       if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침해 주세요.');
       msg1.textContent = 'PDF를 읽는 중이에요…';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-      msg1.textContent = `${pdf.numPages}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.`;
+      msg1.textContent = pdf.numPages > 1 ? `${pdf.numPages}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.` : '아래 쪽을 눌러주세요.';
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 });
         const c = document.createElement('canvas'), sc = 200 / vp.width;
@@ -50,246 +59,298 @@ async function load(file) {
         const b = document.createElement('button'); b.type = 'button'; b.append(c, document.createTextNode(i + '쪽'));
         b.onclick = async () => {
           msg1.textContent = i + '쪽을 크게 불러오는 중이에요…';
-          const big = document.createElement('canvas'), s2 = Math.min(3200 / Math.max(vp.width, vp.height), 4);
-          big.width = Math.round(vp.width * s2); big.height = Math.round(vp.height * s2);
-          const bctx = big.getContext('2d'); bctx.fillStyle = '#fff'; bctx.fillRect(0, 0, big.width, big.height);
-          await page.render({ canvasContext: bctx, viewport: page.getViewport({ scale: s2 }) }).promise;
-          setSource(big);
+          const s2 = Math.min(2400 / Math.max(vp.width, vp.height), 4);
+          const big = await renderPage(page, s2, 0, 0, Math.round(vp.width * s2), Math.round(vp.height * s2));
+          msg1.textContent = '';
+          setSource(big, page, s2);
         };
         $('thumbs').appendChild(b);
       }
+      if (pdf.numPages === 1) $('thumbs').querySelector('button').click();
     } else if (file.type.startsWith('image/')) {
       const img = await createImageBitmap(file);
-      const c = document.createElement('canvas'), s = Math.min(1, 3200 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'), s = Math.min(1, 4000 / Math.max(img.width, img.height));
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      setSource(c);
+      setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
   } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.'; }
 }
-function setSource(c) { S.src = c; S.crop = null; resetAfter(2); $('empty').hidden = true; show(2); }
-function resetAfter(n) {
-  if (n <= 2) { S.plan = null; S.crop = n < 2 ? null : S.crop; }
-  if (n <= 3) { S.cal = []; S.mmPerPx = 0; }
-  S.mask = null; S.gray = null; S.undo = []; S.windows = []; S.rooms = [];
-  renderMarks();
+// PDF 한 쪽의 일부분(x,y,w,h: 배율 scale 기준 픽셀)을 그려요
+async function renderPage(page, scale, x, y, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  await page.render({ canvasContext: g, viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }) }).promise;
+  return c;
+}
+function setSource(c, page, scale) {
+  Object.assign(S, { src: c, page, srcScale: scale, crop: null, plan: null, hi: null, A: null, mmPerPx: 0 });
+  $('s2next').disabled = true; $('s2msg').className = 'msg'; $('s2msg').textContent = '아직 영역을 고르지 않았어요.';
+  $('empty').hidden = true; show(2);
 }
 
 // ---------- 2. 부분 고르기 ----------
 $('cropAll').onclick = () => { S.crop = { x: 0, y: 0, w: S.src.width, h: S.src.height }; cropChanged(); };
 function cropChanged() {
-  S.plan = null; resetAfter(3);
   const ok = S.crop && S.crop.w > 40 && S.crop.h > 40;
   $('s2next').disabled = !ok;
-  $('s2msg').textContent = ok ? '좋아요. 다음으로 넘어가세요.' : '조금 더 크게 감싸주세요.';
+  $('s2msg').textContent = ok ? '좋아요. 이제 "자동으로 3D 만들기"를 눌러주세요.' : '조금 더 크게 감싸주세요.';
   $('s2msg').className = ok ? 'msg ok' : 'msg';
   draw();
 }
-$('s2next').onclick = () => show(3);
-function makePlan() {
-  const c = S.crop || { x: 0, y: 0, w: S.src.width, h: S.src.height };
-  const s = Math.min(1, PLAN_MAX / Math.max(c.w, c.h));
-  const p = document.createElement('canvas'); p.width = Math.round(c.w * s); p.height = Math.round(c.h * s);
-  const x = p.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, p.width, p.height);
-  S.plan = p; S.W = p.width; S.H = p.height;
-  const d = x.getImageData(0, 0, S.W, S.H).data, g = new Uint8Array(S.W * S.H);
-  for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000;
-  S.gray = g;
+$('s2next').onclick = () => runAuto();
+
+// ---------- 3. 자동으로 만들기 ----------
+const STEPS = ['평면도를 크게 읽기', '도면 숫자로 실제 크기 맞추기', '벽·창문·문 찾기', '욕조·세면대·주방 같은 설비 찾기', '방 이름 읽기'];
+function prog(i, state, note) {
+  const ul = $('prog');
+  if (!ul.children.length) STEPS.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  const li = ul.children[i]; li.className = state;
+  li.textContent = STEPS[i] + (note ? ` · ${note}` : '');
+}
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+async function makeImages() {
+  const c = S.crop;
+  let hi;
+  if (S.page) {
+    // PDF는 고른 부분만 다시 선명하게 그려요
+    const f = Math.min(HI_MAX / Math.max(c.w, c.h), 12 / S.srcScale), sc = S.srcScale * f;
+    hi = await renderPage(S.page, sc, Math.round(c.x * f), Math.round(c.y * f), Math.round(c.w * f), Math.round(c.h * f));
+  } else {
+    const f = Math.min(HI_MAX / Math.max(c.w, c.h), 3);
+    hi = document.createElement('canvas'); hi.width = Math.round(c.w * f); hi.height = Math.round(c.h * f);
+    const g = hi.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, hi.width, hi.height);
+  }
+  const s = Math.min(1, PLAN_MAX / Math.max(hi.width, hi.height));
+  const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
+  const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
+  Object.assign(S, { hi, plan: p, W: p.width, H: p.height });
 }
 
-// ---------- 3. 축척 ----------
+async function runAuto() {
+  if (S.busy) return; S.busy = true;
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [] });
+  $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
+  try {
+    prog(0, 'run'); await tick();
+    await makeImages(); prog(0, 'ok'); draw();
+    prog(1, 'run'); await tick();
+    let sc = { ok: false };
+    try { sc = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+    if (sc.ok) {
+      S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
+      prog(1, 'ok', `숫자 ${sc.used}개 확인`);
+    } else {
+      prog(1, 'bad', '숫자를 못 읽었어요');
+      S.busy = false; $('calMm').value = ''; calUpdate(); show(3);
+      return;
+    }
+    await finishAuto();
+  } catch (e) {
+    console.error(e); S.busy = false;
+    $('sum').hidden = true;
+    const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
+  }
+}
+async function finishAuto() {
+  S.busy = true; show('A');
+  prog(2, 'run'); await tick();
+  const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
+  S.A = A; S.wall = A.wall.slice(); S.opens = A.opens.map(o => ({ ...o, rect: o.rect.slice() })); S.undo = [];
+  const n = k => S.opens.filter(o => o.kind === k).length;
+  prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
+  prog(3, 'ok', A.fx.length ? `${A.fx.length}개` : '못 찾았어요');
+  overlayDirty = true; draw();
+  prog(4, 'run'); await tick();
+  let ocr = [];
+  try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
+  S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
+  prog(4, 'ok', S.rooms.length ? `${S.rooms.length}곳` : '못 읽었어요');
+  if (!$('hName').value) $('hName').value = S.fileName ? S.fileName.slice(0, 40) : '우리 집';
+  S.busy = false; $('sum').hidden = false;
+  summarize(); overlayDirty = true; draw();
+}
+
+const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)' };
+function summarize() {
+  if (!S.A) return;
+  const bb = S.A.bb, k = S.mmPerPx;
+  $('sumHead').textContent = `다 만들었어요! 집 크기는 약 ${m1((bb[2] - bb[0]) * k)}m × ${m1((bb[3] - bb[1]) * k)}m예요.`;
+  const n = kd => S.opens.filter(o => o.kind === kd).length;
+  const cnt = {}; S.A.fx.forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });
+  const fx = Object.keys(KIND).filter(kd => cnt[kd]).map(kd => KIND[kd] + (cnt[kd] > 1 ? ' ' + cnt[kd] : '')).join(', ');
+  const rows = [
+    ['창문', n('window') + '개'], ['문', n('door') + n('entry') + '개'],
+    ['붙박이 설비', fx || '찾지 못했어요'],
+    ['방', S.rooms.length ? S.rooms.map(r => r.name + (r.area ? ` ${r.area.toFixed(1)}㎡` : '')).join(', ') : '이름을 읽지 못했어요']
+  ];
+  const ul = $('sumList'); ul.innerHTML = '';
+  rows.forEach(([a, b]) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); s.textContent = a; t.textContent = b; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); });
+}
+
+// ---------- 숫자를 못 읽었을 때: 직접 축척 ----------
 const calMm = $('calMm');
 calMm.addEventListener('input', calUpdate);
 function calUpdate() {
   const mm = +calMm.value, m = $('s3msg');
-  if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 점을 눌러주세요.' : '두 점을 눌러주세요.'; S.mmPerPx = 0; }
+  S.mmPerPx = 0;
+  if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 점을 눌러주세요.' : '두 점을 눌러주세요.'; }
   else {
     const px = Math.hypot(S.cal[1][0] - S.cal[0][0], S.cal[1][1] - S.cal[0][1]);
     if (mm >= 100 && px > 5) {
-      S.mmPerPx = mm / px;
-      m.className = 'msg ok';
-      m.textContent = `평면도 전체 크기는 약 ${fmt(S.W * S.mmPerPx)} × ${fmt(S.H * S.mmPerPx)} mm예요.`;
-    } else { S.mmPerPx = 0; m.className = 'msg'; m.textContent = '길이(mm)를 입력해주세요.'; }
+      S.mmPerPx = mm / px; m.className = 'msg ok';
+      m.textContent = `그림 전체 크기는 약 ${m1(S.W * S.mmPerPx)}m × ${m1(S.H * S.mmPerPx)}m예요.`;
+    } else { m.className = 'msg'; m.textContent = '길이(mm)를 입력해주세요.'; }
   }
-  $('s3next').disabled = !S.mmPerPx; S.mask = null;
+  $('s3next').disabled = !S.mmPerPx;
   draw();
 }
-$('s3next').onclick = () => show(4);
-const fmt = v => Math.round(v).toLocaleString('ko-KR');
+$('s3next').onclick = () => { prog(1, 'ok', '직접 맞춤'); finishAuto(); };
 
-// ---------- 4. 벽 찾기와 고치기 ----------
-const thr = $('thr'), kern = $('kern');
-thr.oninput = () => { $('thrOut').textContent = thr.value; detect(); draw(); };
-kern.oninput = () => { $('kOut').textContent = kern.value; detect(); draw(); };
-function runs(src, W, H, r, horiz, all) {
-  // 한 방향으로 길이 2r+1 창을 훑어 모두(all) 또는 하나라도 1이면 1
-  const out = new Uint8Array(W * H), n = 2 * r + 1;
-  const L = horiz ? H : W, M = horiz ? W : H;
-  for (let a = 0; a < L; a++) {
-    let cnt = 0;
-    const at = b => horiz ? a * W + b : b * W + a;
-    for (let b = -r; b < M + r; b++) {
-      const inn = b + r, outb = b - r - 1;
-      if (inn >= 0 && inn < M) cnt += src[at(inn)];
-      if (outb >= 0 && outb < M) cnt -= src[at(outb)];
-      if (b >= 0 && b < M) out[at(b)] = all ? (cnt === n ? 1 : 0) : (cnt > 0 ? 1 : 0);
-    }
+// ---------- 저장하고 3D로 보기 ----------
+$('toEdit').onclick = () => show(4);
+$('saveForm').onsubmit = async e => {
+  e.preventDefault();
+  const m = $('saveMsg');
+  try {
+    m.className = 'msg'; m.textContent = '저장하는 중이에요…';
+    const house = MirijipAuto.toHouse({ ...S.A, wall: S.wall, opens: S.opens }, S.mmPerPx, S.rooms, {
+      name: $('hName').value.trim(), complex: $('hComplex').value.trim(),
+      ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null
+    });
+    const [x0, y0, x1, y1] = house.floor.cropPx;
+    const fl = document.createElement('canvas'); fl.width = x1 - x0; fl.height = y1 - y0;
+    fl.getContext('2d').drawImage(S.plan, x0, y0, fl.width, fl.height, 0, 0, fl.width, fl.height);
+    const blob = await new Promise(res => fl.toBlob(res, 'image/jpeg', .88));
+    const id = MirijipStore.newId();
+    await MirijipStore.save({ id, created: Date.now(), house, image: blob });
+    location.href = 'viewer.html?local=' + id;
+  } catch (err) {
+    console.error(err); m.className = 'msg bad';
+    m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.';
   }
-  return out;
-}
-function detect() {
-  const { W, H, gray } = S, t = +thr.value, r = (+kern.value - 1) / 2;
-  let m = new Uint8Array(W * H);
-  for (let i = 0; i < m.length; i++) m[i] = gray[i] < t ? 1 : 0;
-  if (r > 0) {
-    m = runs(m, W, H, r, true, true); m = runs(m, W, H, r, false, true);
-    m = runs(m, W, H, r, true, false); m = runs(m, W, H, r, false, false);
-  }
-  S.mask = m; S.undo = []; overlayDirty = true;
-}
+};
+
+// ---------- 직접 고치기: 벽 ----------
 function paintRect(r, v) {
-  S.undo.push(S.mask.slice()); if (S.undo.length > 30) S.undo.shift();
+  S.undo.push({ wall: S.wall.slice(), opens: S.opens.slice() }); if (S.undo.length > 30) S.undo.shift();
   const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y));
   const x1 = Math.min(S.W, Math.round(r.x + r.w)), y1 = Math.min(S.H, Math.round(r.y + r.h));
-  for (let y = y0; y < y1; y++) S.mask.fill(v, y * S.W + x0, y * S.W + x1);
+  for (let y = y0; y < y1; y++) S.wall.fill(v, y * S.W + x0, y * S.W + x1);
+  if (v === 1) S.opens = S.opens.filter(o => !(o.rect[0] < x1 && o.rect[2] > x0 && o.rect[1] < y1 && o.rect[3] > y0));
   overlayDirty = true;
 }
-$('undo').onclick = () => { if (S.undo.length) { S.mask = S.undo.pop(); overlayDirty = true; draw(); } };
+$('undo').onclick = () => { const u = S.undo.pop(); if (u) { S.wall = u.wall; S.opens = u.opens; overlayDirty = true; draw(); } };
 document.querySelectorAll('#s4 .tool').forEach(b => b.onclick = () => { S.tool4 = b.dataset.tool; document.querySelectorAll('#s4 .tool').forEach(x => x.setAttribute('aria-pressed', x === b)); });
 
-// ---------- 5. 창문과 방 ----------
+// ---------- 직접 고치기: 창문과 방 이름 ----------
 document.querySelectorAll('#s5 .tool').forEach(b => b.onclick = () => {
   S.tool5 = b.dataset.tool; document.querySelectorAll('#s5 .tool').forEach(x => x.setAttribute('aria-pressed', x === b));
   $('s5tip').textContent = S.tool5 === 'window' ? '창문 자리(벽이 끊긴 곳)를 드래그로 감싸면 유리창이 생겨요.' : '방 한가운데를 누르고 이름을 적어주세요.';
 });
 $('roomForm').onsubmit = e => {
   e.preventDefault(); if (!S.pendingRoom) return;
-  const a = parseFloat($('roomArea').value);
-  S.rooms.push({ name: $('roomName').value.trim(), area: a > 0 ? a : null, x: S.pendingRoom[0], y: S.pendingRoom[1] });
+  const [x, y] = S.pendingRoom, A = S.A;
+  const area = MirijipAuto.roomArea(A.P, S.wall, A.out, S.opens, A.fx, x, y, S.mmPerPx);
+  S.rooms.push({ name: $('roomName').value.trim(), x, y, area: area && area < 80 ? area : null });
   S.pendingRoom = null; $('roomForm').hidden = true; renderMarks(); draw();
 };
 $('roomCancel').onclick = () => { S.pendingRoom = null; $('roomForm').hidden = true; draw(); };
 function renderMarks() {
   const ul = $('marks'); ul.innerHTML = '';
-  S.rooms.forEach((r, i) => addLi(`${r.name}${r.area ? ' · ' + r.area + '㎡' : ''}`, () => S.rooms.splice(i, 1)));
-  S.windows.forEach((w, i) => addLi(`창문 ${i + 1} (폭 약 ${fmt(Math.max(w.w, w.h) * S.mmPerPx)}mm)`, () => S.windows.splice(i, 1)));
+  S.rooms.forEach(r => addLi(r.name + (r.area ? ` · ${r.area.toFixed(1)}㎡` : ''), () => S.rooms.splice(S.rooms.indexOf(r), 1)));
+  S.opens.filter(o => o.kind === 'window').forEach((o, i) => addLi(`창문 ${i + 1} (폭 약 ${fmt(o.lenMm)}mm)`, () => S.opens.splice(S.opens.indexOf(o), 1)));
   function addLi(text, del) {
     const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
-    s.textContent = text; b.type = 'button'; b.textContent = '삭제'; b.onclick = () => { del(); renderMarks(); draw(); };
+    s.textContent = text; b.type = 'button'; b.textContent = '삭제'; b.onclick = () => { del(); overlayDirty = true; renderMarks(); draw(); };
     li.append(s, b); ul.appendChild(li);
   }
 }
 
-// ---------- 6. 저장 ----------
-function rectsFromMask() {
-  const { W, H, mask } = S, used = new Uint8Array(W * H), out = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W;) {
-    const i = y * W + x;
-    if (mask[i] && !used[i]) {
-      let x2 = x; while (x2 < W && mask[y * W + x2] && !used[y * W + x2]) x2++;
-      let y2 = y + 1;
-      grow: for (; y2 < H; y2++) for (let k = x; k < x2; k++) if (!mask[y2 * W + k] || used[y2 * W + k]) break grow;
-      for (let yy = y; yy < y2; yy++) used.fill(1, yy * W + x, yy * W + x2);
-      if ((x2 - x) * (y2 - y) >= 6) out.push([x, y, x2, y2]);
-      x = x2;
-    } else x++;
-  }
-  return out;
-}
-$('saveForm').onsubmit = async e => {
-  e.preventDefault();
-  const m = $('s6msg'), k = S.mmPerPx, R = v => Math.round(v * k);
-  const rr = r => [R(r.x), R(r.y), R(r.x + r.w), R(r.y + r.h)];
-  const rooms = S.rooms.map(r => ({ name: r.name, areaM2: r.area, widthMm: null, posMm: [R(r.x), R(r.y)] }));
-  const live = rooms.find(r => r.name === '거실') || rooms[0];
-  const house = {
-    name: $('hName').value.trim(), complex: $('hComplex').value.trim(), source: '직접 올린 평면도',
-    note: '올린 평면도와 입력한 치수로 만든 근사 모델이에요.',
-    ceilingM: +$('hCeil').value || 2.3, doorHeadM: 2.1,
-    exclusiveAreaM2: parseFloat($('hArea').value) || null, areas: [],
-    floor: { image: 'floor.jpg', rectMm: [0, 0, R(S.W), R(S.H)] },
-    walls: rectsFromMask().map(r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])]),
-    windows: S.windows.map(w => ({ rectMm: rr(w), sillM: Math.max(w.w, w.h) * k > 1500 ? .3 : .9 })),
-    doors: [], entryDoors: [], fixtures: [], rooms,
-    start: { posMm: live ? live.posMm : [R(S.W / 2), R(S.H / 2)], lookAtMm: [R(S.W / 2), R(S.H * .3)] }
-  };
-  try {
-    m.className = 'msg'; m.textContent = '저장하는 중이에요…';
-    const blob = await new Promise(res => S.plan.toBlob(res, 'image/jpeg', .85));
-    const id = MirijipStore.newId();
-    await MirijipStore.save({ id, created: Date.now(), house, image: blob });
-    location.href = 'viewer.html?local=' + id;
-  } catch (err) { m.className = 'msg bad'; m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.'; }
-};
-
 // ---------- 그림판 ----------
-let overlay = document.createElement('canvas'), overlayDirty = true;
+const overlay = document.createElement('canvas'); let overlayDirty = true;
+const OPEN_COL = { window: 'rgba(30,120,240,.6)', door: 'rgba(245,140,0,.7)', entry: 'rgba(245,140,0,.7)' };
 function buildOverlay() {
   overlay.width = S.W; overlay.height = S.H;
   const o = overlay.getContext('2d'), img = o.createImageData(S.W, S.H), d = img.data;
-  for (let i = 0; i < S.mask.length; i++) if (S.mask[i]) { d[i * 4] = 230; d[i * 4 + 1] = 40; d[i * 4 + 2] = 40; d[i * 4 + 3] = 150; }
-  o.putImageData(img, 0, 0); overlayDirty = false;
+  for (let i = 0; i < S.wall.length; i++) if (S.wall[i]) { d[i * 4] = 230; d[i * 4 + 1] = 40; d[i * 4 + 2] = 40; d[i * 4 + 3] = 150; }
+  o.putImageData(img, 0, 0);
+  for (const op of S.opens) { o.fillStyle = OPEN_COL[op.kind] || OPEN_COL.door; o.fillRect(op.rect[0], op.rect[1], op.rect[2] - op.rect[0], op.rect[3] - op.rect[1]); }
+  o.fillStyle = 'rgba(128,40,220,.35)'; o.strokeStyle = 'rgba(110,20,200,.9)'; o.lineWidth = 2;
+  for (const f of S.A.fx) for (const p of f.parts) { o.fillRect(p[0], p[1], p[2] - p[0], p[3] - p[1]); o.strokeRect(p[0], p[1], p[2] - p[0], p[3] - p[1]); }
+  overlayDirty = false;
 }
 let drag = null;
+const shownImage = () => S.view === '2' ? S.src : (S.view === '1' ? null : S.plan);
 function fit() {
-  const img = S.step === 2 ? S.src : S.plan; if (!img) return;
+  const img = shownImage(); if (!img) return;
   const bw = stage.clientWidth - 32, bh = stage.clientHeight - 32, s = Math.min(bw / img.width, bh / img.height);
   cv.style.width = Math.floor(img.width * s) + 'px'; cv.style.height = Math.floor(img.height * s) + 'px';
 }
 new ResizeObserver(fit).observe(stage);
 function draw() {
-  const img = S.step === 2 ? S.src : S.plan;
-  if (!img) { cv.width = 0; return; }
+  const img = shownImage();
+  if (!img) { if (S.view === '1' && S.src) { cv.width = 0; } return; }
   if (cv.width !== img.width || cv.height !== img.height) { cv.width = img.width; cv.height = img.height; }
   fit();
   ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
   const lw = Math.max(2, img.width / 500);
   ctx.lineWidth = lw;
-  if (S.step === 2) {
+  const v = S.view;
+  if (v === '2') {
     const c = drag && drag.rect || S.crop;
     if (c) {
       ctx.fillStyle = 'rgba(20,30,60,.45)';
       ctx.beginPath(); ctx.rect(0, 0, img.width, img.height); ctx.rect(c.x, c.y + c.h, c.w, -c.h); ctx.fill('evenodd');
       ctx.strokeStyle = '#2346c8'; ctx.strokeRect(c.x, c.y, c.w, c.h);
     }
+    return;
   }
-  if (S.step === 3) {
+  if (v === '3') {
     ctx.strokeStyle = '#2346c8'; ctx.fillStyle = '#2346c8';
     S.cal.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.5, 0, 7); ctx.fill(); });
     if (S.cal.length === 2) { ctx.beginPath(); ctx.moveTo(...S.cal[0]); ctx.lineTo(...S.cal[1]); ctx.stroke(); }
+    return;
   }
-  if (S.step >= 4 && S.mask) { if (overlayDirty) buildOverlay(); ctx.drawImage(overlay, 0, 0); }
-  if (S.step === 4 && drag && drag.rect) {
-    const r = drag.rect; ctx.fillStyle = S.tool4 === 'add' ? 'rgba(230,40,40,.5)' : 'rgba(255,255,255,.7)'; ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (!S.A) return;
+  if (overlayDirty) buildOverlay();
+  ctx.drawImage(overlay, 0, 0);
+  if (drag && drag.rect) {
+    const r = drag.rect;
+    ctx.fillStyle = v === '4' ? (S.tool4 === 'add' ? 'rgba(230,40,40,.5)' : 'rgba(255,255,255,.75)') : 'rgba(30,120,240,.5)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
   }
-  if (S.step === 5) {
-    ctx.fillStyle = 'rgba(80,160,230,.55)'; ctx.strokeStyle = '#1565c0';
-    S.windows.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
-    if (drag && drag.rect) { const r = drag.rect; ctx.fillRect(r.x, r.y, r.w, r.h); }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const fs = Math.max(14, img.width / 60);
-    S.rooms.forEach(r => {
-      ctx.font = `800 ${fs}px "Noto Sans KR",sans-serif`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#2346c8';
-      ctx.strokeText(r.name, r.x, r.y); ctx.fillText(r.name, r.x, r.y);
-    });
-    if (S.pendingRoom) { ctx.fillStyle = '#2346c8'; ctx.beginPath(); ctx.arc(S.pendingRoom[0], S.pendingRoom[1], lw * 3, 0, 7); ctx.fill(); }
-  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const fs = Math.max(14, img.width / 70);
+  S.rooms.forEach(r => {
+    ctx.font = `800 ${fs}px "Noto Sans KR",sans-serif`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#2346c8';
+    ctx.strokeText(r.name, r.x, r.y); ctx.fillText(r.name, r.x, r.y);
+  });
+  if (S.pendingRoom) { ctx.fillStyle = '#2346c8'; ctx.beginPath(); ctx.arc(S.pendingRoom[0], S.pendingRoom[1], lw * 3, 0, 7); ctx.fill(); }
 }
 function pt(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
 const norm = (a, b) => ({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]), h: Math.abs(a[1] - b[1]) });
-cv.addEventListener('pointerdown', e => { if (!cv.width) return; cv.setPointerCapture(e.pointerId); drag = { a: pt(e), rect: null }; });
+const drawable = () => ['2', '4', '5'].includes(S.view) && !S.busy;
+cv.addEventListener('pointerdown', e => { if (!cv.width || S.busy) return; cv.setPointerCapture(e.pointerId); drag = { a: pt(e), rect: null }; });
 cv.addEventListener('pointermove', e => {
   if (!drag) return; const b = pt(e);
-  if ([2, 4, 5].includes(S.step) && Math.hypot(b[0] - drag.a[0], b[1] - drag.a[1]) > 4) { drag.rect = norm(drag.a, b); draw(); }
+  if (drawable() && Math.hypot(b[0] - drag.a[0], b[1] - drag.a[1]) > 4) { drag.rect = norm(drag.a, b); draw(); }
 });
 cv.addEventListener('pointerup', e => {
-  if (!drag) return; const d = drag; drag = null; const b = pt(e);
-  if (S.step === 2 && d.rect) { S.crop = d.rect; cropChanged(); }
-  else if (S.step === 3) { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); calUpdate(); }
-  else if (S.step === 4 && d.rect) { paintRect(d.rect, S.tool4 === 'add' ? 1 : 0); draw(); }
-  else if (S.step === 5) {
-    if (S.tool5 === 'window' && d.rect) { S.windows.push(d.rect); paintRect(d.rect, 0); renderMarks(); draw(); }
-    else if (S.tool5 === 'room' && !d.rect) { S.pendingRoom = b; $('roomForm').hidden = false; $('roomName').value = ''; $('roomArea').value = ''; $('roomName').focus(); draw(); }
+  if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
+  if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
+  else if (v === '3') { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); calUpdate(); }
+  else if (v === '4' && d.rect) { paintRect(d.rect, S.tool4 === 'add' ? 1 : 0); draw(); }
+  else if (v === '5') {
+    if (S.tool5 === 'window' && d.rect) {
+      const r = d.rect, rect = [Math.round(r.x), Math.round(r.y), Math.round(r.x + r.w), Math.round(r.y + r.h)];
+      paintRect(r, 0);
+      S.opens.push({ rect, kind: 'window', lenMm: Math.max(r.w, r.h) * S.mmPerPx });
+      overlayDirty = true; renderMarks(); draw();
+    } else if (S.tool5 === 'room' && !d.rect) {
+      S.pendingRoom = b; $('roomForm').hidden = false; $('roomName').value = ''; $('roomName').focus(); draw();
+    }
   }
   else draw();
 });
