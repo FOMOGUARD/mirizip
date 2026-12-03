@@ -132,10 +132,10 @@ const MirijipAuto = (() => {
   }
 
   // ---------- 2. 벽 ----------
-  function walls(P, thr = 60, k = 7, gap = 40) {
+  function walls(P, thr = 60, k = 7, gap = 40, minLen = 0) {
     const { W, H, gray } = P; let m = new Uint8Array(W * H);
     for (let i = 0; i < m.length; i++) m[i] = gray[i] < thr ? 1 : 0;
-    m = open(m, W, H, k);
+    m = close(open(m, W, H, k), W, H, 5);   // 줄무늬처럼 갈라진 벽 틈은 메워요
     // 집 밖의 작은 조각(치수선 눈금 등)은 지워요
     const { lab, comps } = components(m, W, H);
     if (comps.length) {
@@ -155,7 +155,7 @@ const MirijipAuto = (() => {
         }
       }
       const keep = new Uint8Array(comps.length + 1);
-      for (const c of comps) keep[c.id] = (c.n >= big.n * .002 && c.x0 > X0 - pad && c.x1 < X1 + pad && c.y0 > Y0 - pad && c.y1 < Y1 + pad) ? 1 : 0;
+      for (const c of comps) keep[c.id] = (c.n >= big.n * .002 && (Math.max(c.x1 - c.x0, c.y1 - c.y0) >= minLen || Math.min(c.x0 - X0, c.y0 - Y0, X1 - c.x1, Y1 - c.y1) < minLen) && c.x0 > X0 - pad && c.x1 < X1 + pad && c.y0 > Y0 - pad && c.y1 < Y1 + pad) ? 1 : 0;
       for (let i = 0; i < m.length; i++) if (m[i] && !keep[lab[i]]) m[i] = 0;
     }
     return m;
@@ -364,6 +364,8 @@ const MirijipAuto = (() => {
     }
     if (D <= 1000 && L >= 700) return 'counter';
     if (D >= 1000 && f.fill < .7) return 'counter';   // ㄱ자 주방 상판
+    // 그 밖에 바닥 위에 그려진 하얀 붙박이(신발장·수납장·선반 등)
+    if (f.fill >= .7 && f.area >= .12 && f.area <= 2.5 && D >= 250) return D <= 700 && L >= 600 ? 'cabinet' : 'misc';
     return null;
   }
 
@@ -440,14 +442,15 @@ const MirijipAuto = (() => {
       let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
       if (!at(cx, cy)) { const n = names[0]; if (n) { cx = n.x; cy = n.y; } }
-      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null }));
+      const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
+      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, box, shared }));
       else {
         let name = null;
         if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
         else if (kinds.includes('counter')) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (area >= 2) name = '방';
-        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, guessed: true });
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
       }
     }
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
@@ -463,7 +466,7 @@ const MirijipAuto = (() => {
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
   function analyze(plan, mmPerPx) {
-    const P = pixels(plan), wall = walls(P, 60, 7, Math.round(2500 / mmPerPx)), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
+    const P = pixels(plan), wall = walls(P, 60, 7, Math.round(2500 / mmPerPx), Math.round(600 / mmPerPx)), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
     const out = outside(P, wall), opens = openings(P, wall, out, mmPerPx);
     const fx = fixtures(P, wall, out, opens, mmPerPx, bb);
     return { P, wall, bb, out, opens, fx };
@@ -476,19 +479,19 @@ const MirijipAuto = (() => {
     const wm = wall.slice();
     const wins = opens.filter(o => o.kind === 'window');
     for (const o of wins) for (let y = o.rect[1]; y < o.rect[3]; y++) wm.fill(0, y * P.W + o.rect[0], y * P.W + o.rect[2]);
-    const heights = { tub: .55, toilet: .42, basin: .85, counter: .87, cabinet: 2.1, shaft: 0 };
+    const heights = { tub: .55, toilet: .42, basin: .85, counter: .87, cabinet: 2.1, misc: .9, shaft: 0 };
     const live = rooms.find(r => r.name === '거실') || rooms[0];
     return {
       name: meta.name, complex: meta.complex || '', source: '올린 평면도',
       note: '평면도와 도면 치수를 자동으로 읽어 만든 근사 모델이에요.',
       ceilingM: meta.ceilingM || 2.3, doorHeadM: 2.1, exclusiveAreaM2: meta.areaM2 || null, areas: [],
       floor: { image: 'floor.jpg', rectMm: rr(fl), cropPx: fl },
-      walls: rects(wm, P.W, P.H).map(rr),
+      walls: rects(wm, P.W, P.H).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= Math.max(2, 25 / mmPerPx)).map(rr),
       windows: wins.map(o => ({ rectMm: rr(o.rect), sillM: o.lenMm > 1500 ? .3 : .9 })),
       doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
-      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round(r.area * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)] })),
+      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round(r.area * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     };
   }

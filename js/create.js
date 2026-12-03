@@ -193,7 +193,7 @@ async function finishAuto() {
   summarize(); overlayDirty = true; draw();
 }
 
-const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)' };
+const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)', misc: '기타 붙박이' };
 function summarize() {
   if (!S.A) return;
   const bb = S.A.bb, k = S.mmPerPx;
