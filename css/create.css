@@ -67,3 +67,4 @@ html,body{height:auto}
 .more{margin:4px 0 10px;font-size:14px}
 .more summary{cursor:pointer;color:var(--mute);padding:4px 0 10px}
 .linkbtn{font:inherit;border:0;background:none;color:var(--acc);font-weight:700;padding:0;cursor:pointer;text-decoration:underline}
+.howto{display:block;width:100%;max-width:300px;height:auto;margin:4px 0 12px;color:var(--ink)}

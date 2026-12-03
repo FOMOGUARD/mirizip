@@ -119,14 +119,16 @@ const MirijipAuto = (() => {
       const L = findTick(P, b.x0 - 2, cy, th, -1, lim), R = findTick(P, b.x1 + 2, cy, th, 1, lim);
       if (L == null || R == null) continue;
       const px = R - L; if (px < th * 4) continue;
-      cands.push({ v, px, k: v / px, paren: wd.text.includes('(') });
+      cands.push({ v, px, k: v / px, paren: wd.text.includes('('), L, R, cy });
     }
     if (cands.length < 2) return { ok: false, cands };
     const ks = cands.map(c => c.k).sort((a, b) => a - b), med = ks[ks.length >> 1];
     const good = cands.filter(c => Math.abs(c.k / med - 1) < .03);
     if (good.length < 2) return { ok: false, cands };
     const sumV = good.reduce((s, c) => s + c.v, 0), sumP = good.reduce((s, c) => s + c.px, 0);
-    return { ok: true, mmPerPx: sumV / sumP, used: good.length, cands };
+    // 치수선이 있는 범위 = 평면도가 있는 곳
+    const region = [Math.min(...good.map(c => c.L)), Math.min(...good.map(c => c.cy)), Math.max(...good.map(c => c.R)), Math.max(...good.map(c => c.cy))];
+    return { ok: true, mmPerPx: sumV / sumP, used: good.length, cands, region };
   }
 
   // ---------- 2. 벽 ----------
@@ -396,6 +398,9 @@ const MirijipAuto = (() => {
         if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, guessed: true });
       }
     }
+    // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
+    const nearR = 1800 / mmPerPx;
+    for (let i = res.length - 1; i >= 0; i--) { const r = res[i]; if (r.guessed && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR)) res.splice(i, 1); }
     // 같은 이름은 번호를 붙여 구분해요
     const cnt = {};
     for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }

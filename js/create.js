@@ -7,6 +7,7 @@ if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.clo
 
 const PLAN_MAX = 1400;   // 분석용 평면도의 긴 변(px)
 const HI_MAX = 3000;     // 숫자 읽기용 고해상도 그림의 긴 변(px)
+const WIDE_MAX = 6500;   // 넓게 골랐을 때 숫자를 찾기 위한 크기
 const S = {
   view: '1', src: null, page: null, srcScale: 1, fileName: '', crop: null,
   plan: null, hi: null, W: 0, H: 0, mmPerPx: 0, cal: [],
@@ -110,15 +111,15 @@ function prog(i, state, note) {
 }
 const tick = () => new Promise(r => setTimeout(r, 30));
 
-async function makeImages() {
+async function makeImages(hiMax = HI_MAX) {
   const c = S.crop;
   let hi;
   if (S.page) {
     // PDF는 고른 부분만 다시 선명하게 그려요
-    const f = Math.min(HI_MAX / Math.max(c.w, c.h), 12 / S.srcScale), sc = S.srcScale * f;
+    const f = Math.min(hiMax / Math.max(c.w, c.h), 12 / S.srcScale), sc = S.srcScale * f;
     hi = await renderPage(S.page, sc, Math.round(c.x * f), Math.round(c.y * f), Math.round(c.w * f), Math.round(c.h * f));
   } else {
-    const f = Math.min(HI_MAX / Math.max(c.w, c.h), 3);
+    const f = Math.min(hiMax / Math.max(c.w, c.h), 3);
     hi = document.createElement('canvas'); hi.width = Math.round(c.w * f); hi.height = Math.round(c.h * f);
     const g = hi.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, hi.width, hi.height);
   }
@@ -134,10 +135,27 @@ async function runAuto() {
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
-    await makeImages(); prog(0, 'ok'); draw();
+    // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
+    const wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
+    await makeImages(wide ? WIDE_MAX : HI_MAX); prog(0, 'ok'); draw();
     prog(1, 'run'); await tick();
     let sc = { ok: false };
     try { sc = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+    if (sc.ok && sc.region) {
+      // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
+      const [x0, y0, x1, y1] = sc.region, hw = S.hi.width, hh = S.hi.height;
+      const rw = x1 - x0, rh = y1 - y0;
+      if (rw > hw * .15 && rh > hh * .15 && rw * rh < hw * hh * .6) {
+        const k = S.crop.w / hw, m = .08;
+        const nx0 = Math.max(0, S.crop.x + (x0 - rw * m) * k), ny0 = Math.max(0, S.crop.y + (y0 - rh * m) * k);
+        const nx1 = Math.min(S.src.width, S.crop.x + (x1 + rw * m) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + rh * m) * k);
+        S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+        await makeImages(HI_MAX); draw();
+        let sc2 = { ok: false };
+        try { sc2 = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+        sc = sc2.ok ? sc2 : { ...sc, mmPerPx: sc.mmPerPx * (S.crop.w / S.hi.width) / k };
+      }
+    }
     if (sc.ok) {
       S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
       prog(1, 'ok', `숫자 ${sc.used}개 확인`);

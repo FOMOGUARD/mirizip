@@ -58,8 +58,17 @@
     </section>
 
     <section class="step" id="s3" hidden>
-      <p class="msg bad">도면 숫자를 자동으로 읽지 못했어요.</p>
-      <p>도면에 길이가 적힌 구간 하나를 골라 <b>양 끝을 차례로 눌러</b>주세요. 예를 들어 "3,800"이 적힌 치수선의 양 끝이에요.</p>
+      <p class="msg bad">도면 숫자를 자동으로 읽지 못했어요. 대신 길이 하나만 직접 알려주세요.</p>
+      <p>평면도 바깥에 숫자가 적힌 가는 선(치수선)이 있어요. 그 숫자가 선 양 끝 눈금 사이의 실제 길이(mm)예요.</p>
+      <svg class="howto" viewBox="0 0 300 70" role="img" aria-label="치수선 예시: 3,800이 적힌 선의 왼쪽 끝 눈금과 오른쪽 끝 눈금을 차례로 누르기">
+        <line x1="45" y1="40" x2="255" y2="40" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="45" y1="22" x2="45" y2="58" stroke="currentColor" stroke-width="3"/>
+        <line x1="255" y1="22" x2="255" y2="58" stroke="currentColor" stroke-width="3"/>
+        <text x="150" y="33" text-anchor="middle" font-size="14" fill="currentColor">3,800</text>
+        <circle cx="45" cy="40" r="9" fill="none" stroke="#2346c8" stroke-width="3"/><text x="45" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#2346c8">① 누르기</text>
+        <circle cx="255" cy="40" r="9" fill="none" stroke="#2346c8" stroke-width="3"/><text x="255" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#2346c8">② 누르기</text>
+      </svg>
+      <p>평면도 그림에서 이런 선 하나를 찾아 <b>① 왼쪽 끝 눈금</b>, <b>② 오른쪽 끝 눈금</b>을 차례로 누른 뒤, 적힌 숫자를 아래에 입력해 주세요. 그림이 너무 작으면 "이전"을 눌러 평면도와 치수 숫자 부분만 감싸 주세요.</p>
       <label class="field">그 구간의 길이 (mm)<input type="number" id="calMm" inputmode="numeric" placeholder="예: 3800" min="100" step="1"></label>
       <p class="msg" id="s3msg">두 점을 눌러주세요.</p>
       <div class="nav"><button class="btn" data-go="2">이전</button><button class="btn primary" id="s3next" disabled>계속 만들기</button></div>
