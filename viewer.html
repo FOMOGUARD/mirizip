@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko" class="v">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D 둘러보기 | 미리집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viewer.css">
+</head>
+<body>
+<div class="app">
+  <div class="view" id="view">
+    <canvas id="cv" tabindex="0" aria-label="집 3D 모델"></canvas>
+    <div class="loading" id="loading">3D 모델을 불러오는 중이에요</div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="시점">
+        <button id="m-ov" aria-pressed="true">전체 보기</button>
+        <button id="m-fp" aria-pressed="false">1인칭</button>
+        <button id="m-tp" aria-pressed="false">3인칭</button>
+      </div>
+      <button class="tog" id="t-meas" aria-pressed="false">줄자</button>
+      <button class="tog" id="t-low" aria-pressed="false">벽 낮추기</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="joy" id="joy" hidden><i id="knob"></i></div>
+  </div>
+
+  <aside class="sheet">
+    <a class="back" href="./">← 미리집</a>
+    <h1 id="title">3D 둘러보기</h1>
+    <p class="src" id="src"></p>
+    <div class="big"><strong id="area"></strong><span id="pyeong"></span></div>
+
+    <h2>실별 면적</h2>
+    <table>
+      <thead><tr><th>공간</th><th class="n">면적</th><th class="n">도면 폭</th><th></th></tr></thead>
+      <tbody id="rooms"></tbody>
+    </table>
+
+    <div class="meas">
+      <strong id="measVal">줄자로 재보세요</strong>
+      <p id="measTip">위의 줄자를 켜고 바닥의 두 지점을 누르면 거리가 mm로 나와요.</p>
+      <button class="go" id="measClear" hidden>측정 지우기</button>
+    </div>
+
+    <details id="areasBox">
+      <summary>주택면적 전체 보기</summary>
+      <table><tbody id="areas"></tbody></table>
+    </details>
+
+    <p class="note" id="note"></p>
+  </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/viewer.js"></script>
+</body>
+</html>
