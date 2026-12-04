@@ -73,3 +73,9 @@ html.v,html.v body{height:auto}
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
+.ftool{position:absolute;left:0;top:0;display:flex;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
+.ftool button{font:inherit;font-size:13px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:38px;touch-action:none}
+.ftool button:hover{background:var(--chip)}
+.ftool #fSpin{color:var(--acc);cursor:grab}
+.ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
+.ftool #fTrash{color:light-dark(#b42318,#ff8a80)}

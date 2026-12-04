@@ -25,6 +25,11 @@
     </div>
     <div class="hint" id="hint"></div>
     <div class="joy" id="joy" hidden><i id="knob"></i></div>
+    <div class="ftool" id="fTool" hidden>
+      <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
+      <button type="button" id="fCopy">복사</button>
+      <button type="button" id="fTrash">지우기</button>
+    </div>
   </div>
 
   <aside class="sheet">
@@ -63,9 +68,9 @@
       <div class="fsel" id="fSel" hidden>
         <div><strong id="fSelName"></strong> <span id="fSelSize"></span></div>
         <p id="fSelWarn" class="fwarn"></p>
-        <div class="fbtns"><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">하나 더</button><button class="go" id="fDel" type="button">지우기</button></div>
+        <div class="fbtns"><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button></div>
       </div>
-      <p class="ftip">가구를 누르면 골라지고, 끌면 옮겨져요. 고른 뒤 <b>R</b> 키로도 돌릴 수 있어요. 벽·싱크대 같은 붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
+      <p class="ftip">가구를 끌면 옮겨지고, 벽 가까이 가면 벽에 딱 붙어요. 가구를 누르면 위에 뜨는 <b>⟳ 돌리기</b>를 누르면 90°씩, 끌면 자유롭게 돌아가요(90° 근처에선 딱 맞춰져요). 벽·붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
       <ul class="flist" id="fList"></ul>
     </section>
 

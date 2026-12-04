@@ -809,19 +809,56 @@ function buildFurn(f) {
   g.userData.f = f; g.traverse(o => o.userData.furn = g);
   return g;
 }
-function placeF(f) { f.g.position.set(wx(f.x), 0, wz(f.y)); f.g.rotation.y = -f.rot * Math.PI / 2; }
-function rectOf(f) { const sw = f.rot % 2 ? f.d * 10 : f.w * 10, sd = f.rot % 2 ? f.w * 10 : f.d * 10; return [f.x - sw / 2, f.y - sd / 2, f.x + sw / 2, f.y + sd / 2]; }
+function placeF(f) { f.g.position.set(wx(f.x), 0, wz(f.y)); f.g.rotation.y = -f.ang * Math.PI / 180; }
+// 가구 바닥면(회전 포함) 위의 점: 가구 기준 (a, b) mm → 평면도 좌표
+function toPlan(f, a, b) { const t = f.ang * Math.PI / 180, c = Math.cos(t), s2 = Math.sin(t); return [f.x + a * c - b * s2, f.y + a * s2 + b * c]; }
+function insideF(f, x, y, m = 0) { const t = -f.ang * Math.PI / 180, dx = x - f.x, dy = y - f.y, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t); return Math.abs(a) < f.w * 5 - m && Math.abs(b) < f.d * 5 - m; }
+function rectOf(f) { const hw = f.w * 5, hd = f.d * 5, pts = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => toPlan(f, a, b)); return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
 function furnRects() { return furn.filter(f => f.h >= 5).map(rectOf); }
-// 겹침 검사: 벽·창, 붙박이, 방문 열림 범위, 다른 가구
+function samples(f, n = 12, m = 15) { const out = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) out.push(toPlan(f, (f.w * 10 - 2 * m) * (i / n - .5), (f.d * 10 - 2 * m) * (j / n - .5))); return out; }
+// 겹침 검사: 벽·창, 붙박이, 방문 열림 범위, 다른 가구 (회전한 모양 그대로 점을 찍어 확인)
 function conflicts(f) {
-  const r = rectOf(f), out = [], cut = 15;
-  const hit = q => r[0] + cut < q[2] && r[2] - cut > q[0] && r[1] + cut < q[3] && r[3] - cut > q[1];
-  if (walls.some(hit) || windows.some(w => hit(w.rectMm)) || entry.some(d => hit(d.rectMm))) out.push('벽에 걸려요');
-  if (fixtures.some(fx => (fx.parts && fx.parts.length ? fx.parts : [fx.rectMm]).some(hit))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
-  if (doorsOn_ && swings.some(sw => { for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) { const x = r[0] + (r[2] - r[0]) * i / 12, y = r[1] + (r[3] - r[1]) * j / 12, dx = x - sw.hinge[0], dy = y - sw.hinge[1];
-    const a = dx * sw.u[0] + dy * sw.u[1], b = dx * sw.nv[0] + dy * sw.nv[1]; if (a > 0 && b > 0 && a * a + b * b < sw.R * sw.R) return true; } return false; })) out.push('방문이 열리는 범위에 걸려요');
-  if (furn.some(o => o !== f && (() => { const q = rectOf(o); return r[0] + cut < q[2] && r[2] - cut > q[0] && r[1] + cut < q[3] && r[3] - cut > q[1]; })())) out.push('다른 가구와 겹쳐요');
+  const pts = samples(f), out = [], inR = (q, [x, y]) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
+  const any = rs => rs.some(q => pts.some(p => inR(q, p)));
+  if (any(walls) || any(windows.map(w => w.rectMm)) || any(entry.map(d => d.rectMm))) out.push('벽에 걸려요');
+  if (any([].concat(...fixtures.map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
+  if (doorsOn_ && swings.some(sw => pts.some(([x, y]) => { const dx = x - sw.hinge[0], dy = y - sw.hinge[1], a = dx * sw.u[0] + dy * sw.u[1], b = dx * sw.nv[0] + dy * sw.nv[1]; return a > 0 && b > 0 && a * a + b * b < sw.R * sw.R; }))) out.push('방문이 열리는 범위에 걸려요');
+  if (furn.some(o => o !== f && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
   return out;
+}
+// 벽 가까이(12cm 안) 끌면 벽면에 딱 붙여요. 다른 가구 옆면에도 맞춰 붙어요. (반듯한 방향일 때)
+function snapF(f, pushOnly = false) {
+  if (Math.abs(((f.ang % 90) + 90) % 90) > .01 && Math.abs(((f.ang % 90) + 90) % 90 - 90) > .01) return '';
+  const r = rectOf(f), near = 120, inside = 60, ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 40;
+  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), [].concat(...fixtures.filter(fx => fx.kind === 'shaft' || fx.kind === 'tall' || fx.kind === 'cabinet').map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])), furn.filter(o => o !== f).map(rectOf));
+  // 1) 벽 속으로 파고들었으면 가까운 쪽으로 밀어내요
+  for (let it = 0; it < 3; it++) {
+    const rr = rectOf(f); let mx = 0, my = 0;
+    for (const q of solids) {
+      if (!(rr[0] < q[2] - 1 && rr[2] > q[0] + 1 && rr[1] < q[3] - 1 && rr[3] > q[1] + 1)) continue;
+      const pxr = q[2] - rr[0], pxl = rr[2] - q[0], pyd = q[3] - rr[1], pyu = rr[3] - q[1];
+      const dx = pxr < pxl ? pxr : -pxl, dy = pyd < pyu ? pyd : -pyu;
+      if (Math.abs(dx) <= Math.abs(dy)) { if (Math.abs(dx) > Math.abs(mx)) mx = dx; } else if (Math.abs(dy) > Math.abs(my)) my = dy;
+    }
+    if (!mx && !my) break; f.x += mx; f.y += my;
+  }
+  if (pushOnly) return '';
+  const r2 = rectOf(f); r.splice(0, 4, ...r2);
+  let bx = null, by = null;
+  for (const q of solids) {
+    if (ov(r[1], r[3], q[1], q[3])) {
+      const g1 = r[0] - q[2], g2 = q[0] - r[2];          // 왼쪽 면 / 오른쪽 면
+      if (g1 > -inside && g1 < near && (bx === null || Math.abs(g1) < Math.abs(bx))) bx = g1;
+      if (g2 > -inside && g2 < near && (bx === null || Math.abs(g2) < Math.abs(bx))) bx = -g2;
+    }
+    if (ov(r[0], r[2], q[0], q[2])) {
+      const g1 = r[1] - q[3], g2 = q[1] - r[3];
+      if (g1 > -inside && g1 < near && (by === null || Math.abs(g1) < Math.abs(by))) by = g1;
+      if (g2 > -inside && g2 < near && (by === null || Math.abs(g2) < Math.abs(by))) by = -g2;
+    }
+  }
+  if (bx !== null) f.x -= bx; if (by !== null) f.y -= by;
+  return bx !== null || by !== null ? '벽에 붙였어요' : '';
 }
 const RED = new THREE.Color(0xd92d20);
 function paintF(f) {
@@ -834,7 +871,7 @@ const fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('f
 for (const k in FTYPES) { const o = document.createElement('option'); o.value = k; o.textContent = FTYPES[k].n; fType.appendChild(o); }
 function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + t.n.split(/[·(]/)[0].trim(); }
 fType.onchange = fillDefaults; fillDefaults();
-function saveF() { try { localStorage.setItem(FKEY, JSON.stringify(furn.map(({ type, name, w, d, h, x, y, rot }) => ({ type, name, w, d, h, x, y, rot })))); } catch (e) { } }
+function saveF() { try { localStorage.setItem(FKEY, JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang }) => ({ type, name, w, d, h, x, y, ang })))); } catch (e) { } }
 function refreshF() {
   furn.forEach(paintF);
   fList.textContent = '';
@@ -852,7 +889,7 @@ function refreshF() {
   }
 }
 function addF(data, select = true) {
-  const f = Object.assign({ id: fid++, rot: 0 }, data); f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
+  const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
   if (select) selF = f; refreshF(); saveF(); return f;
 }
 function selectF(f) { selF = f; refreshF(); }
@@ -868,18 +905,22 @@ $('fForm').addEventListener('submit', e => {
   addF({ type: fType.value, name: fName.value.trim() || t.n.split(/[·(]/)[0].trim(), w, d, h, x: Math.round(x), y: Math.round(y) });
   fName.value = '';
 });
-$('fRot').onclick = () => { if (selF) { selF.rot = (selF.rot + 1) % 4; placeF(selF); refreshF(); saveF(); } };
-$('fDel').onclick = () => { if (selF) { furnG.remove(selF.g); furn = furn.filter(f => f !== selF); selF = null; refreshF(); saveF(); } };
-$('fDup').onclick = () => { if (selF) { const { type, name, w, d, h, rot } = selF; addF({ type, name, w, d, h, rot, x: selF.x + 300, y: selF.y + 300 }); } };
-addEventListener('keydown', e => { if (e.code === 'KeyR' && selF && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) $('fRot').click(); });
+function rot90(f) { f.ang = (Math.round(f.ang / 90) * 90 + 90) % 360; placeF(f); snapF(f); placeF(f); refreshF(); saveF(); }
+$('fRot').onclick = () => { if (selF) rot90(selF); };
+function delF(f) { furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; refreshF(); saveF(); }
+$('fDel').onclick = () => { if (selF) delF(selF); };
+function dupF(f) { const { type, name, w, d, h, ang } = f; addF({ type, name, w, d, h, ang, x: f.x + 300, y: f.y + 300 }); }
+$('fDup').onclick = () => { if (selF) dupF(selF); };
+addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 try { (JSON.parse(localStorage.getItem(FKEY) || '[]') || []).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 // 끌어서 옮기기: 가구를 누르면 화면 회전 대신 가구가 바닥을 따라 움직여요
 const fRay = new THREE.Raycaster(); let fDrag = null;
 function rayAt(e) { const r = cv.getBoundingClientRect(); fRay.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); return fRay; }
+let tapAt = null;
 cv.addEventListener('pointerdown', e => {
-  if (measuring || !furn.length) return;
-  const hit = rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
-  if (!hit) { if (selF && e.button === 0) { /* 빈 곳을 눌러도 선택은 유지 */ } return; }
+  if (measuring) return;
+  const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
+  if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
   const f = hit.object.userData.furn.userData.f; selectF(f);
   const p = new THREE.Vector3(); if (!fRay.ray.intersectPlane(plane, p)) return;
   fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY) };
@@ -888,11 +929,50 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (!fDrag || e.pointerId !== fDrag.id) return;
   const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return;
-  const f = fDrag.f; f.x = Math.round((p.x * 1000 + CX + fDrag.ox) / 10) * 10; f.y = Math.round((p.z * 1000 + CY + fDrag.oy) / 10) * 10; placeF(f); paintF(f);
+  // 벽을 뚫고 지나가지 않게 조금씩 옮기며 밀어내요 (문 열린 곳으로는 지나갈 수 있어요)
+  const f = fDrag.f, tx = p.x * 1000 + CX + fDrag.ox, ty = p.z * 1000 + CY + fDrag.oy, n = Math.min(60, Math.ceil(Math.hypot(tx - f.x, ty - f.y) / 40));
+  const sx = (tx - f.x) / Math.max(n, 1), sy = (ty - f.y) / Math.max(n, 1);
+  for (let k = 0; k < n; k++) { f.x += sx; f.y += sy; snapF(f, true); }
+  snapF(f); f.x = Math.round(f.x); f.y = Math.round(f.y); placeF(f); paintF(f);
   e.stopImmediatePropagation();
 }, { capture: true });
-const fEnd = e => { if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation(); };
-cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', fEnd, { capture: true });
+const fEnd = e => {
+  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5 && selF) selectF(null); tapAt = null; return; }
+  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
+};
+cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
+
+// 가구를 누르면 그 위에 바로 뜨는 도구: 돌리기(누르면 90°, 끌면 자유 회전), 복사, 지우기
+const fTool = $('fTool'), fAng = $('fAng'), fSpin = $('fSpin');
+let spin = null;
+fSpin.addEventListener('pointerdown', e => {
+  if (!selF) return; e.preventDefault(); e.stopPropagation(); fSpin.setPointerCapture(e.pointerId);
+  const p = new THREE.Vector3(); rayAt(e).ray.intersectPlane(plane, p);
+  spin = { id: e.pointerId, sx: e.clientX, sy: e.clientY, a0: Math.atan2(p.z * 1000 + CY - selF.y, p.x * 1000 + CX - selF.x), ang0: selF.ang, moved: false };
+});
+fSpin.addEventListener('pointermove', e => {
+  if (!spin || e.pointerId !== spin.id || !selF) return;
+  if (Math.hypot(e.clientX - spin.sx, e.clientY - spin.sy) > 4) spin.moved = true;
+  if (!spin.moved) return;
+  const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return;
+  let a = spin.ang0 + (Math.atan2(p.z * 1000 + CY - selF.y, p.x * 1000 + CX - selF.x) - spin.a0) * 180 / Math.PI;
+  a = ((a % 360) + 360) % 360;
+  const q = Math.round(a / 90) * 90; if (Math.abs(a - q) < 7) a = q % 360;   // 90도 근처면 딱 맞춰요
+  selF.ang = Math.round(a * 10) / 10; placeF(selF); paintF(selF); fAng.textContent = Math.round(selF.ang) + '°';
+});
+const spinEnd = e => { if (!spin || e.pointerId !== spin.id) return; const wasTap = !spin.moved; spin = null; if (selF) { if (wasTap) rot90(selF); else { snapF(selF); placeF(selF); refreshF(); saveF(); } } };
+fSpin.addEventListener('pointerup', spinEnd); fSpin.addEventListener('pointercancel', spinEnd);
+$('fCopy').onclick = () => { if (selF) dupF(selF); };
+$('fTrash').onclick = () => { if (selF) delF(selF); };
+const tv = new THREE.Vector3();
+function placeTool() {
+  if (!selF || fDrag) { fTool.hidden = true; return; }
+  tv.set(wx(selF.x), selF.h / 100 + .15, wz(selF.y)).project(camera);
+  if (tv.z > 1 || Math.abs(tv.x) > 1.1 || Math.abs(tv.y) > 1.1) { fTool.hidden = true; return; }
+  fTool.hidden = false; fAng.textContent = Math.round(selF.ang) + '°';
+  const x = (tv.x + 1) / 2 * view.clientWidth, y = (1 - tv.y) / 2 * view.clientHeight;
+  fTool.style.transform = `translate(${Math.round(Math.max(90, Math.min(view.clientWidth - 90, x)))}px, ${Math.round(Math.max(70, y))}px) translate(-50%, -100%)`;
+}
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);
@@ -937,6 +1017,6 @@ function clearView() {
 (function tick() {
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') orbit.update(); else step(dt);
-  renderer.render(scene, camera); requestAnimationFrame(tick);
+  placeTool(); renderer.render(scene, camera); requestAnimationFrame(tick);
 })();
 })();
