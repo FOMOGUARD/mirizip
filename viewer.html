@@ -45,6 +45,30 @@
       <button class="go" id="measClear" hidden>측정 지우기</button>
     </div>
 
+    <section class="furn" aria-labelledby="fTitle">
+      <h2 id="fTitle">가구 놓아보기</h2>
+      <p class="ftip">가지고 있거나 살 가구의 크기를 넣으면 집 안에 실제 크기로 놓여요. 상품 페이지의 크기(가로·깊이·높이)를 그대로 적으면 돼요.</p>
+      <form id="fForm" autocomplete="off">
+        <div class="frow">
+          <label>종류<select id="fType"></select></label>
+          <label>이름 <span class="opt">(선택)</span><input id="fName" maxlength="30" placeholder="예: 우리집 침대"></label>
+        </div>
+        <div class="frow3">
+          <label>가로 cm<input id="fW" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
+          <label>깊이 cm<input id="fD" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
+          <label>높이 cm<input id="fH" type="number" inputmode="decimal" min="1" max="300" step="0.5" required></label>
+        </div>
+        <button class="fadd" type="submit">집에 놓기</button>
+      </form>
+      <div class="fsel" id="fSel" hidden>
+        <div><strong id="fSelName"></strong> <span id="fSelSize"></span></div>
+        <p id="fSelWarn" class="fwarn"></p>
+        <div class="fbtns"><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">하나 더</button><button class="go" id="fDel" type="button">지우기</button></div>
+      </div>
+      <p class="ftip">가구를 누르면 골라지고, 끌면 옮겨져요. 고른 뒤 <b>R</b> 키로도 돌릴 수 있어요. 벽·싱크대 같은 붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
+      <ul class="flist" id="fList"></ul>
+    </section>
+
     <details id="areasBox">
       <summary>주택면적 전체 보기</summary>
       <table><tbody id="areas"></tbody></table>
