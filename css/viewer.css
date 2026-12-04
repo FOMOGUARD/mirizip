@@ -79,3 +79,9 @@ html.v,html.v body{height:auto}
 .ftool #fSpin{color:var(--acc);cursor:grab}
 .ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
 .ftool #fTrash{color:light-dark(#b42318,#ff8a80)}
+.furn .fone{margin-bottom:8px}
+.fcol,.fpic{display:flex;align-items:center;gap:6px;min-height:38px}
+.furn input[type=color]{width:46px;min-height:36px;padding:2px;flex:none}
+.furn input[type=file]{font-size:12px;padding:4px;min-height:36px;min-width:0;flex:1}
+.fpic img{width:38px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
+.fcancel{width:100%;margin-top:6px}

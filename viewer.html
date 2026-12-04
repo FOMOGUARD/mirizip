@@ -55,20 +55,26 @@
       <p class="ftip">가지고 있거나 살 가구의 크기를 넣으면 집 안에 실제 크기로 놓여요. 상품 페이지의 크기(가로·깊이·높이)를 그대로 적으면 돼요.</p>
       <form id="fForm" autocomplete="off">
         <div class="frow">
+          <label>분류<select id="fCat"></select></label>
           <label>종류<select id="fType"></select></label>
-          <label>이름 <span class="opt">(선택)</span><input id="fName" maxlength="30" placeholder="예: 우리집 침대"></label>
         </div>
+        <label class="fone">이름 <span class="opt">(선택)</span><input id="fName" maxlength="30" placeholder="예: 우리집 침대"></label>
         <div class="frow3">
           <label>가로 cm<input id="fW" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
           <label>깊이 cm<input id="fD" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
           <label>높이 cm<input id="fH" type="number" inputmode="decimal" min="1" max="300" step="0.5" required></label>
         </div>
-        <button class="fadd" type="submit">집에 놓기</button>
+        <div class="frow">
+          <label>색<span class="fcol"><input id="fColor" type="color" value="#d8c8b0"><button type="button" class="go" id="fColorReset">기본색</button></span></label>
+          <label>상품 사진 <span class="opt">(선택)</span><span class="fpic"><input id="fPhoto" type="file" accept="image/*"><img id="fPhotoPrev" alt="" hidden><button type="button" class="go" id="fPhotoDel" hidden>빼기</button></span></label>
+        </div>
+        <button class="fadd" type="submit" id="fSubmit">집에 놓기</button>
+        <button class="go fcancel" type="button" id="fCancel" hidden>바꾸기 그만두기</button>
       </form>
       <div class="fsel" id="fSel" hidden>
         <div><strong id="fSelName"></strong> <span id="fSelSize"></span></div>
         <p id="fSelWarn" class="fwarn"></p>
-        <div class="fbtns"><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button></div>
+        <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색·사진 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button></div>
       </div>
       <p class="ftip">가구를 끌면 옮겨지고, 벽 가까이 가면 벽에 딱 붙어요. 가구를 누르면 위에 뜨는 <b>⟳ 돌리기</b>를 누르면 90°씩, 끌면 자유롭게 돌아가요(90° 근처에선 딱 맞춰져요). 벽·붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
       <ul class="flist" id="fList"></ul>

@@ -760,48 +760,124 @@ measClear.onclick = () => { mGroup.clear(); mA = null; measVal.textContent = '�
 
 // ---------- 가구 놓아보기 ----------
 // 크기(cm)를 넣으면 종류별 모양을 실제 크기로 만들어요. 앞면은 +z 쪽, 바닥 가운데가 기준점이에요.
+// 종류: m = 모양, cat = 분류, 크기는 cm 기본값(흔한 국내 제품 크기), c = 기본 색
+const FCATS = ['침실', '거실', '주방·가전', '수납', '서재·기타'];
 const FTYPES = {
-  bed: { n: '침대', w: 160, d: 210, h: 90, c: 0xd8c8b0 }, sofa: { n: '소파', w: 200, d: 90, h: 85, c: 0x8f9aa6 },
-  wardrobe: { n: '옷장', w: 120, d: 60, h: 200, c: 0xefebe4 }, desk: { n: '책상', w: 120, d: 60, h: 73, c: 0xc9a77c },
-  table: { n: '식탁', w: 140, d: 80, h: 73, c: 0xb98f62 }, chair: { n: '의자', w: 45, d: 50, h: 85, c: 0x6d6f73 },
-  drawer: { n: '서랍장', w: 80, d: 45, h: 80, c: 0xf1ede6 }, shelf: { n: '책장·수납장', w: 80, d: 30, h: 180, c: 0xe9e2d6 },
-  tv: { n: 'TV장', w: 180, d: 40, h: 45, c: 0xd4bfa0 }, fridge: { n: '냉장고', w: 91, d: 93, h: 180, c: 0xdfe2e5 },
-  washer: { n: '세탁기·건조기', w: 70, d: 80, h: 100, c: 0xf3f4f5 }, box: { n: '기타 (상자 모양)', w: 60, d: 60, h: 60, c: 0xcfc7bb }
+  bedS: { cat: 0, n: '싱글 침대', m: 'bed', w: 100, d: 205, h: 85, c: 0xd8c8b0 }, bedSS: { cat: 0, n: '슈퍼싱글 침대', m: 'bed', w: 115, d: 210, h: 85, c: 0xd8c8b0 },
+  bed: { cat: 0, n: '퀸 침대', m: 'bed', w: 160, d: 210, h: 90, c: 0xd8c8b0 }, bedK: { cat: 0, n: '킹 침대', m: 'bed', w: 190, d: 210, h: 90, c: 0xd8c8b0 },
+  bedLow: { cat: 0, n: '저상형 침대(헤드 없음)', m: 'lowbed', w: 160, d: 205, h: 35, c: 0xcbb79b }, bunk: { cat: 0, n: '2층 침대', m: 'bunk', w: 105, d: 210, h: 160, c: 0xe8e1d6 },
+  crib: { cat: 0, n: '아기 침대', m: 'crib', w: 70, d: 130, h: 90, c: 0xf2ede4 }, vanity: { cat: 0, n: '화장대', m: 'vanity', w: 80, d: 40, h: 140, c: 0xf1ede6 },
+  night: { cat: 0, n: '협탁', m: 'drawer', w: 45, d: 40, h: 50, c: 0xe9e2d6 },
+  sofa1: { cat: 1, n: '1인 소파', m: 'sofa', w: 90, d: 85, h: 85, c: 0x8f9aa6 }, sofa2: { cat: 1, n: '2인 소파', m: 'sofa', w: 160, d: 88, h: 85, c: 0x8f9aa6 },
+  sofa: { cat: 1, n: '3인 소파', m: 'sofa', w: 210, d: 92, h: 85, c: 0x8f9aa6 }, lsofa: { cat: 1, n: 'L자·카우치 소파', m: 'lsofa', w: 250, d: 160, h: 85, c: 0x8f9aa6 },
+  coffee: { cat: 1, n: '거실 테이블', m: 'coffee', w: 100, d: 50, h: 40, c: 0xb98f62 }, tv: { cat: 1, n: 'TV장(거실장)', m: 'drawer', w: 180, d: 40, h: 45, c: 0xd4bfa0 },
+  tvset: { cat: 1, n: 'TV (스탠드)', m: 'tvset', w: 145, d: 30, h: 95, c: 0x222326 }, rug: { cat: 1, n: '러그·카펫', m: 'rug', w: 200, d: 140, h: 1, c: 0xd9cfc0 },
+  recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x4b4d52 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b },
+  lamp: { cat: 1, n: '스탠드 조명', m: 'lamp', w: 40, d: 40, h: 160, c: 0xf3efe6 }, plant: { cat: 1, n: '화분', m: 'plant', w: 45, d: 45, h: 120, c: 0x5f8a58 },
+  fridge1: { cat: 2, n: '일반 냉장고(위아래)', m: 'fridge1', w: 70, d: 75, h: 180, c: 0xdfe2e5 }, fridge: { cat: 2, n: '양문형 냉장고', m: 'fridge', w: 91, d: 93, h: 180, c: 0xdfe2e5 },
+  fridge4: { cat: 2, n: '4도어 냉장고', m: 'fridge4', w: 91, d: 93, h: 185, c: 0xdfe2e5 }, kimchi: { cat: 2, n: '김치냉장고(스탠드)', m: 'fridge4', w: 80, d: 80, h: 185, c: 0xe6e2dc },
+  chest: { cat: 2, n: '김치냉장고(뚜껑형)', m: 'chest', w: 95, d: 65, h: 85, c: 0xe6e2dc }, table: { cat: 2, n: '식탁(사각)', m: 'table', w: 140, d: 80, h: 73, c: 0xb98f62 },
+  round: { cat: 2, n: '식탁(원형)', m: 'round', w: 100, d: 100, h: 73, c: 0xb98f62 }, chair: { cat: 2, n: '식탁 의자', m: 'chair', w: 45, d: 50, h: 85, c: 0x6d6f73 },
+  washer: { cat: 2, n: '드럼 세탁기', m: 'washer', w: 70, d: 80, h: 100, c: 0xf3f4f5 }, topload: { cat: 2, n: '통돌이 세탁기', m: 'topload', w: 65, d: 70, h: 105, c: 0xf3f4f5 },
+  dryer: { cat: 2, n: '건조기', m: 'washer', w: 70, d: 80, h: 100, c: 0xe9ebee }, styler: { cat: 2, n: '의류관리기(스타일러)', m: 'styler', w: 45, d: 60, h: 185, c: 0x5c5f66 },
+  aircon: { cat: 2, n: '스탠드 에어컨', m: 'aircon', w: 40, d: 35, h: 180, c: 0xf4f4f4 }, island: { cat: 2, n: '아일랜드 식탁', m: 'drawer', w: 150, d: 60, h: 90, c: 0xf1ede6 },
+  wardrobe: { cat: 3, n: '옷장', m: 'wardrobe', w: 120, d: 60, h: 200, c: 0xefebe4 }, hanger: { cat: 3, n: '행거(드레스룸)', m: 'hanger', w: 120, d: 50, h: 180, c: 0x9da2a8 },
+  drawer: { cat: 3, n: '서랍장', m: 'drawer', w: 80, d: 45, h: 80, c: 0xf1ede6 }, shelf: { cat: 3, n: '책장·선반', m: 'shelf', w: 80, d: 30, h: 180, c: 0xe9e2d6 },
+  cabinet: { cat: 3, n: '수납장(문 달린)', m: 'wardrobe', w: 80, d: 40, h: 90, c: 0xf1ede6 }, shoes: { cat: 3, n: '신발장', m: 'wardrobe', w: 90, d: 35, h: 110, c: 0xf1ede6 },
+  desk: { cat: 4, n: '책상', m: 'desk', w: 120, d: 60, h: 73, c: 0xc9a77c }, office: { cat: 4, n: '사무용 의자', m: 'office', w: 65, d: 65, h: 110, c: 0x3a3c40 },
+  treadmill: { cat: 4, n: '러닝머신', m: 'treadmill', w: 80, d: 180, h: 135, c: 0x34363a }, bike: { cat: 4, n: '실내 자전거', m: 'box', w: 55, d: 110, h: 120, c: 0x34363a },
+  box: { cat: 4, n: '기타 (상자 모양)', m: 'box', w: 60, d: 60, h: 60, c: 0xcfc7bb }
 };
 const furnG = new THREE.Group(); scene.add(furnG);
 const FKEY = 'mirijip-furn:' + (localId || base);
 let selF = null, fid = 1;
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function buildFurn(f) {
-  const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box;
-  const main = new THREE.MeshStandardMaterial({ color: t.c, roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .9 }), metal = M.handle.clone();
-  const legs = (top, inset = .04, s = .04) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fmesh(g, s, top, s, a * (w / 2 - inset), top / 2, b * (d / 2 - inset), dark); };
-  switch (f.type) {
-    case 'bed': { const fh = Math.min(.3, h * .35), mt = Math.min(.25, h * .3), hb = Math.min(.08, d * .1);
-      fmesh(g, w, fh, d, 0, fh / 2, 0, main); fmesh(g, w - .06, mt, d - hb - .06, 0, fh + mt / 2, hb / 2, soft);
-      fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, main);
-      fmesh(g, w * .8, .08, Math.min(.35, d * .18), 0, fh + mt + .04, -d / 2 + hb + .22, soft);
-      fmesh(g, w - .04, .04, d * .45, 0, fh + mt + .02, d * .22, new THREE.MeshStandardMaterial({ color: 0xc9d3de, roughness: .95 })); break; }
+  const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = f.color ? new THREE.Color(f.color) : new THREE.Color(t.c);
+  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .9 }), metal = M.handle.clone();
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
+  const legs = (top, inset = .04, s = .04, mat = dark) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fmesh(g, s, top, s, a * (w / 2 - inset), top / 2, b * (d / 2 - inset), mat); };
+  const line = (x, y, z, lw, lh) => fmesh(g, lw, lh, .006, x, y, z, dark);
+  const handleV = (x, y, len = .18) => fmesh(g, .015, len, .02, x, y, d / 2 + .012, metal);
+  const handleH = (x, y, len = .14) => fmesh(g, len, .015, .02, x, y, d / 2 + .012, metal);
+  const bedBody = (fh, withHead) => {
+    const mt = Math.min(.25, Math.max(.12, h * .3)), hb = withHead ? Math.min(.08, d * .1) : 0;
+    fmesh(g, w, fh, d, 0, fh / 2, 0, main); fmesh(g, w - .06, mt, d - hb - .06, 0, fh + mt / 2, hb / 2, soft);
+    if (withHead) fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, main);
+    fmesh(g, w * .8, .08, Math.min(.35, d * .18), 0, fh + mt + .04, -d / 2 + hb + .22, soft);
+    fmesh(g, w - .04, .04, d * .45, 0, fh + mt + .02, d * .22, new THREE.MeshStandardMaterial({ color: 0xc9d3de, roughness: .95 }));
+  };
+  switch (t.m) {
+    case 'bed': bedBody(Math.min(.3, h * .35), true); break;
+    case 'lowbed': bedBody(Math.max(.05, h - .25), false); break;
+    case 'bunk': { const pf = h * .55; [-1, 1].forEach(a => [-1, 1].forEach(b => fmesh(g, .06, h, .06, a * (w / 2 - .03), h / 2, b * (d / 2 - .03), main)));
+      fmesh(g, w, .12, d, 0, .25, 0, main); fmesh(g, w - .08, .15, d - .08, 0, .38, 0, soft); fmesh(g, w, .12, d, 0, pf, 0, main); fmesh(g, w - .08, .15, d - .08, 0, pf + .13, 0, soft);
+      fmesh(g, w, .05, .03, 0, h - .05, d / 2 - .02, main); for (let k = 1; k < 5; k++) fmesh(g, .3, .03, .03, w / 2 - .2, pf * k / 5, d / 2 + .02, main); break; }
+    case 'crib': fmesh(g, w, .1, d, 0, .3, 0, main); fmesh(g, w - .04, .1, d - .04, 0, .4, 0, soft); for (const [a, b, L, isX] of [[0, -1, w, 1], [0, 1, w, 1], [-1, 0, d, 0], [1, 0, d, 0]]) {
+        fmesh(g, isX ? L : .03, .04, isX ? .03 : L, a * (w / 2 - .015), h - .02, b * (d / 2 - .015), main); const n = Math.round(L / .08); for (let k = 0; k <= n; k++) { const o = -L / 2 + L * k / n; fmesh(g, .02, h - .3, .02, isX ? o : a * (w / 2 - .015), .3 + (h - .3) / 2, isX ? b * (d / 2 - .015) : o, main); } }
+      legs(.3, .03, .04, main); break;
+    case 'vanity': { const th = .03, top = Math.min(.75, h); fmesh(g, w, th, d, 0, top - th / 2, 0, main); legs(top - th, .03, .04, main);
+      fmesh(g, w * .3, .18, d - .04, w * .32, top - .12, 0, main); handleH(w * .32, top - .12, .08);
+      if (h > top + .1) { fmesh(g, w * .6, h - top - .05, .03, 0, top + (h - top) / 2, -d / 2 + .03, main); fmesh(g, w * .55, h - top - .1, .01, 0, top + (h - top) / 2, -d / 2 + .05, M.mirror); } break; }
     case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3);
       fmesh(g, w, sh * .55, d, 0, sh * .275, 0, main); fmesh(g, w - arm * 2, sh * .45, d - bd, 0, sh * .775, bd / 2, main);
-      fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main); [-1, 1].forEach(k => fmesh(g, arm, Math.min(h, sh + .2), d, k * (w / 2 - arm / 2), Math.min(h, sh + .2) / 2, 0, main)); break; }
-    case 'wardrobe': case 'shelf': case 'drawer': case 'tv': {
-      fmesh(g, w, h - .05, d, 0, (h - .05) / 2 + .05, 0, main); fmesh(g, w - .04, .05, d - .04, 0, .025, -.01, dark);
-      if (f.type === 'shelf') { const n = Math.max(2, Math.round(h / .35)); for (let k = 1; k < n; k++) fmesh(g, w - .04, .02, .005, 0, .05 + (h - .05) * k / n, d / 2 + .003, dark); }
-      else if (f.type === 'wardrobe') { const n = Math.max(1, Math.round(w / .5)); for (let k = 1; k < n; k++) fmesh(g, .006, h - .1, .006, -w / 2 + w * k / n, h / 2 + .03, d / 2 + .002, dark);
-        for (let k = 0; k < n; k++) fmesh(g, .015, .18, .02, -w / 2 + w * (k + .5) / n + (k % 2 ? -1 : 1) * (w / n * .35), h * .52, d / 2 + .012, metal); }
-      else { const n = Math.max(1, Math.round((h - .05) / .22)); for (let k = 1; k < n; k++) fmesh(g, w - .02, .006, .006, 0, .05 + (h - .05) * k / n, d / 2 + .002, dark);
-        for (let k = 0; k < n; k++) fmesh(g, Math.min(.16, w * .3), .015, .02, 0, .05 + (h - .05) * (k + .5) / n, d / 2 + .012, metal); }
-      break; }
+      fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main); [-1, 1].forEach(k => fmesh(g, arm, Math.min(h, sh + .2), d, k * (w / 2 - arm / 2), Math.min(h, sh + .2) / 2, 0, main));
+      const n = Math.max(1, Math.round((w - arm * 2) / .6)); for (let k = 1; k < n; k++) fmesh(g, .006, sh * .45, d - bd - .02, -w / 2 + arm + (w - arm * 2) * k / n, sh * .78, bd / 2, dark); break; }
+    case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18;
+      fmesh(g, w, sh, sd, 0, sh / 2, -d / 2 + sd / 2, main); fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main);
+      const cw = Math.min(.95, w * .4); fmesh(g, cw, sh, d - sd, w / 2 - cw / 2, sh / 2, d / 2 - (d - sd) / 2, main);
+      fmesh(g, arm, sh + .2, sd, -w / 2 + arm / 2, (sh + .2) / 2, -d / 2 + sd / 2, main); fmesh(g, arm, sh + .2, d, w / 2 - arm / 2, (sh + .2) / 2, 0, main); break; }
+    case 'coffee': fmesh(g, w, .04, d, 0, h - .02, 0, main); fmesh(g, w - .08, .02, d - .08, 0, h * .3, 0, main); legs(h - .04, .04, .04, main); break;
+    case 'tvset': { const sw = w, sh = Math.min(h - .1, sw * .58); fmesh(g, sw, sh, .05, 0, h - sh / 2, 0, new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .3 }));
+      fmesh(g, sw - .02, sh - .02, .002, 0, h - sh / 2, .026, new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: .05, metalness: .4 }));
+      fmesh(g, .08, h - sh, .05, 0, (h - sh) / 2, 0, dark); fmesh(g, Math.min(.5, sw * .4), .02, d, 0, .01, 0, dark); break; }
+    case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: col, roughness: 1 })); break;
+    case 'recliner': { fmesh(g, w, .45, d * .55, 0, .225, -d * .1, main); fmesh(g, w, h, .3, 0, h / 2, -d / 2 + .15, main);
+      fmesh(g, w * .7, .3, d * .4, 0, .25, d / 2 - d * .2, main); [-1, 1].forEach(k => fmesh(g, .15, .65, d * .55, k * (w / 2 - .075), .325, -d * .1, main)); break; }
+    case 'piano': fmesh(g, w, h, d * .55, 0, h / 2, -d / 2 + d * .275, main); fmesh(g, w, .1, d * .45, 0, .72, d / 2 - d * .225, main);
+      fmesh(g, w - .1, .015, .16, 0, .78, d / 2 - .1, soft); fmesh(g, .06, .72, d * .45, -w / 2 + .03, .36, d / 2 - d * .225, main); fmesh(g, .06, .72, d * .45, w / 2 - .03, .36, d / 2 - d * .225, main); break;
+    case 'lamp': fcyl(g, .15, .17, .03, 0, .015, 0, dark); fcyl(g, .012, .012, h - .3, 0, (h - .3) / 2, 0, metal); fcyl(g, Math.min(w, d) * .35, Math.min(w, d) * .5, .3, 0, h - .15, 0, main); break;
+    case 'plant': fcyl(g, Math.min(w, d) * .3, Math.min(w, d) * .24, Math.min(.4, h * .35), 0, Math.min(.4, h * .35) / 2, 0, new THREE.MeshStandardMaterial({ color: 0xe7e2da, roughness: .8 }));
+      { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 16, 12), main); leaf.scale.set(w * .9, (h - Math.min(.4, h * .35)) * .95, d * .9); leaf.position.y = Math.min(.4, h * .35) + (h - Math.min(.4, h * .35)) / 2; leaf.castShadow = true; g.add(leaf); } break;
+    case 'fridge': case 'fridge1': case 'fridge4': { fmesh(g, w, h, d, 0, h / 2, 0, main);
+      if (t.m === 'fridge') { line(0, h / 2, d / 2 + .002, .006, h - .04); [-1, 1].forEach(k => handleV(k * .04, h * .58, h * .35)); }
+      else if (t.m === 'fridge1') { const sp = h * .68; line(0, sp, d / 2 + .002, w - .02, .006); handleV(-w / 2 + .06, sp + .25, .3); handleV(-w / 2 + .06, sp - .25, .3); }
+      else { const sp = h * .55; line(0, sp, d / 2 + .002, w - .02, .006); line(0, sp + (h - sp) / 2, d / 2 + .002, .006, h - sp - .04); line(0, sp / 2, d / 2 + .002, w - .02, .006);
+        [-1, 1].forEach(k => handleV(k * .04, sp + .3, .3)); handleH(0, sp - .05, w * .5); handleH(0, sp / 2 - .05, w * .5); } break; }
+    case 'chest': fmesh(g, w, h - .04, d, 0, (h - .04) / 2, 0, main); fmesh(g, w, .04, d, 0, h - .02, 0, main); line(0, h * .6, d / 2 + .002, w - .04, .006); handleH(0, h - .08, w * .4); break;
     case 'desk': case 'table': { const th = .03; fmesh(g, w, th, d, 0, h - th / 2, 0, main); legs(h - th); break; }
-    case 'chair': { const sh = Math.min(.45, h * .55); fmesh(g, w, .04, d, 0, sh, 0, main); legs(sh - .02, .03, .03);
-      fmesh(g, w, h - sh, .03, 0, sh + (h - sh) / 2, -d / 2 + .015, main); break; }
-    case 'fridge': { fmesh(g, w, h, d, 0, h / 2, 0, main); fmesh(g, .006, h - .04, .006, 0, h / 2, d / 2 + .002, dark);
-      [-1, 1].forEach(k => fmesh(g, .02, h * .35, .03, k * .04, h * .58, d / 2 + .015, metal)); break; }
-    case 'washer': { fmesh(g, w, h, d, 0, h / 2, 0, main);
-      const door = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, h) * .3, Math.min(w, h) * .3, .03, 32), new THREE.MeshStandardMaterial({ color: 0x9fb0bd, roughness: .2, metalness: .3 }));
-      door.rotation.x = Math.PI / 2; door.position.set(0, h * .45, d / 2 + .015); g.add(door); fmesh(g, w * .9, .08, .01, 0, h - .07, d / 2 + .005, dark); break; }
+    case 'round': { const r = Math.min(w, d) / 2; fcyl(g, r, r, .03, 0, h - .015, 0, main, 40); fcyl(g, .04, .04, h - .03, 0, (h - .03) / 2, 0, dark); fcyl(g, r * .45, r * .5, .03, 0, .015, 0, dark, 32); break; }
+    case 'chair': { const sh = Math.min(.45, h * .55); fmesh(g, w, .04, d, 0, sh, 0, main); legs(sh - .02, .03, .03); fmesh(g, w, h - sh, .03, 0, sh + (h - sh) / 2, -d / 2 + .015, main); break; }
+    case 'office': { const sh = Math.min(.48, h * .45); fcyl(g, w * .4, w * .45, .03, 0, .06, 0, dark, 5); fcyl(g, .03, .03, sh - .08, 0, (sh + .06) / 2, 0, metal);
+      fmesh(g, w * .75, .08, d * .7, 0, sh, 0, main); fmesh(g, w * .7, h - sh - .05, .06, 0, sh + (h - sh) / 2, -d * .32, main); break; }
+    case 'washer': case 'topload': { fmesh(g, w, h, d, 0, h / 2, 0, main);
+      if (t.m === 'washer') { fcyl(g, Math.min(w, h) * .3, Math.min(w, h) * .3, .03, 0, h * .45, d / 2 + .015, glassM, 32).rotation.x = Math.PI / 2; fmesh(g, w * .9, .08, .01, 0, h - .07, d / 2 + .005, dark); }
+      else { fmesh(g, w * .8, .01, d * .6, 0, h + .005, d * .08, glassM); fmesh(g, w, .14, .08, 0, h + .07, -d / 2 + .04, main); } break; }
+    case 'styler': fmesh(g, w, h, d, 0, h / 2, 0, main); fmesh(g, w - .04, h - .08, .01, 0, h / 2, d / 2 + .005, glassM); handleV(w / 2 - .05, h * .55, .4); break;
+    case 'aircon': fmesh(g, w, h, d, 0, h / 2, 0, main); fmesh(g, w * .8, h * .25, .01, 0, h * .78, d / 2 + .005, dark); fcyl(g, w * .3, w * .3, .01, 0, h * .45, d / 2 + .005, dark).rotation.x = Math.PI / 2; break;
+    case 'hanger': [-1, 1].forEach(k => { fmesh(g, .03, h, .03, k * (w / 2 - .015), h / 2, 0, main); fmesh(g, .03, .03, d, k * (w / 2 - .015), .015, 0, main); });
+      fmesh(g, w, .025, .025, 0, h - .05, 0, main); fmesh(g, w, .02, d, 0, .25, 0, main);
+      for (let k = 0; k < Math.round(w / .12); k++) fmesh(g, .015, h * .5, d * .8, -w / 2 + .1 + k * .12, h * .62, 0, new THREE.MeshStandardMaterial({ color: [0xc9d3de, 0xe2d6c4, 0x8a8f99, 0xf2efe9][k % 4], roughness: .95 })); break;
+    case 'treadmill': fmesh(g, w, .2, d, 0, .1, 0, dark); fmesh(g, w * .65, .02, d * .85, 0, .21, d * .05, main);
+      [-1, 1].forEach(k => fmesh(g, .05, h - .2, .05, k * (w / 2 - .05), .2 + (h - .2) / 2, -d / 2 + .1, dark)); fmesh(g, w, .2, .15, 0, h - .1, -d / 2 + .1, dark); break;
+    case 'wardrobe': case 'shelf': case 'drawer': {
+      fmesh(g, w, h - .05, d, 0, (h - .05) / 2 + .05, 0, main); fmesh(g, w - .04, .05, d - .04, 0, .025, -.01, dark);
+      if (t.m === 'shelf') { const n = Math.max(2, Math.round(h / .35)); for (let k = 1; k < n; k++) fmesh(g, w - .04, .02, .005, 0, .05 + (h - .05) * k / n, d / 2 + .003, dark); }
+      else if (t.m === 'wardrobe') { const n = Math.max(1, Math.round(w / .5)); for (let k = 1; k < n; k++) line(-w / 2 + w * k / n, h / 2 + .03, d / 2 + .002, .006, h - .1);
+        for (let k = 0; k < n; k++) handleV(-w / 2 + w * (k + .5) / n + (n > 1 ? (k % 2 ? -1 : 1) * (w / n * .35) : w / n * .35), h * .52, Math.min(.18, h * .2)); }
+      else { const n = Math.max(1, Math.round((h - .05) / .22)); for (let k = 1; k < n; k++) line(0, .05 + (h - .05) * k / n, d / 2 + .002, w - .02, .006);
+        for (let k = 0; k < n; k++) handleH(0, .05 + (h - .05) * (k + .5) / n, Math.min(.16, w * .3)); }
+      break; }
     default: fmesh(g, w, h, d, 0, h / 2, 0, main);
+  }
+  // 상품 사진을 앞면에 붙여 디자인을 알아볼 수 있게 해요
+  if (f.photo) {
+    const tex = new THREE.TextureLoader().load(f.photo); tex.encoding = THREE.sRGBEncoding;
+    const ph = Math.max(.05, t.m === 'rug' ? d : h), pw = w;
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    if (t.m === 'rug') { pl.rotation.x = -Math.PI / 2; pl.position.set(0, Math.max(h, .01) + .002, 0); } else pl.position.set(0, h / 2, d / 2 + .02);
+    pl.userData.photo = true; g.add(pl);
   }
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
@@ -864,14 +940,47 @@ const RED = new THREE.Color(0xd92d20);
 function paintF(f) {
   const bad = conflicts(f); f.bad = bad;
   f.g.traverse(o => { if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : ACC); }
-    else if (o.isMesh) { o.material.emissive = bad.length ? RED : new THREE.Color(0); o.material.emissiveIntensity = bad.length ? .25 : 0; } });
+    else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = bad.length ? RED : new THREE.Color(0); o.material.emissiveIntensity = bad.length ? .25 : 0; } });
   return bad;
 }
-const fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('fName'), fList = $('fList');
-for (const k in FTYPES) { const o = document.createElement('option'); o.value = k; o.textContent = FTYPES[k].n; fType.appendChild(o); }
-function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + t.n.split(/[·(]/)[0].trim(); }
-fType.onchange = fillDefaults; fillDefaults();
-function saveF() { try { localStorage.setItem(FKEY, JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang }) => ({ type, name, w, d, h, x, y, ang })))); } catch (e) { } }
+const fCat = $('fCat'), fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('fName'), fList = $('fList'), fColor = $('fColor'), fPhoto = $('fPhoto'), fPrev = $('fPhotoPrev');
+let colorTouched = false, photoData = null, editing = null;
+FCATS.forEach((c, k) => { const o = document.createElement('option'); o.value = k; o.textContent = c; fCat.appendChild(o); });
+const hex = c => '#' + new THREE.Color(c).getHexString();
+function fillTypes(keep) {
+  fType.textContent = '';
+  for (const k in FTYPES) if (FTYPES[k].cat === +fCat.value) { const o = document.createElement('option'); o.value = k; o.textContent = FTYPES[k].n; fType.appendChild(o); }
+  if (keep && FTYPES[keep] && FTYPES[keep].cat === +fCat.value) fType.value = keep;
+}
+const shortName = t => t.n.replace(/\(.*\)/, '').trim();
+function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + shortName(t); fColor.value = hex(t.c); colorTouched = false; }
+fCat.onchange = () => { fillTypes(); fillDefaults(); };
+fType.onchange = fillDefaults; fillTypes(); fillDefaults();
+fColor.oninput = () => colorTouched = true;
+$('fColorReset').onclick = () => { fColor.value = hex(FTYPES[fType.value].c); colorTouched = false; };
+function setPhoto(d) { photoData = d; fPrev.hidden = !d; $('fPhotoDel').hidden = !d; if (d) fPrev.src = d; else { fPrev.removeAttribute('src'); fPhoto.value = ''; } }
+$('fPhotoDel').onclick = () => setPhoto(null);
+// 사진은 가로·세로 최대 480px로 줄여서 저장해요
+fPhoto.onchange = () => {
+  const file = fPhoto.files && fPhoto.files[0]; if (!file) return;
+  const im = new Image(), url = URL.createObjectURL(file);
+  im.onload = () => { const k = Math.min(1, 480 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); setPhoto(c.toDataURL('image/jpeg', .8)); URL.revokeObjectURL(url); };
+  im.src = url;
+};
+function saveF() {
+  try { localStorage.setItem(FKEY, JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, photo }) => ({ type, name, w, d, h, x, y, ang, color, photo })))); }
+  catch (e) { const w = $('fSelWarn'); if (w) { w.textContent = '사진이 많아 이 브라우저에 다 저장하지 못했어요. 사진 몇 개를 빼 주세요.'; w.className = 'fwarn'; } }
+}
+function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
+function startEdit(f) {
+  editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
+  fColor.value = f.color || hex(FTYPES[f.type].c); colorTouched = !!f.color; setPhoto(f.photo || null);
+  $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기'; $('fCancel').hidden = true; fName.value = ''; setPhoto(null); fillDefaults(); }
+$('fCancel').onclick = endEdit;
+$('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
   furn.forEach(paintF);
   fList.textContent = '';
@@ -901,15 +1010,16 @@ function spawnPoint() {
 $('fForm').addEventListener('submit', e => {
   e.preventDefault();
   const w = +fW.value, d = +fD.value, h = +fH.value; if (!(w > 0 && d > 0 && h > 0)) return;
-  const t = FTYPES[fType.value], [x, y] = spawnPoint();
-  addF({ type: fType.value, name: fName.value.trim() || t.n.split(/[·(]/)[0].trim(), w, d, h, x: Math.round(x), y: Math.round(y) });
-  fName.value = '';
+  const t = FTYPES[fType.value], data = { type: fType.value, name: fName.value.trim() || shortName(t), w, d, h, color: colorTouched ? fColor.value : null, photo: photoData };
+  if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
+  const [x, y] = spawnPoint(); addF(Object.assign(data, { x: Math.round(x), y: Math.round(y) }));
+  fName.value = ''; setPhoto(null);
 });
 function rot90(f) { f.ang = (Math.round(f.ang / 90) * 90 + 90) % 360; placeF(f); snapF(f); placeF(f); refreshF(); saveF(); }
 $('fRot').onclick = () => { if (selF) rot90(selF); };
-function delF(f) { furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; refreshF(); saveF(); }
+function delF(f) { furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
 $('fDel').onclick = () => { if (selF) delF(selF); };
-function dupF(f) { const { type, name, w, d, h, ang } = f; addF({ type, name, w, d, h, ang, x: f.x + 300, y: f.y + 300 }); }
+function dupF(f) { const { type, name, w, d, h, ang, color, photo } = f; addF({ type, name, w, d, h, ang, color, photo, x: f.x + 300, y: f.y + 300 }); }
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 try { (JSON.parse(localStorage.getItem(FKEY) || '[]') || []).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
