@@ -228,14 +228,17 @@ function realFloor(im) {
     }
   }
   if (!wn) wn = 1; if (!tn) tn = 1;
-  const W0 = [wr / wn, wg / wn, wb / wn], T0 = [tr / tn, tg / tn, tb / tn];
+  // 마루색: 평면도 색에 실제 원목(오크) 색을 반쯤 섞어 더 실감 나게
+  const OAK = [196, 156, 112], W0 = [wr / wn * .45 + OAK[0] * .55, wg / wn * .45 + OAK[1] * .55, wb / wn * .45 + OAK[2] * .55], T0 = [tr / tn, tg / tn, tb / tn];
   const plank = 190 / mmpp, plankL = 1200 / mmpp, tile = 300 / mmpp, rnd = k => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5; return s - Math.floor(s); };
   for (let y = 0; y < Hh; y++) for (let xx = 0; xx < W; xx++) {
     const i = (y * W + xx) * 4, k = cls[y * W + xx];
     if (k === 1) {
       const row = Math.floor(y / plank), off = rnd(row) * plankL, col = Math.floor((xx + off) / plankL), id = row * 131 + col;
-      const v = .95 + rnd(id) * .08, grain = Math.sin((xx + off) * .07 + Math.sin(y * .35 + id) * 2.2) * .02;
-      const seam = (y % plank) < 1 || ((xx + off) % plankL) < 1 ? .88 : 1, f = (v + grain) * seam;
+      // 판마다 색이 조금씩 다르고, 결무늬가 흐르고, 판 사이 이음매는 어둡게
+      const yy = y % plank, v = .9 + rnd(id) * .16, grain = Math.sin((xx + off) * .045 + Math.sin(y * .5 + id * 3.1) * 2.6 + rnd(id + 7) * 6) * .035 + Math.sin((xx + off) * .21 + y * .9) * .012;
+      const knot = rnd(id + 13) > .85 ? Math.max(0, 1 - Math.hypot(((xx + off) % plankL) - plankL * rnd(id + 3), (yy - plank / 2) * 3) / (plank * .6)) * .12 : 0;
+      const seam = yy < 1.2 || ((xx + off) % plankL) < 1.2 ? .78 : (yy < 2.2 ? .93 : 1), f = (v + grain - knot) * seam;
       d[i] = Math.min(255, W0[0] * f); d[i + 1] = Math.min(255, W0[1] * f); d[i + 2] = Math.min(255, W0[2] * f);
     } else if (k === 2) {
       const grout = (y % tile) < 1.2 || (xx % tile) < 1.2 ? .8 : 1, v = (.97 + rnd(Math.floor(y / tile) * 77 + Math.floor(xx / tile)) * .05) * grout;
@@ -271,7 +274,19 @@ function box(r, y0, y1, mat, group = struct, shadow = true) {
 }
 const overlap = (a, b, pad = 0) => a[0] < b[2] + pad && a[2] > b[0] - pad && a[1] < b[3] + pad && a[3] > b[1] - pad;
 // 아주 얇은 조각 벽(그림 테두리 찌꺼기)은 빼요
-const walls = (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20);
+const walls = (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20).map(r => r.slice());
+// 벽 조각 사이의 1~6cm 틈(그림을 사각형으로 나누다 생긴 것)을 메워서 벽이 갈라져 보이지 않게 해요
+{
+  const solid = walls.concat((house.windows || []).map(w => w.rectMm), (house.doors || []).map(d => d.rectMm), (house.entryDoors || []).map(d => d.rectMm));
+  const span = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+  for (let pass = 0; pass < 2; pass++) for (const a of walls) for (const b of solid) {
+    if (a === b) continue;
+    const oy = span(a[1], a[3], b[1], b[3]), ox = span(a[0], a[2], b[0], b[2]);
+    const minY = Math.min(a[3] - a[1], b[3] - b[1]) * .5, minX = Math.min(a[2] - a[0], b[2] - b[0]) * .5;
+    if (oy > minY) { const g1 = b[0] - a[2], g2 = a[0] - b[2]; if (g1 > 0 && g1 <= 65) a[2] = b[0]; if (g2 > 0 && g2 <= 65) a[0] = b[2]; }
+    if (ox > minX) { const g1 = b[1] - a[3], g2 = a[1] - b[3]; if (g1 > 0 && g1 <= 65) a[3] = b[1]; if (g2 > 0 && g2 <= 65) a[1] = b[3]; }
+  }
+}
 const windows = house.windows || [], doors = house.doors || [], entry = house.entryDoors || [], fixtures = house.fixtures || [];
 const isWall = (x, y) => walls.some(w => x >= w[0] && x <= w[2] && y >= w[1] && y <= w[3]);
 
@@ -375,7 +390,9 @@ function buildDoors(pix) {
     const lr = [Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.max(a0[0], a1[0]), Math.max(a0[1], a1[1])];
     const leaf = box(lr, .01, HEAD - .01, M.leaf, doorG); leaf.userData.leaf = true;
     const hx = [hinge[0] + nv[0] * (leafW - 60) + u[0] * 25, hinge[1] + nv[1] * (leafW - 60) + u[1] * 25];
-    const hd = box([hx[0] - 35, hx[1] - 35, hx[0] + 35, hx[1] + 35], .95, 1.0, M.handle, doorG, false); hd.userData.leaf = true;
+    // 레버 손잡이: 문짝 양면으로 튀어나오게, 문짝에 붙여서 같이 숨겨져요
+    const hr = u[0] ? [hx[0] - 45, hx[1] - 50, hx[0] + 45, hx[1] + 50] : [hx[0] - 50, hx[1] - 45, hx[0] + 50, hx[1] + 45];
+    const hd = box(hr, .95, .985, M.handle, doorG, false); if (leaf && hd) leaf.attach(hd);
     // 바닥에 문이 휩쓰는 범위 (가구 놓을 때 피해야 할 자리)
     const pts = [new THREE.Vector3(wx(hinge[0]), 0, wz(hinge[1]))];
     for (let a = 0; a <= 90; a += 6) { const t = a * Math.PI / 180; pts.push(new THREE.Vector3(wx(hinge[0] + leafW * (Math.cos(t) * u[0] + Math.sin(t) * nv[0])), 0, wz(hinge[1] + leafW * (Math.cos(t) * u[1] + Math.sin(t) * nv[1])))); }
@@ -453,19 +470,40 @@ function tub(r) {
   const fp = end === 'l' ? [r[0] + 10, cy - 40, r[0] + 60, cy + 40] : end === 'r' ? [r[2] - 60, cy - 40, r[2] - 10, cy + 40] : end === 't' ? [cx - 40, r[1] + 10, cx + 40, r[1] + 60] : [cx - 40, r[3] - 60, cx + 40, r[3] - 10];
   box(fp, h + .1, h + .16, M.handle, struct, false);
 }
-function basin(r) {
-  const s = sides(r), back = backOf(s)[0] || 't', front = longFronts(r, s);
+// 사각형의 각 변에서 실제 벽까지 거리(mm, 못 찾으면 큰 값)
+function wallGap(r, side, max = 450) {
+  const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, ws = [.25, .5, .75];
+  for (let d = 0; d <= max; d += 10) {
+    const pts = side === 't' ? ws.map(k => [r[0] + (r[2] - r[0]) * k, r[1] - d - 5]) : side === 'b' ? ws.map(k => [r[0] + (r[2] - r[0]) * k, r[3] + d + 5])
+      : side === 'l' ? ws.map(k => [r[0] - d - 5, r[1] + (r[3] - r[1]) * k]) : ws.map(k => [r[2] + d + 5, r[1] + (r[3] - r[1]) * k]);
+    if (pts.filter(([x, y]) => isWall(x, y) || fixtures.some(f => f.kind === 'shaft' && x >= f.rectMm[0] && x <= f.rectMm[2] && y >= f.rectMm[1] && y <= f.rectMm[3])).length >= 2) return d;
+  }
+  return 1e9;
+}
+function basin(r0) {
+  // 세면대 뒤쪽 = 가장 가까운 벽. 평면도에서 벽과 살짝 떨어져 그려졌으면 벽까지 붙여요
+  const gaps = { t: wallGap(r0, 't'), b: wallGap(r0, 'b'), l: wallGap(r0, 'l'), r: wallGap(r0, 'r') };
+  const back = Object.keys(gaps).reduce((a, b) => gaps[a] <= gaps[b] ? a : b), g = gaps[back] < 300 ? gaps[back] : 0;
+  const r = r0.slice(); if (back === 't') r[1] -= g; else if (back === 'b') r[3] += g; else if (back === 'l') r[0] -= g; else r[2] += g;
+  const opp = { t: 'b', b: 't', l: 'r', r: 'l' }[back];
   box(r, .12, .8, M.cab); box([r[0] + 40, r[1] + 40, r[2] - 40, r[3] - 40], 0, .12, M.dark, struct, false);
-  front.forEach(f => doorsOn(r, f, .12, .8, M.cabDoor));
+  doorsOn(r, opp, .12, .8, M.cabDoor);
   box(r, .8, .84, M.white);
   const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, w = (r[2] - r[0]) / 1000, d = (r[3] - r[1]) / 1000;
+  // 세면볼은 앞쪽으로 조금 치우치게
+  const sh = 40, bx = cx + (back === 'l' ? sh : back === 'r' ? -sh : 0), by = cy + (back === 't' ? sh : back === 'b' ? -sh : 0);
   const bowl = new THREE.Mesh(new THREE.SphereGeometry(.5, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .1, side: THREE.DoubleSide }));
-  bowl.scale.set(w * .6, .26, d * .6); bowl.position.set(wx(cx), .845, wz(cy)); struct.add(bowl);
-  // 수전과 거울 (벽 쪽)
+  bowl.scale.set(w * .6, .26, d * .6); bowl.position.set(wx(bx), .845, wz(by)); struct.add(bowl);
+  // 수전: 벽 쪽 가운데, 세면볼 뒤
   const fp = strip(r, back, 70), fc = [(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2];
-  box([fc[0] - 20, fc[1] - 20, fc[0] + 20, fc[1] + 20], .84, 1.02, M.handle, struct, false);
-  const mr = strip(r, back, 0); const mm = back === 't' ? [r[0] + 30, r[1] - 15, r[2] - 30, r[1] + 5] : back === 'b' ? [r[0] + 30, r[3] - 5, r[2] - 30, r[3] + 15] : back === 'l' ? [r[0] - 15, r[1] + 30, r[0] + 5, r[3] - 30] : [r[2] - 5, r[1] + 30, r[2] + 15, r[3] - 30];
-  if (mr) box(mm, 1.05, 1.85, M.mirror, hung, false);
+  box([fc[0] - 18, fc[1] - 18, fc[0] + 18, fc[1] + 18], .84, 1.0, M.handle, struct, false);
+  const spout = back === 't' ? [fc[0] - 12, fc[1], fc[0] + 12, fc[1] + 110] : back === 'b' ? [fc[0] - 12, fc[1] - 110, fc[0] + 12, fc[1]] : back === 'l' ? [fc[0], fc[1] - 12, fc[0] + 110, fc[1] + 12] : [fc[0] - 110, fc[1] - 12, fc[0], fc[1] + 12];
+  box(spout, .97, 1.0, M.handle, struct, false);
+  // 거울: 세면대 뒤 벽면에 평평하게 붙여요 (두께 15mm, 세면대 폭에 맞춤)
+  const horiz = back === 't' || back === 'b', a0 = (horiz ? r[0] : r[1]) + 20, a1 = (horiz ? r[2] : r[3]) - 20;
+  const face = back === 't' ? r[1] : back === 'b' ? r[3] : back === 'l' ? r[0] : r[2];
+  const mm = back === 't' ? [a0, face, a1, face + 15] : back === 'b' ? [a0, face - 15, a1, face] : back === 'l' ? [face, a0, face + 15, a1] : [face - 15, a0, face, a1];
+  box(mm, 1.1, 1.85, M.mirror, hung, false);
 }
 function counter(f, parts) {
   parts.forEach(r => {
@@ -514,12 +552,15 @@ fixtures.forEach(f => {
 
 // ---------- 욕실 벽 타일 ----------
 const WET = /욕실|화장실|샤워|파우더/;
-const wetRooms = rooms.filter(r => WET.test(r.name) && r.rectMm && !r.shared).map(r => r.rectMm);
+const wetRooms = rooms.filter(r => WET.test(r.name) && r.rectMm && !r.shared).map(r => r.rectMm), wetC = wetRooms.map(r => r.posMm || null);
+rooms.filter(r => WET.test(r.name) && r.rectMm && !r.shared).forEach((r, k) => wetC[k] = r.posMm);
 fixtures.filter(f => f.kind === 'tub' || f.kind === 'toilet').forEach(f => {
   // 방 범위를 못 받은 옛 집: 변기·욕조 둘레 1.2m를 욕실로 봐요
-  if (!wetRooms.some(w => overlap(w, f.rectMm))) { const r = f.rectMm; wetRooms.push([r[0] - 1200, r[1] - 1200, r[2] + 1200, r[3] + 1200]); }
+  if (!wetRooms.some(w => overlap(w, f.rectMm))) { const r = f.rectMm; wetRooms.push([r[0] - 1200, r[1] - 1200, r[2] + 1200, r[3] + 1200]); wetC.push([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]); }
 });
-wetRooms.forEach(room0 => {
+// 욕실 안쪽에서 벽을 넘지 않고 닿는 면에만 타일을 붙여요 (거실 쪽 벽에 타일이 붙지 않게)
+const reach = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40); for (let k = 1; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, y = a[1] + (b[1] - a[1]) * k / n; if (Math.hypot(x - b[0], y - b[1]) > 70 && isWall(x, y)) return false; } return true; };
+wetRooms.forEach((room0, ri) => {
   const room = [room0[0] - 50, room0[1] - 50, room0[2] + 50, room0[3] + 50]; // 벽과 방 경계 사이 틈까지 덮어요
   walls.forEach(w => {
     if (!overlap(w, room, 150)) return;
@@ -532,6 +573,7 @@ wetRooms.forEach(room0 => {
     faces.forEach(([k, rr, p]) => {
       if (rr[2] - rr[0] <= 0 || rr[3] - rr[1] <= 0) return;
       if (p[0] < room0[0] - 40 || p[0] > room0[2] + 40 || p[1] < room0[1] - 40 || p[1] > room0[3] + 40 || isWall(p[0], p[1])) return;
+      if (wetC[ri] && !isWall(wetC[ri][0], wetC[ri][1]) && !reach(wetC[ri], p)) return;
       const len = Math.max(rr[2] - rr[0], rr[3] - rr[1]) / 1000, mat = M.tile.clone(); mat.map = tileTex.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(len / .6, H / .3);
       box(rr, 0, H, mat, wallG, false);
     });
@@ -746,7 +788,7 @@ const occRay = new THREE.Raycaster();
 function clearView() {
   showAll();
   const groups = OCC().filter(g => g.visible), from = camera.position;
-  for (const y of [.15, .8, 1.5]) for (const side of [-.25, 0, .25]) {
+  for (const y of [.15, .8, 1.5]) for (const side of [-.3, -.15, 0, .15, .3]) {
     const to = new THREE.Vector3(P.x + Math.cos(P.yaw) * side, y, P.z - Math.sin(P.yaw) * side), dir = to.clone().sub(from), dist = dir.length();
     occRay.set(from, dir.normalize()); occRay.far = dist - .05;
     occRay.intersectObjects(groups, true).forEach(h => { if (h.object.visible && !h.object.userData.swing) { h.object.visible = false; hiddenNow.push(h.object); } });

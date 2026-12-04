@@ -11,12 +11,12 @@ const MirijipAuto = (() => {
   // ---------- 그림 도우미 ----------
   function pixels(canvas) {
     const W = canvas.width, H = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
-    const gray = new Uint8Array(W * H), mn = new Uint8Array(W * H), sat = new Uint8Array(W * H);
+    const gray = new Uint8Array(W * H), mn = new Uint8Array(W * H), sat = new Uint8Array(W * H), warm = new Int16Array(W * H);
     for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
       const r = d[j], g = d[j + 1], b = d[j + 2], lo = Math.min(r, g, b), hi = Math.max(r, g, b);
-      gray[i] = (r * 299 + g * 587 + b * 114) / 1000; mn[i] = lo; sat[i] = hi - lo;
+      gray[i] = (r * 299 + g * 587 + b * 114) / 1000; mn[i] = lo; sat[i] = hi - lo; warm[i] = r - b;
     }
-    return { W, H, gray, mn, sat };
+    return { W, H, gray, mn, sat, warm };
   }
   // 한 방향으로 길이 2r+1 창을 훑어 모두(all)/하나라도(any) 1이면 1 — 침식·팽창에 써요
   function runs(src, W, H, r, horiz, all) {
@@ -466,12 +466,53 @@ const MirijipAuto = (() => {
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
   function analyze(plan, mmPerPx) {
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.plan = plan;
     const P = pixels(plan), wall = walls(P, 60, 7, Math.round(2500 / mmPerPx), Math.round(600 / mmPerPx)), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
     const out = outside(P, wall), opens = openings(P, wall, out, mmPerPx);
     const fx = fixtures(P, wall, out, opens, mmPerPx, bb);
     return { P, wall, bb, out, opens, fx };
   }
+  // 욕실인데 세면대를 못 찾았으면, 따뜻한 색 바닥과 구별되는 무채색(회백색) 덩어리를 세면대로 찾아요
+  function findBasins(P, wall, rooms, fx, mmPerPx) {
+    const WET = /욕실|화장실|샤워|파우더/, k = Math.max(3, Math.round(90 / mmPerPx) | 1), pad = Math.max(2, Math.round(30 / mmPerPx));
+    for (const room of rooms) {
+      if (!room.box || room.shared || !WET.test(room.name)) continue;
+      const e = Math.round(150 / mmPerPx), X0 = Math.max(0, room.box[0] - e), Y0 = Math.max(0, room.box[1] - e), X1 = Math.min(P.W, room.box[2] + e), Y1 = Math.min(P.H, room.box[3] + e), w = X1 - X0, h = Y1 - Y0;
+      if (w <= 0 || h <= 0) continue;
+      const inside = f => { const cx = (f.rect[0] + f.rect[2]) / 2, cy = (f.rect[1] + f.rect[3]) / 2; return cx >= X0 && cx <= X1 && cy >= Y0 && cy <= Y1; };
+      if (fx.some(f => f.kind === 'basin' && inside(f))) continue;
+      let m = new Uint8Array(w * h);
+      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+        const i = y * P.W + x; if (wall[i] || P.warm[i] > 4 || P.mn[i] < 150 || P.mn[i] > 236) continue;
+        if (fx.some(f => x >= f.rect[0] - pad && x < f.rect[2] + pad && y >= f.rect[1] - pad && y < f.rect[3] + pad)) continue;
+        m[(y - Y0) * w + x - X0] = 1;
+      }
+      m = open(m, w, h, k);
+      const { lab, comps } = components(m, w, h);
+      let best = null;
+      for (const c of comps) {
+        let [x0, y0, x1, y1] = [c.x0, c.y0, c.x1, c.y1];
+        const col = x => { let n = 0; for (let y = y0; y < y1; y++) if (lab[y * w + x] === c.id) n++; return n / (y1 - y0); };
+        const row = y => { let n = 0; for (let x = x0; x < x1; x++) if (lab[y * w + x] === c.id) n++; return n / (x1 - x0); };
+        // 세면대 옆에 붙은 긴 띠(선반·벽 마감)는 잘라내요
+        for (let t = 0; t < 2; t++) {
+          if (y1 - y0 > x1 - x0) { const mc = col((x0 + x1) >> 1) < .8; while (mc && x1 - x0 > 3 && col(x1 - 1) > .88) x1--; while (mc && x1 - x0 > 3 && col(x0) > .88) x0++; while (y1 - y0 > 3 && row(y0) < .3) y0++; while (y1 - y0 > 3 && row(y1 - 1) < .3) y1--; }
+          else { const mr = row((y0 + y1) >> 1) < .8; while (mr && y1 - y0 > 3 && row(y1 - 1) > .88) y1--; while (mr && y1 - y0 > 3 && row(y0) > .88) y0++; while (x1 - x0 > 3 && col(x0) < .3) x0++; while (x1 - x0 > 3 && col(x1 - 1) < .3) x1--; }
+        }
+        let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (lab[y * w + x] === c.id) n++;
+        const L = Math.max(x1 - x0, y1 - y0) * mmPerPx, D = Math.min(x1 - x0, y1 - y0) * mmPerPx, fill = n / ((x1 - x0) * (y1 - y0));
+        if (window.MIRIJIP_DEBUG) console.warn("basin?", [room.name, x0 + X0, y0 + Y0, x1 + X0, y1 + Y0, Math.round(L), Math.round(D), fill.toFixed(2)]);
+        if (L < 330 || L > 900 || D < 280 || D > 650 || fill < .5) continue;
+        const r = [x0 + X0, y0 + Y0, x1 + X0, y1 + Y0];
+        const near = Math.min(wallDist(wall, P, r[0], r[1], r[3], -1, 0), wallDist(wall, P, r[2], r[1], r[3], 1, 0), wallDist(wall, P, r[1], r[0], r[2], 0, -1), wallDist(wall, P, r[3], r[0], r[2], 0, 1)) * mmPerPx;
+        if (near > 350) continue;
+        if (!best || fill > best.fill) best = { rect: r, parts: [r], kind: 'basin', tone: 'light', fill };
+      }
+      if (best) fx.push(best);
+    }
+  }
   function toHouse(A, mmPerPx, rooms, meta) {
+    findBasins(A.P, A.wall, rooms, A.fx, mmPerPx);
     const { P, wall, bb, opens, fx } = A, R = v => Math.round(v * mmPerPx), rr = r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])];
     const pad = Math.round(400 / mmPerPx);
     const fl = [Math.max(0, bb[0] - pad), Math.max(0, bb[1] - pad), Math.min(P.W, bb[2] + pad), Math.min(P.H, bb[3] + pad)];
