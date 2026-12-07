@@ -33,10 +33,23 @@ if (house.exclusiveAreaM2) {
 }
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
+// 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
+const nowArea = r => r.areaM2 ? Math.round((r.areaM2 + (r.extM2 || 0)) * 100) / 100 : null;
+const extSum = Math.round(rooms.reduce((a, r) => a + (r.areaM2 && r.extM2 ? r.extM2 : 0), 0) * 100) / 100;
+if (extSum > 0) {
+  $('thNow').textContent = '확장 후'; $('thPre').hidden = false;
+  $('extBox').hidden = false;
+  const base = house.exclusiveAreaM2;
+  $('extNow').textContent = base ? '발코니 확장 후 약 ' + (base + extSum).toFixed(2) + '㎡ (약 ' + ((base + extSum) * 0.3025).toFixed(1) + '평)' : '발코니 확장으로 약 ' + extSum.toFixed(2) + '㎡ 넓어져요';
+  $('extTxt').textContent = '평면도의 점선은 확장 전 바깥벽 자리예요. 3D는 확장된 모습이라, 공고 면적(확장 전)에 점선 바깥 ' + extSum.toFixed(2) + '㎡를 더했어요. 확장 부분은 도면 치수로 계산한 값이라 실제와 조금 다를 수 있어요.';
+}
 rooms.forEach((r, i) => {
   const tr = document.createElement('tr');
-  const cells = [r.name, r.areaM2 ? r.areaM2.toFixed(2) + '㎡' : '-', r.widthMm ? r.widthMm.toLocaleString('ko-KR') : ''];
-  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; td.textContent = t; tr.appendChild(td); });
+  const now = nowArea(r);
+  const cells = [r.name, now ? now.toFixed(2) + '㎡' : '-'];
+  if (extSum > 0) cells.push(r.extM2 && r.areaM2 ? r.areaM2.toFixed(2) : r.areaM2 ? '같음' : '');
+  cells.push(r.widthMm ? r.widthMm.toLocaleString('ko-KR') : '');
+  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 2) td.className = 'n pre'; td.textContent = t; tr.appendChild(td); });
   const td = document.createElement('td'); td.className = 'n';
   const b = document.createElement('button'); b.className = 'go'; b.textContent = '가기'; b.onclick = () => goRoom(i);
   td.appendChild(b); tr.appendChild(td); $('rooms').appendChild(tr);
@@ -591,11 +604,12 @@ const lamp = new THREE.PointLight(0xfff3e0, 0, 8, 2); scene.add(lamp);
 
 // 방 이름표
 function label(lines, scale) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = lines[1] ? 200 : 120;
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = lines[2] ? 250 : lines[1] ? 200 : 120;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(255,255,255,.92)';
   x.font = '800 64px "Noto Sans KR",sans-serif'; x.fillStyle = '#1b1d1f';
   x.strokeText(lines[0], 256, 58); x.fillText(lines[0], 256, 58);
   if (lines[1]) { x.font = '500 46px "Noto Sans KR",sans-serif'; x.strokeText(lines[1], 256, 140); x.fillStyle = '#2346c8'; x.fillText(lines[1], 256, 140); }
+  if (lines[2]) { x.font = '500 32px "Noto Sans KR",sans-serif'; x.strokeText(lines[2], 256, 212); x.fillStyle = '#5b6170'; x.fillText(lines[2], 256, 212); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
   s.scale.set(scale, scale * c.height / c.width, 1); return s;
@@ -604,7 +618,7 @@ const labels = new THREE.Group(); scene.add(labels);
 function makeLabels() {
   labels.clear();
   rooms.forEach(r => {
-    const s = label([r.name, r.areaM2 ? r.areaM2.toFixed(2) + '㎡' : ''], r.areaM2 > 5 ? 1.5 : 1.1);
+    const now = nowArea(r), s = label([r.name, now ? now.toFixed(2) + '㎡' : '', r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
     s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); labels.add(s);
   });
 }

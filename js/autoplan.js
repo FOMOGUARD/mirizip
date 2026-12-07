@@ -419,6 +419,79 @@ const MirijipAuto = (() => {
     return n * mmPerPx * mmPerPx / 1e6;
   }
 
+
+  // 발코니 확장 점선 찾기: 평면도에서 확장 전 바깥벽 자리는 가는 검은 점선으로 그려요.
+  // 점선에서 바깥쪽 벽까지(0.7~2.6m)가 확장된 부분이에요. 방마다 늘어난 면적(㎡)을 돌려줘요.
+  function dashExt(P, wall, out, lab, mmPerPx, fx) {
+    const { W, H, gray, sat } = P, dk = i => gray[i] < 120 && sat[i] < 40 && !wall[i];
+    const dMax = 250 / mmPerPx, gMax = 200 / mmPerPx, segs = [];
+    for (const horiz of [true, false]) {
+      const L = horiz ? H : W, M = horiz ? W : H, id = (a, b) => horiz ? a * W + b : b * W + a;
+      for (let a = 1; a < L - 1; a++) {
+        let chain = [];
+        const flush = () => {
+          if (chain.length >= 6) {
+            const ls = chain.map(([s, e]) => e - s), m = ls.reduce((x, y) => x + y) / ls.length;
+            const sd = Math.sqrt(ls.reduce((x, y) => x + (y - m) ** 2, 0) / ls.length);
+            if ((chain[chain.length - 1][1] - chain[0][0]) * mmPerPx >= 1000 && sd <= Math.max(2, m * .35)) segs.push({ horiz, a, b0: chain[0][0], b1: chain[chain.length - 1][1] });
+          }
+          chain = [];
+        };
+        for (let b = 0; b < M;) {
+          if (!dk(id(a, b))) { b++; continue; }
+          const s = b; while (b < M && dk(id(a, b))) b++;
+          const c = (s + b) >> 1, ok = b - s >= 2 && b - s <= dMax && (!dk(id(a - 1, c)) || !dk(id(a + 1, c)));
+          if (ok && chain.length && s - chain[chain.length - 1][1] <= gMax) chain.push([s, b]);
+          else { flush(); if (ok) chain.push([s, b]); }
+        }
+        flush();
+      }
+    }
+    // 가까운 줄(두 줄 점선 포함)을 하나로 묶어요
+    const near = 500 / mmPerPx, lines = [];
+    for (const g of segs) {
+      const l = lines.find(q => q.horiz === g.horiz && Math.abs(q.a - g.a) <= near && g.b0 < q.b1 && g.b1 > q.b0);
+      if (l) { l.as.push(g.a); l.b0 = Math.min(l.b0, g.b0); l.b1 = Math.max(l.b1, g.b1); l.a = (Math.min(...l.as) + Math.max(...l.as)) / 2; }
+      else lines.push({ horiz: g.horiz, a: g.a, as: [g.a], b0: g.b0, b1: g.b1 });
+    }
+    const res = [];
+    for (const l of lines) {
+      const id = (a, b) => l.horiz ? a * W + b : b * W + a, L = l.horiz ? H : W, a0 = Math.round(l.a);
+      let best = null;
+      for (const dir of [-1, 1]) {
+        const ds = [];
+        for (const t of [.25, .5, .75]) {
+          const b = Math.round(l.b0 + (l.b1 - l.b0) * t); let a = a0, n = 0;
+          while (a > 0 && a < L - 1 && !wall[id(a, b)] && n * mmPerPx < 3000) { a += dir; n++; }
+          if (!wall[id(a, b)]) continue;
+          let k = 0; while (a > 0 && a < L - 1 && wall[id(a, b)] && k * mmPerPx < 700) { a += dir; k++; }
+          let o = false, j = 0; for (; j < 300 / mmPerPx && a > 0 && a < L - 1; j++, a += dir) if (out[id(a, b)]) { o = true; break; }
+          const mm = n * mmPerPx; if (o && mm >= 700 && mm <= 2600) ds.push([n, k, n + k + j]);
+        }
+        if (ds.length >= 2) { const d = ds.reduce((x, y) => x + y[0], 0) / ds.length, k = ds.reduce((x, y) => x + y[1], 0) / ds.length, o = ds.reduce((x, y) => x + y[2], 0) / ds.length; if (!best || d < best.d) best = { dir, d, k, o }; }
+      }
+      if (!best) continue;
+      // 점선과 바깥벽 사이에 주방 조리대·수납장 같은 붙박이가 있으면 확장선이 아니라 상부장 같은 선이에요
+      const sa = Math.min(a0, a0 + best.dir * best.d), sb = Math.max(a0, a0 + best.dir * best.d);
+      if ((fx || []).some(f => /counter|cabinet|tub|toilet|basin/.test(f.kind) && (() => { const cb = l.horiz ? (f.rect[0] + f.rect[2]) / 2 : (f.rect[1] + f.rect[3]) / 2, ca = l.horiz ? (f.rect[1] + f.rect[3]) / 2 : (f.rect[0] + f.rect[2]) / 2; return cb > l.b0 && cb < l.b1 && ca > sa && ca < sb; })())) continue;
+      // 점선이 지나는 방(덩어리)을 찾아 그 방의 폭만큼 계산해요
+      const bm = Math.round((l.b0 + l.b1) / 2);
+      let c = 0; for (const off of [0, -3, 3, -6, 6]) { const a = a0 + off; if (a > 0 && a < L && lab[id(a, bm)]) { c = lab[id(a, bm)]; break; } }
+      if (!c) continue;
+      // 면적 표는 벽 중심선 기준이라, 폭은 양옆 벽 두께의 절반, 깊이는 바깥벽 두께의 절반을 더해요
+      const ar = Math.round(a0 + best.dir * Math.min(best.d / 2, 300 / mmPerPx)), M = l.horiz ? W : H;
+      const side = st => { let b = bm, n = 0; while (b > 0 && b < M - 1 && !wall[id(ar, b)] && n < M) { b += st; n++; } let k = 0; while (b > 0 && b < M - 1 && wall[id(ar, b)] && k * mmPerPx < 400) { b += st; k++; } return [n, k]; };
+      const [n1, k1] = side(-1), [n2, k2] = side(1), seg = l.b1 - l.b0;
+      // 옆으로 트인 곳이 있으면 점선 길이를 폭으로 써요. 깊이는 바깥벽 안쪽 면과 바깥 면의 가운데(벽 중심)까지예요
+      const w = n1 + n2 > seg * 1.25 ? seg + 200 / mmPerPx : n1 + n2 + (k1 + k2) / 2;
+      const d = (best.d + best.o) / 2;
+      const x = l.horiz ? bm : a0 + best.dir * best.d / 2, y = l.horiz ? a0 + best.dir * best.d / 2 : bm;
+      res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), inMm: Math.round(best.d * mmPerPx), outMm: Math.round(best.o * mmPerPx), n1, n2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
+    }
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.dash = { segs: segs.length, lines, res };
+    return res;
+  }
+
   // 방 나누기: 벽과 문·창 자리를 막고 집 안쪽을 덩어리로 나눠요.
   // 이름을 읽은 방은 그 이름을, 못 읽은 방은 설비를 보고 이름을 붙여요.
   function rooms(A, ocr, mmPerPx) {
@@ -432,6 +505,7 @@ const MirijipAuto = (() => {
     const { lab, comps } = components(free, W, H), A2 = mmPerPx * mmPerPx / 1e6;
     if (window.MIRIJIP_DEBUG) Object.assign(window.MIRIJIP_DEBUG, { lab, comps });
     const regs = comps.filter(c => c.n * A2 >= .8);
+    const exts = dashExt(P, wall, out, lab, mmPerPx, fx);
     const res = [];
     for (const c of regs) {
       const at = (x, y) => lab[(y | 0) * W + (x | 0)] === c.id;
@@ -443,14 +517,16 @@ const MirijipAuto = (() => {
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
       if (!at(cx, cy)) { const n = names[0]; if (n) { cx = n.x; cy = n.y; } }
       const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
-      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, box, shared }));
+      // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
+      const myExt = exts.filter(e => e.comp === c.id), extOf = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n).reduce((a, e) => a + e.ext, 0);
+      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: extOf(n), box, shared }));
       else {
         let name = null;
         if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
         else if (kinds.includes('counter')) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (area >= 2) name = '방';
-        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
       }
     }
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
@@ -532,7 +608,8 @@ const MirijipAuto = (() => {
       doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
-      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round(r.area * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
+      // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
+      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     };
   }

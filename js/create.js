@@ -205,7 +205,7 @@ function summarize() {
     ['창문', n('window') + '개'], ['문', n('door') + n('entry') + '개'],
     ['붙박이 설비', fx || '찾지 못했어요'],
     ...(S.table ? [['PDF 면적 표', `방 ${S.rooms.filter(r => r.fromPdf).length}곳 면적을 표에서 가져왔어요`]] : []),
-    ['방', S.rooms.length ? S.rooms.map(r => r.name + (r.area ? ` ${r.area.toFixed(1)}㎡` : '')).join(', ') : '이름을 읽지 못했어요']
+    ['방', S.rooms.length ? S.rooms.map(r => r.name + (r.area ? ` ${(r.fromPdf && r.ext > .3 ? r.area + r.ext : r.area).toFixed(1)}㎡` : '')).join(', ') : '이름을 읽지 못했어요']
   ];
   const ul = $('sumList'); ul.innerHTML = '';
   rows.forEach(([a, b]) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); s.textContent = a; t.textContent = b; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); });

@@ -37,10 +37,11 @@
     <h1 id="title">3D 둘러보기</h1>
     <p class="src" id="src"></p>
     <div class="big"><strong id="area"></strong><span id="pyeong"></span></div>
+    <div class="extbox" id="extBox" hidden><b id="extNow"></b><span id="extTxt"></span></div>
 
     <h2>실별 면적</h2>
     <table>
-      <thead><tr><th>공간</th><th class="n">면적</th><th class="n">도면 폭</th><th></th></tr></thead>
+      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">도면 폭</th><th></th></tr></thead>
       <tbody id="rooms"></tbody>
     </table>
 
