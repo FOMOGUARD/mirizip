@@ -478,13 +478,13 @@ const MirijipAuto = (() => {
       const bm = Math.round((l.b0 + l.b1) / 2);
       let c = 0; for (const off of [0, -3, 3, -6, 6]) { const a = a0 + off; if (a > 0 && a < L && lab[id(a, bm)]) { c = lab[id(a, bm)]; break; } }
       if (!c) continue;
-      // 면적 표는 벽 중심선 기준이라, 폭은 양옆 벽 두께의 절반, 깊이는 바깥벽 두께의 절반을 더해요
-      const ar = Math.round(a0 + best.dir * Math.min(best.d / 2, 300 / mmPerPx)), M = l.horiz ? W : H;
+            const ar = Math.round(a0 + best.dir * Math.min(best.d / 2, 300 / mmPerPx)), M = l.horiz ? W : H;
       const side = st => { let b = bm, n = 0; while (b > 0 && b < M - 1 && !wall[id(ar, b)] && n < M) { b += st; n++; } let k = 0; while (b > 0 && b < M - 1 && wall[id(ar, b)] && k * mmPerPx < 400) { b += st; k++; } return [n, k]; };
       const [n1, k1] = side(-1), [n2, k2] = side(1), seg = l.b1 - l.b0;
-      // 옆으로 트인 곳이 있으면 점선 길이를 폭으로 써요. 깊이는 바깥벽 안쪽 면과 바깥 면의 가운데(벽 중심)까지예요
-      const w = n1 + n2 > seg * 1.25 ? seg + 200 / mmPerPx : n1 + n2 + (k1 + k2) / 2;
-      const d = (best.d + best.o) / 2;
+      // 실별면적 표는 벽 안쪽(안목치수) 기준이고, 점선(확장 전 벽 중심)까지를 확장 전 면적으로 잡아요.
+      // 그래서 확장 부분은 방 안쪽 폭 × 점선에서 새 바깥벽 안쪽 면까지예요. 옆으로 트인 곳이 있으면 점선 길이를 폭으로 써요
+      const w = n1 + n2 > seg * 1.25 ? seg : n1 + n2;
+      const d = best.d;
       const x = l.horiz ? bm : a0 + best.dir * best.d / 2, y = l.horiz ? a0 + best.dir * best.d / 2 : bm;
       res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), inMm: Math.round(best.d * mmPerPx), outMm: Math.round(best.o * mmPerPx), n1, n2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
     }

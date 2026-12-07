@@ -41,7 +41,7 @@ if (extSum > 0) {
   $('extBox').hidden = false;
   const base = house.exclusiveAreaM2;
   $('extNow').textContent = base ? '발코니 확장 후 약 ' + (base + extSum).toFixed(2) + '㎡ (약 ' + ((base + extSum) * 0.3025).toFixed(1) + '평)' : '발코니 확장으로 약 ' + extSum.toFixed(2) + '㎡ 넓어져요';
-  $('extTxt').textContent = '평면도의 점선은 확장 전 바깥벽 자리예요. 3D는 확장된 모습이라, 공고 면적(확장 전)에 점선 바깥 ' + extSum.toFixed(2) + '㎡를 더했어요. 확장 부분은 도면 치수로 계산한 값이라 실제와 조금 다를 수 있어요.';
+  $('extTxt').textContent = '평면도의 점선은 확장 전 바깥벽 자리예요. 3D는 확장된 모습이라, 공고 면적(확장 전, 벽 안쪽 기준)에 점선 바깥 ' + extSum.toFixed(2) + '㎡를 같은 기준(방 안쪽 폭 × 점선에서 새 바깥벽까지)으로 더했어요. 실제 시공과 조금 다를 수 있어요.';
 }
 rooms.forEach((r, i) => {
   const tr = document.createElement('tr');
