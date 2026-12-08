@@ -19,6 +19,11 @@
         <button id="m-fp" aria-pressed="false">1인칭</button>
         <button id="m-tp" aria-pressed="false">3인칭</button>
       </div>
+      <div class="seg" role="group" aria-label="누구 시선" id="whoSeg" hidden>
+        <button data-who="person" aria-pressed="true">🧍 사람</button>
+        <button data-who="dog" aria-pressed="false">🐶 댕댕이</button>
+        <button data-who="cat" aria-pressed="false">🐱 고앵이</button>
+      </div>
       <button class="tog" id="t-meas" aria-pressed="false">측정</button>
       <button class="tog" id="t-low" aria-pressed="false">벽 낮추기</button>
       <button class="tog" id="t-door" aria-pressed="false">방문 숨기기</button>
@@ -30,6 +35,11 @@
     </div>
     <div class="hint" id="hint"></div>
     <div class="joy" id="joy" hidden><i id="knob"></i></div>
+    <div class="fxpop" id="fxPop" hidden>
+      <span id="fxPopName"></span>
+      <button type="button" id="fxPopGo">비우기</button>
+      <button type="button" id="fxPopX" aria-label="닫기">✕</button>
+    </div>
     <div class="ftool" id="fTool" hidden>
       <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
       <button type="button" id="fCopy">복사</button>
@@ -42,17 +52,11 @@
     <a class="back" href="./">← 미리집</a>
     <h1 id="title">3D 둘러보기</h1>
     <p class="src" id="src"></p>
+    <p class="sharednote" id="sharedNote" hidden></p>
     <div class="big"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" hidden><b id="extNow"></b><span id="extTxt"></span></div>
 
-    <h2>실별 면적</h2>
-    <table>
-      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">안쪽 치수</th></tr></thead>
-      <tbody id="rooms"></tbody>
-    </table>
-    <p class="chk" id="chkNote" hidden></p>
-
-    <div class="meas">
+    <div class="meas" id="measBox" hidden>
       <strong id="measVal">측정해 보세요</strong>
       <p id="measTip">위의 측정을 켜고 두 지점을 차례로 누르면 거리가 mm로 나와요. 전체 보기, 1인칭, 3인칭 어디서나 쓸 수 있고, 벽이나 설비를 누르면 그 면까지 재요.</p>
       <button class="go" id="measClear" hidden>측정 지우기</button>
@@ -60,7 +64,7 @@
 
     <section class="furn" aria-labelledby="fTitle">
       <h2 id="fTitle">가구 놓아보기</h2>
-      <p class="ftip">가지고 있거나 살 가구의 크기를 넣으면 집 안에 실제 크기로 놓여요. 상품 페이지의 크기(가로·깊이·높이)를 그대로 적으면 돼요. 목록에 없는 물건은 분류에서 <b>직접 만들기</b>를 골라 비슷한 모양을 정하고 이름·크기·색을 넣으세요.</p>
+      <p class="ftip">상품 페이지의 가로·깊이·높이를 넣으면 실제 크기로 놓여요. 목록에 없는 물건은 분류에서 <b>직접 만들기</b>를 고르세요.</p>
       <form id="fForm" autocomplete="off">
         <div class="frow">
           <label>분류<select id="fCat"></select></label>
@@ -83,28 +87,38 @@
         <p id="fSelWarn" class="fwarn"></p>
         <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
       </div>
-      <p class="ftip">가구를 끌면 옮겨지고, 벽 가까이 가면 벽에 딱 붙어요. 가구를 누르면 위에 뜨는 <b>⟳ 돌리기</b>를 누르면 90°씩, 끌면 자유롭게 돌아가요(90° 근처에선 딱 맞춰져요). 벽·붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
+      <p class="ftip">끌어서 옮기고, 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌려요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
       <div class="fhist"><button class="go" id="fUndo" type="button" disabled>↶ 되돌리기</button><button class="go" id="fRedo" type="button" disabled>↷ 다시하기</button><span>Ctrl+Z로도 돼요</span></div>
       <ul class="flist" id="fList"></ul>
 
       <details class="fxbox" id="fxBox">
         <summary>붙박이장 비우기 (냉장고 자리 등)</summary>
-        <p class="ftip">평면도에 그려진 붙박이장 중 실제로는 냉장고·김치냉장고 자리이거나 빼고 싶은 것이 있으면 <b>비우기</b>를 누르세요. 그 자리가 빈 바닥이 되어 냉장고 같은 가구를 놓아볼 수 있어요. 언제든 <b>되살리기</b>로 돌아와요.</p>
+        <p class="ftip">3D 화면에서 붙박이장을 누르거나 아래 목록에서 <b>비우기</b>를 누르면 바로 빠져요. 냉장고·김치냉장고 자리이거나 빼고 싶은 것에 쓰세요. 그 자리가 빈 바닥이 되어 냉장고 같은 가구를 놓아볼 수 있어요. 언제든 <b>되살리기</b>로 돌아와요.</p>
         <ul class="flist" id="fxList"></ul>
       </details>
 
       <div class="lay">
         <h3>배치 저장하고 비교하기</h3>
-        <p class="ftip">마음에 드는 배치를 이름 붙여 여러 개 저장해 두세요. 불러오면 그 배치로 바로 바뀌고, 바꾼 뒤에도 <b>되돌리기</b>로 돌아올 수 있어요.</p>
+        <p class="ftip">배치를 이름 붙여 여러 개 저장하고 불러와 비교해 보세요.</p>
         <form id="lForm" class="lform" autocomplete="off"><input id="lName" maxlength="30" placeholder="예: 침대 창가 배치"><button class="fadd" type="submit">지금 배치 저장</button></form>
         <ul class="flist llist" id="lList"></ul>
-        <p class="ftip">가족이나 지인과 같이 보려면 <b>사진으로 저장</b>해서 보내거나, <b>파일로 보내기</b>를 누르세요. 파일을 받은 사람은 미리집 첫 화면의 <b>받은 파일 열기</b>로 같은 집과 저장한 배치들을 그대로 3D로 볼 수 있어요.</p>
-        <div class="fbtns"><button class="go" id="shotBtn" type="button">📷 사진으로 저장</button><button class="go" id="sendBtn" type="button">📦 집·배치 파일로 보내기</button></div>
+        <p class="ftip"><b>링크로 보내기</b>를 누르면 받은 사람이 링크만 눌러 지금 배치 그대로 3D로 볼 수 있어요.</p>
+        <div class="fbtns"><button class="go" id="sendBtn" type="button">🔗 링크로 보내기</button><button class="go" id="shotBtn" type="button">📷 사진으로 저장</button></div>
+        <input class="linkout" id="linkOut" readonly hidden onclick="this.select()">
         <p class="fwarn ok" id="lMsg"></p>
       </div>
     </section>
 
-    <details id="areasBox">
+    <details class="fold" id="roomsBox">
+      <summary>실별 면적과 방 안쪽 치수</summary>
+    <table>
+      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">안쪽 치수</th></tr></thead>
+      <tbody id="rooms"></tbody>
+    </table>
+    <p class="chk" id="chkNote" hidden></p>
+    </details>
+
+    <details class="fold" id="areasBox">
       <summary>주택면적 전체 보기</summary>
       <table><tbody id="areas"></tbody></table>
     </details>

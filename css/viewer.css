@@ -120,3 +120,16 @@ html.v,html.v body{height:auto}
 .fxbox{margin-top:14px}
 .fxbox summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}
 .fxbox li.off .nm{color:var(--mute)}
+.fxpop{position:absolute;transform:translate(-50%,-120%);display:flex;align-items:center;gap:4px;padding:4px 4px 4px 12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;font-size:13px;white-space:nowrap}
+.fxpop[hidden]{display:none}
+.fxpop button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:36px}
+.fxpop #fxPopX{color:var(--mute);font-weight:500}
+.fxpop button:hover{background:var(--chip)}
+.meas[hidden]{display:none}
+details.fold{margin-top:16px;border-top:1px solid var(--line);padding-top:4px}
+details.fold>summary{cursor:pointer;font-weight:700;font-size:15px;padding:10px 0;list-style-position:inside}
+details.fold[open]>summary{margin-bottom:4px}
+.sharednote{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--chip);font-size:13px;color:var(--ink)}
+.sharednote[hidden],.linkout[hidden]{display:none}
+.linkout{width:100%;margin-top:8px;font:inherit;font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--mute)}
+#whoSeg[hidden]{display:none}
