@@ -48,3 +48,6 @@ h3{font-size:19px;margin:0 0 6px;font-weight:700}
 .mylist a:hover{color:var(--acc)}
 .mylist button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--mute);border-radius:8px;padding:6px 12px;cursor:pointer}
 [hidden]{display:none!important}
+.mine .sub+.sub,.mylist+.sub{margin:14px 0 0}
+.recv{display:inline-block;font-weight:700;color:var(--ink);border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 14px;cursor:pointer;margin-right:6px}
+.recv:hover{border-color:var(--acc);color:var(--acc)}

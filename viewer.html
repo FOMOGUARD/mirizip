@@ -23,12 +23,17 @@
       <button class="tog" id="t-low" aria-pressed="false">벽 낮추기</button>
       <button class="tog" id="t-door" aria-pressed="false">방문 숨기기</button>
       <button class="tog" id="t-ext" aria-pressed="false" hidden>확장 부분 보기</button>
+      <div class="seg vhist" id="vHist" hidden>
+        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
+        <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기">↷</button>
+      </div>
     </div>
     <div class="hint" id="hint"></div>
     <div class="joy" id="joy" hidden><i id="knob"></i></div>
     <div class="ftool" id="fTool" hidden>
       <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
       <button type="button" id="fCopy">복사</button>
+      <button type="button" id="fPin">📌 고정</button>
       <button type="button" id="fTrash">지우기</button>
     </div>
   </div>
@@ -76,10 +81,27 @@
       <div class="fsel" id="fSel" hidden>
         <div><strong id="fSelName"></strong> <span id="fSelSize"></span></div>
         <p id="fSelWarn" class="fwarn"></p>
-        <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button></div>
+        <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
       </div>
       <p class="ftip">가구를 끌면 옮겨지고, 벽 가까이 가면 벽에 딱 붙어요. 가구를 누르면 위에 뜨는 <b>⟳ 돌리기</b>를 누르면 90°씩, 끌면 자유롭게 돌아가요(90° 근처에선 딱 맞춰져요). 벽·붙박이·방문 열리는 범위에 걸리면 빨갛게 알려줘요.</p>
+      <div class="fhist"><button class="go" id="fUndo" type="button" disabled>↶ 되돌리기</button><button class="go" id="fRedo" type="button" disabled>↷ 다시하기</button><span>Ctrl+Z로도 돼요</span></div>
       <ul class="flist" id="fList"></ul>
+
+      <details class="fxbox" id="fxBox">
+        <summary>붙박이장 비우기 (냉장고 자리 등)</summary>
+        <p class="ftip">평면도에 그려진 붙박이장 중 실제로는 냉장고·김치냉장고 자리이거나 빼고 싶은 것이 있으면 <b>비우기</b>를 누르세요. 그 자리가 빈 바닥이 되어 냉장고 같은 가구를 놓아볼 수 있어요. 언제든 <b>되살리기</b>로 돌아와요.</p>
+        <ul class="flist" id="fxList"></ul>
+      </details>
+
+      <div class="lay">
+        <h3>배치 저장하고 비교하기</h3>
+        <p class="ftip">마음에 드는 배치를 이름 붙여 여러 개 저장해 두세요. 불러오면 그 배치로 바로 바뀌고, 바꾼 뒤에도 <b>되돌리기</b>로 돌아올 수 있어요.</p>
+        <form id="lForm" class="lform" autocomplete="off"><input id="lName" maxlength="30" placeholder="예: 침대 창가 배치"><button class="fadd" type="submit">지금 배치 저장</button></form>
+        <ul class="flist llist" id="lList"></ul>
+        <p class="ftip">가족이나 지인과 같이 보려면 <b>사진으로 저장</b>해서 보내거나, <b>파일로 보내기</b>를 누르세요. 파일을 받은 사람은 미리집 첫 화면의 <b>받은 파일 열기</b>로 같은 집과 저장한 배치들을 그대로 3D로 볼 수 있어요.</p>
+        <div class="fbtns"><button class="go" id="shotBtn" type="button">📷 사진으로 저장</button><button class="go" id="sendBtn" type="button">📦 집·배치 파일로 보내기</button></div>
+        <p class="fwarn ok" id="lMsg"></p>
+      </div>
     </section>
 
     <details id="areasBox">

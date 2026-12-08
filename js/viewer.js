@@ -260,6 +260,16 @@ function realFloor(im) {
       if (cnt < minA) { const other = 3 - k; if (nb[other] > nb[0] * .25 && nb[other] > 0) comp.forEach(i => cls[i] = other); }
     }
   }
+  // 5) 이용자가 비운 붙박이 자리는 바로 옆 바닥 종류로 칠해요
+  allFx.forEach((f, k) => {
+    if (!fxCanOff(f) || !fxOff.includes(k)) return;
+    const q = f.rectMm.map((v, j) => Math.round((v - fr[j % 2]) / mmpp)), pad = Math.round(200 / mmpp), cnt = [0, 0, 0];
+    for (let y = Math.max(0, q[1] - pad); y < Math.min(Hh, q[3] + pad); y++) for (let xx = Math.max(0, q[0] - pad); xx < Math.min(W, q[2] + pad); xx++) {
+      if (xx >= q[0] && xx < q[2] && y >= q[1] && y < q[3]) continue; cnt[cls[y * W + xx]]++;
+    }
+    const v = cnt[1] >= cnt[2] ? 1 : 2; if (!cnt[1] && !cnt[2]) return;
+    for (let y = Math.max(0, q[1]); y < Math.min(Hh, q[3]); y++) cls.fill(v, y * W + Math.max(0, q[0]), y * W + Math.min(W, q[2]));
+  });
   if (!wn) wn = 1; if (!tn) tn = 1;
   // 마루색: 평면도 색에 실제 원목(오크) 색을 반쯤 섞어 더 실감 나게
   const OAK = [196, 156, 112], W0 = [wr / wn * .45 + OAK[0] * .55, wg / wn * .45 + OAK[1] * .55, wb / wn * .45 + OAK[2] * .55], T0 = [tr / tn, tg / tn, tb / tn];
@@ -322,7 +332,11 @@ const walls = (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1])
     if (ox > minX) { const g1 = b[1] - a[3], g2 = a[1] - b[3]; if (g1 > 0 && g1 <= 65) a[3] = b[1]; if (g2 > 0 && g2 <= 65) a[1] = b[3]; }
   }
 }
-const windows = house.windows || [], doors = house.doors || [], entry = house.entryDoors || [], fixtures = house.fixtures || [];
+// 붙박이 비우기: 이용자가 '비우기'를 누른 붙박이장(키 큰 장·수납장 등)은 3D에서 빼요 (냉장고 자리 등으로 쓰기)
+const FXKEY = 'mirijip-fxoff:' + (localId || base), allFx = house.fixtures || [];
+let fxOff = []; try { fxOff = JSON.parse(localStorage.getItem(FXKEY) || '[]') || []; } catch (e) { }
+const fxCanOff = f => !['shaft', 'toilet', 'tub', 'basin', 'counter'].includes(f.kind || (f.heightM >= 2.2 ? 'shaft' : ''));
+const windows = house.windows || [], doors = house.doors || [], entry = house.entryDoors || [], fixtures = allFx.filter((f, i) => !(fxCanOff(f) && fxOff.includes(i)));
 const isWall = (x, y) => walls.some(w => x >= w[0] && x <= w[2] && y >= w[1] && y <= w[3]);
 
 // ---------- 벽과 걸레받이 ----------
@@ -1044,8 +1058,23 @@ fCat.onchange = () => { fillTypes(); fillDefaults(); };
 fType.onchange = fillDefaults; fillTypes(); fillDefaults();
 fColor.oninput = () => colorTouched = true;
 $('fColorReset').onclick = () => { fColor.value = hex(FTYPES[fType.value].c); colorTouched = false; };
+// 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
+const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock }) => ({ type, name, w, d, h, x, y, ang, color, lock: lock || undefined })));
+let undoS = [], redoS = [], lastS = null, restoring = false;
+function histBtns() { $('fUndo').disabled = $('vUndo').disabled = !undoS.length; $('fRedo').disabled = $('vRedo').disabled = !redoS.length; $('vHist').hidden = !undoS.length && !redoS.length; }
+function restoreF(s) {
+  restoring = true; if (editing) endEdit();
+  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null;
+  try { JSON.parse(s).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+  restoring = false; lastS = s; refreshF(); saveF(); histBtns();
+}
+function undoF() { if (!undoS.length) return; redoS.push(serF()); restoreF(undoS.pop()); }
+function redoF() { if (!redoS.length) return; undoS.push(serF()); restoreF(redoS.pop()); }
 function saveF() {
-  try { localStorage.setItem(FKEY, JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color }) => ({ type, name, w, d, h, x, y, ang, color })))); }
+  const s = serF();
+  if (!restoring && lastS !== null && s !== lastS) { undoS.push(lastS); if (undoS.length > 80) undoS.shift(); redoS = []; }
+  if (!restoring) lastS = s; histBtns();
+  try { localStorage.setItem(FKEY, s); }
   catch (e) { const w = $('fSelWarn'); if (w) { w.textContent = '이 브라우저에 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요.'; w.className = 'fwarn'; } }
 }
 function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
@@ -1063,6 +1092,7 @@ function refreshF() {
   furn.forEach(f => {
     const li = document.createElement('li'); if (f.bad.length) li.className = 'bad';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name;
+    if (f.lock) nm.textContent = '📌 ' + f.name;
     const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = `${f.w}×${f.d}×${f.h}`;
     const b = document.createElement('button'); b.className = 'go'; b.type = 'button'; b.textContent = '고르기'; b.onclick = () => { selectF(f); goF(f); };
     li.append(nm, sz, b); fList.appendChild(li);
@@ -1071,8 +1101,23 @@ function refreshF() {
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? selF.bad.join(' · ') : '걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
+    if (selF.lock) { w.textContent = '📌 고정돼 있어요. 옮기거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
+    $('fLock').textContent = $('fPin').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
+    $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
+    ['fEdit', 'fRot', 'fDel'].forEach(id => $(id).disabled = !!selF.lock);
+    $('fSpin').hidden = $('fTrash').hidden = !!selF.lock;
   }
 }
+function lockF(f) { f.lock = !f.lock; if (fDrag && fDrag.f === f) fDrag = null; refreshF(); saveF(); }
+$('fLock').onclick = () => { if (selF) lockF(selF); };
+$('fPin').onclick = () => { if (selF) lockF(selF); };
+$('fUndo').onclick = $('vUndo').onclick = undoF;
+$('fRedo').onclick = $('vRedo').onclick = redoF;
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redoF() : undoF(); }
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redoF(); }
+});
 function addF(data, select = true) {
   const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
   if (select) selF = f; refreshF(); saveF(); return f;
@@ -1087,18 +1132,21 @@ $('fForm').addEventListener('submit', e => {
   e.preventDefault();
   const w = +fW.value, d = +fD.value, h = +fH.value; if (!(w > 0 && d > 0 && h > 0)) return;
   const t = FTYPES[fType.value], data = { type: fType.value, name: fName.value.trim() || shortName(t), w, d, h, color: colorTouched ? fColor.value : null };
+  if (editing && editing.lock) { endEdit(); return; }
   if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
   const [x, y] = spawnPoint(); addF(Object.assign(data, { x: Math.round(x), y: Math.round(y) }));
   fName.value = '';
 });
-function rot90(f) { f.ang = (Math.round(f.ang / 90) * 90 + 90) % 360; placeF(f); snapF(f); placeF(f); refreshF(); saveF(); }
+function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 90) % 360; placeF(f); snapF(f); placeF(f); refreshF(); saveF(); }
 $('fRot').onclick = () => { if (selF) rot90(selF); };
-function delF(f) { furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
+function delF(f) { if (f.lock) return; furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
 $('fDel').onclick = () => { if (selF) delF(selF); };
 function dupF(f) { const { type, name, w, d, h, ang, color } = f; addF({ type, name, w, d, h, ang, color, x: f.x + 300, y: f.y + 300 }); }
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
+restoring = true;
 try { (JSON.parse(localStorage.getItem(FKEY) || '[]') || []).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+restoring = false; lastS = serF(); histBtns();
 // 끌어서 옮기기: 가구를 누르면 화면 회전 대신 가구가 바닥을 따라 움직여요
 const fRay = new THREE.Raycaster(); let fDrag = null;
 function rayAt(e) { const r = cv.getBoundingClientRect(); fRay.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); return fRay; }
@@ -1108,6 +1156,7 @@ cv.addEventListener('pointerdown', e => {
   const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
   if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
   const f = hit.object.userData.furn.userData.f; selectF(f);
+  if (f.lock) { tapAt = null; return; }   // 고정된 가구는 고르기만 되고, 화면은 평소처럼 돌아가요
   const p = new THREE.Vector3(); if (!fRay.ray.intersectPlane(plane, p)) return;
   fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY) };
   orbit.enabled = false; cv.setPointerCapture(e.pointerId); e.stopImmediatePropagation(); e.preventDefault();
@@ -1159,6 +1208,93 @@ function placeTool() {
   const x = (tv.x + 1) / 2 * view.clientWidth, y = (1 - tv.y) / 2 * view.clientHeight;
   fTool.style.transform = `translate(${Math.round(Math.max(90, Math.min(view.clientWidth - 90, x)))}px, ${Math.round(Math.max(70, y))}px) translate(-50%, -100%)`;
 }
+
+// 붙박이 비우기 목록: 어느 방 옆인지, 크기는 얼마인지 보여주고 누르면 비우거나 되살려요
+(() => {
+  const ul = $('fxList'); if (!ul) return;
+  const dist = (q, c) => Math.hypot(Math.max(q[0] - c[0], 0, c[0] - q[2]), Math.max(q[1] - c[1], 0, c[1] - q[3]));
+  // 붙박이 옆 바닥(벽 두께 넘어 30cm 안)에 닿는 방 중, 이름 자리가 가장 가까운 방
+  const bb = k => meas[k] && (meas[k].bbox || (meas[k].sharedWith != null && meas[meas[k].sharedWith] && meas[meas[k].sharedWith].bbox));
+  const roomOf = c => { let best = '', bd = Infinity; rooms.forEach((r, k) => { const q = bb(k); if (!q || dist(q, c) > 300 || !r.posMm) return; const d = Math.hypot(r.posMm[0] - c[0], r.posMm[1] - c[1]); if (d < bd) { bd = d; best = r.name; } }); return best; };
+  const nameOf = f => ({ tall: '키 큰 장', cabinet: '붙박이장', counter: '싱크대·조리대' })[f.kind] || '붙박이 수납';
+  const items = allFx.map((f, i) => ({ f, i })).filter(o => fxCanOff(o.f));
+  if (!items.length) { $('fxBox').hidden = true; return; }
+  items.forEach(({ f, i }) => {
+    const r = f.rectMm, c = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], off = fxOff.includes(i);
+    const li = document.createElement('li'); if (off) li.className = 'off';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (roomOf(c) ? roomOf(c) + ' ' : '') + nameOf(f) + (off ? ' (비움)' : '');
+    const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = `${Math.round(Math.max(r[2] - r[0], r[3] - r[1]) / 10)}×${Math.round(Math.min(r[2] - r[0], r[3] - r[1]) / 10)}cm`;
+    const b = document.createElement('button'); b.className = 'go'; b.type = 'button'; b.textContent = off ? '되살리기' : '비우기';
+    b.onclick = () => { const n = off ? fxOff.filter(k => k !== i) : fxOff.concat(i); try { localStorage.setItem(FXKEY, JSON.stringify(n)); } catch (e) { } location.reload(); };
+    li.append(nm, sz, b); ul.appendChild(li);
+  });
+})();
+
+// ---------- 배치 저장·불러오기, 사진·파일로 보내기 ----------
+const LKEY = 'mirijip-layouts:' + (localId || base);
+const lMsg = t => { $('lMsg').textContent = t; };
+const getL = () => { try { return JSON.parse(localStorage.getItem(LKEY) || '[]') || []; } catch (e) { return []; } };
+function putL(arr) { try { localStorage.setItem(LKEY, JSON.stringify(arr)); return true; } catch (e) { lMsg('저장 공간이 가득 차서 저장하지 못했어요.'); return false; } }
+const ymd = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function refreshL() {
+  const ul = $('lList'); ul.textContent = ''; const cur = serF();
+  getL().forEach(L => {
+    const li = document.createElement('li'); if (L.items === cur) li.className = 'cur';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.name;
+    const sz = document.createElement('span'); sz.className = 'sz'; let n = 0; try { n = JSON.parse(L.items).length; } catch (e) { } sz.textContent = `가구 ${n}개 · ${ymd(L.at)}`;
+    const ld = document.createElement('button'); ld.className = 'go'; ld.type = 'button'; ld.textContent = '불러오기';
+    ld.onclick = () => { const s = serF(); if (s !== L.items) { undoS.push(s); redoS = []; restoreF(L.items); } lMsg(`'${L.name}' 배치를 불러왔어요. 되돌리기로 전 배치로 돌아갈 수 있어요.`); refreshL(); };
+    const ov = document.createElement('button'); ov.className = 'go'; ov.type = 'button'; ov.textContent = '덮어쓰기'; ov.title = '지금 배치로 바꿔 저장';
+    ov.onclick = () => { if (!ov.dataset.sure) { ov.dataset.sure = 1; ov.textContent = '정말 덮어쓰기'; return; } const a = getL(), i = a.findIndex(o => o.id === L.id); if (i >= 0) { a[i].items = serF(); a[i].at = Date.now(); if (putL(a)) lMsg(`'${L.name}'에 지금 배치를 저장했어요.`); } refreshL(); };
+    const del = document.createElement('button'); del.className = 'go'; del.type = 'button'; del.textContent = '지우기';
+    del.onclick = () => { if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = '정말 지우기'; return; } putL(getL().filter(o => o.id !== L.id)); refreshL(); };
+    const row = document.createElement('div'); row.className = 'lbtn'; row.append(ld, ov, del);
+    const top = document.createElement('div'); top.className = 'ltop'; top.append(nm, sz);
+    li.append(top, row); ul.appendChild(li);
+  });
+}
+$('lForm').addEventListener('submit', e => {
+  e.preventDefault(); if (!furn.length) { lMsg('먼저 가구를 하나 이상 놓아 주세요.'); return; }
+  const a = getL(), name = $('lName').value.trim() || ('배치 ' + (a.length + 1));
+  a.push({ id: Date.now().toString(36), name, at: Date.now(), items: serF() });
+  if (putL(a)) { lMsg(`'${name}'(으)로 저장했어요.`); $('lName').value = ''; }
+  refreshL();
+});
+refreshL();
+const _saveF = saveF; saveF = function () { _saveF(); refreshL(); };
+// 파일 이름은 어느 기기에서도 깨지지 않게 영문·숫자만 써요 (예: mirijip-55A-1208-1430)
+const safeName = t => { const d = new Date(), z = n => String(n).padStart(2, '0'); return 'mirijip-' + (String(t || '').replace(/[^A-Za-z0-9]+/g, '').slice(0, 20) || 'house') + '-' + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()); };
+async function shareOrDownload(blob, fname, title) {
+  const file = new File([blob], fname, { type: blob.type });
+  if (navigator.canShare && matchMedia('(pointer: coarse)').matches && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return '보내기 창을 열었어요.'; } catch (e) { if (e.name === 'AbortError') return ''; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); return `'${fname}' 파일을 내려받았어요.`;
+}
+$('shotBtn').onclick = async () => {
+  // 지금 보이는 3D 화면에 집 이름과 배치 이름을 적어 사진으로 만들어요
+  renderer.render(scene, camera);
+  const W = cv.width, H = cv.height, bar = Math.round(Math.max(44, H * .07)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0);
+  const cur = serF(), L = getL().find(o => o.items === cur);
+  g.fillStyle = '#222'; g.font = `600 ${Math.round(bar * .4)}px system-ui, sans-serif`; g.textBaseline = 'middle';
+  g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, Math.round(bar * .35), H + bar / 2);
+  g.fillStyle = '#888'; g.textAlign = 'right'; g.font = `${Math.round(bar * .3)}px system-ui, sans-serif`; g.fillText('미리집', W - Math.round(bar * .35), H + bar / 2);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  lMsg(await shareOrDownload(blob, safeName(house.name) + '.png', house.name));
+};
+$('sendBtn').onclick = async () => {
+  const btn = $('sendBtn'); btn.disabled = true; lMsg('파일을 만드는 중이에요…');
+  try {
+    const img = await (await fetch(floorUrl)).blob();
+    const imgUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(img); });
+    const pack = { mirijip: 1, savedAt: Date.now(), house, image: imgUrl, current: serF(), layouts: getL(), fxOff };
+    const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' });
+    lMsg(await shareOrDownload(blob, safeName(house.name) + '.mirijip.json', house.name) + ' 받은 사람은 미리집 첫 화면의 받은 파일 열기로 열면 돼요.');
+  } catch (e) { lMsg('파일을 만들지 못했어요. 다시 해 주세요.'); }
+  btn.disabled = false;
+};
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);

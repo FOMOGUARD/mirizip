@@ -33,15 +33,17 @@
   <h2>세 단계면 충분해요</h2>
   <ol class="steps">
     <li><b>1</b><h3>평면도 올리기</h3><p>LH나 분양 사무소에서 받은 팸플릿 PDF, 또는 평면도 사진을 올려요. <a href="create.html">지금 해보기</a></p></li>
-    <li><b>2</b><h3>치수 하나 입력</h3><p>도면에 적힌 치수 하나(예: 3,800mm)만 알려주면 실제 크기로 맞춰요.</p></li>
+    <li><b>2</b><h3>평면도 영역 고르기</h3><p>평면도가 있는 부분만 골라주면 도면의 치수와 면적 표를 읽어 실제 크기로 맞춰요.</p></li>
     <li><b>3</b><h3>3D로 걸어보기</h3><p>1인칭, 3인칭으로 집 안을 걷고 측정 기능으로 방과 가구 자리 크기를 재요.</p></li>
   </ol>
 </section>
 
-<section class="band mine" id="mine" hidden>
+<section class="band mine" id="mine">
   <h2>내가 만든 집</h2>
-  <p class="sub">이 브라우저에 저장된 집이에요.</p>
+  <p class="sub" id="mineSub">이 브라우저에 저장된 집이에요.</p>
   <ul class="mylist" id="mylist"></ul>
+  <p class="sub"><label class="recv">📦 받은 파일 열기<input type="file" id="recv" accept=".json,application/json" hidden></label> 가족·지인이 미리집에서 보낸 집·배치 파일(.mirijip.json)을 열면 같은 집과 배치를 3D로 볼 수 있어요.</p>
+  <p class="sub" id="recvMsg"></p>
 </section>
 
 <section class="band samples" id="samples">
@@ -64,7 +66,7 @@
 (async () => {
   try {
     const list = (await MirijipStore.list()).sort((a, b) => b.created - a.created);
-    if (!list.length) return;
+    if (!list.length) { document.getElementById('mineSub').textContent = '아직 만든 집이 없어요.'; return; }
     const ul = document.getElementById('mylist');
     list.forEach(r => {
       const li = document.createElement('li'), a = document.createElement('a'), d = document.createElement('button');
@@ -74,9 +76,29 @@
       d.onclick = async () => { if (d.dataset.sure) { await MirijipStore.remove(r.id); li.remove(); if (!ul.children.length) document.getElementById('mine').hidden = true; } else { d.dataset.sure = 1; d.textContent = '정말 삭제'; } };
       li.append(a, d); ul.appendChild(li);
     });
-    document.getElementById('mine').hidden = false;
   } catch (e) {}
 })();
+</script>
+<script>
+// 받은 집·배치 파일 열기: 파일 안의 집과 배치를 이 브라우저에 저장하고 바로 열어요
+document.getElementById('recv').addEventListener('change', async e => {
+  const f = e.target.files[0], msg = document.getElementById('recvMsg'); if (!f) return;
+  try {
+    if (f.size > 60e6) throw new Error('big');
+    const p = JSON.parse(await f.text());
+    if (!p || p.mirijip !== 1 || !p.house || !Array.isArray(p.house.walls) || !/^data:image\//.test(p.image || '')) throw new Error('bad');
+    const image = await (await fetch(p.image)).blob();
+    const id = MirijipStore.newId(), house = p.house;
+    house.name = String(house.name || '받은 집').slice(0, 60);
+    await MirijipStore.save({ id, created: Date.now(), house, image, received: true });
+    const layouts = (Array.isArray(p.layouts) ? p.layouts : []).filter(L => L && typeof L.items === 'string').map(L => ({ id: String(L.id || Date.now()), name: String(L.name || '배치').slice(0, 30), at: +L.at || Date.now(), items: L.items }));
+    localStorage.setItem('mirijip-layouts:' + id, JSON.stringify(layouts));
+    if (typeof p.current === 'string') localStorage.setItem('mirijip-furn:' + id, p.current);
+    if (Array.isArray(p.fxOff)) localStorage.setItem('mirijip-fxoff:' + id, JSON.stringify(p.fxOff.filter(n => Number.isInteger(n))));
+    location.href = 'viewer.html?local=' + encodeURIComponent(id);
+  } catch (err) { msg.textContent = '미리집에서 보낸 집·배치 파일이 아니거나 망가진 파일이에요.'; }
+  e.target.value = '';
+});
 </script>
 </body>
 </html>

@@ -80,7 +80,7 @@ const MirijipMeasure = (() => {
         }
       }
       const A = C * C / 1e6, bw = (x1 - x0 + 1) * C, bh = (y1 - y0 + 1) * C;
-      res[ri] = { innerM2: n * A, legalM2: (n + half) * A, wMm: bw, dMm: bh, rect: n / ((x1 - x0 + 1) * (y1 - y0 + 1)) > .93 };
+      res[ri] = { innerM2: n * A, legalM2: (n + half) * A, wMm: bw, dMm: bh, rect: n / ((x1 - x0 + 1) * (y1 - y0 + 1)) > .93, bbox: [X0 + x0 * C, Y0 + y0 * C, X0 + (x1 + 1) * C, Y0 + (y1 + 1) * C] };
     });
     // 여러 이름이 한 바닥을 같이 쓰면(거실+주방처럼 트인 공간) 대조하지 않아요
     res.forEach((m, i) => { if (m && m.sharedWith != null && res[m.sharedWith]) res[m.sharedWith].shared = true; });

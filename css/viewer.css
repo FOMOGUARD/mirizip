@@ -98,3 +98,25 @@ html.v,html.v body{height:auto}
 
 #rooms .goname{font:inherit;border:0;background:none;padding:2px 0;color:var(--acc);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .tog[hidden]{display:none}
+
+.ftool button[hidden]{display:none}
+.ftool #fPin.on{color:var(--acc)}
+.vhist[hidden]{display:none}
+.vhist{margin-left:auto}
+.vhist button:disabled{opacity:.35;cursor:default}
+.vhist button:disabled,.fhist button:disabled,.fbtns button:disabled{opacity:.4;cursor:default}
+.fhist{display:flex;gap:6px;align-items:center;margin:12px 0 4px}
+.fhist span{font-size:12px;color:var(--mute)}
+.lay{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+.lay h3{font-size:15px;margin:0 0 4px}
+.lform{display:flex;gap:6px;margin:8px 0}
+.lform input{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.lform .fadd{width:auto;margin:0;padding:8px 12px}
+.llist li{flex-direction:column;align-items:stretch;gap:4px}
+.llist .ltop{display:flex;gap:8px;align-items:baseline;min-width:0}
+.llist .lbtn{display:flex;gap:6px}
+.llist li.cur .nm{font-weight:700}
+.llist li.cur .nm::after{content:" · 지금 배치";font-weight:500;color:var(--acc);font-size:12px}
+.fxbox{margin-top:14px}
+.fxbox summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}
+.fxbox li.off .nm{color:var(--mute)}
