@@ -53,7 +53,7 @@ rooms.forEach((r, i) => {
   const now = nowArea(r), m = meas[i];
   const tdA = document.createElement('td'); tdA.className = 'n'; tdA.textContent = now ? now.toFixed(2) + '㎡' : '-';
   // 공고 면적(표 값)이 있는 방만 대조해요. 거실+주방처럼 트인 공간은 나눌 수 없어 대조하지 않아요
-  if (m && m.legalM2 && now && r.src !== 'geo' && !m.shared && m.sharedWith == null) {
+  if (m && m.legalM2 && now && r.src === 'pdf' && !m.shared && m.sharedWith == null) {
     const d = m.legalM2 / now - 1, sp = document.createElement('span');
     if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
     else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
