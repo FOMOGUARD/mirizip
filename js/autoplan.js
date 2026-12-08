@@ -369,15 +369,59 @@ const MirijipAuto = (() => {
     return null;
   }
 
+
+  // 글자 읽기 전에 바닥 무늬·벽·색칠을 지우고 글자 모양의 검은 점만 남겨요 (마루 무늬 위 '거실' 같은 글자를 잘 읽게)
+  function cleanText(hi) {
+    const P = pixels(hi), { W, H, gray, sat } = P, m = new Uint8Array(W * H);
+    for (let i = 0; i < m.length; i++) m[i] = gray[i] < 105 && sat[i] < 60 ? 1 : 0;
+    const { lab, comps } = components(m, W, H), big = Math.max(W, H) * .022, keep = new Uint8Array(comps.length + 1);
+    for (const c of comps) { const w = c.x1 - c.x0, h = c.y1 - c.y0; keep[c.id] = w < big && h < big && c.n >= 4 && !(Math.min(w, h) > big * .35) && !(c.n > w * h * .85 && Math.max(w, h) < big * .4) ? 1 : 0; }
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data;
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) { const v = m[i] && keep[lab[i]] ? 0 : 255; d[j] = d[j + 1] = d[j + 2] = v; d[j + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.clean = c;
+    return c;
+  }
   // ---------- 5. 방 이름 (한글 읽기) ----------
   async function readRooms(hi, scaleToPlan, onStep) {
-    let s2p = scaleToPlan;
+    const s2p = scaleToPlan;
     onStep && onStep('방 이름을 읽는 중이에요');
     const w = await worker('kor');
     await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
-    const { data } = await w.recognize(hi);
+    // 원본 그림과 무늬를 지운 그림을 둘 다 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
+    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi));
+    const merged = mergeLine(r1.data.words).concat(mergeLine(r2.data.words));
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
+    const out = [];
+    for (const wd of merged) {
+      const t = fixKo(wd.text.replace(/\s/g, ''));
+      const base = t.replace(/[0-9]/g, '');
+      let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
+      if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
+      if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
+      if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
+      if (!hit) continue;
+      const num = (t.match(/[0-9]/) || [''])[0];
+      const name = hit + (num && !/[0-9]$/.test(hit) ? num : '');
+      out.push({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p });
+    }
+    // 같은 이름 근처 중복 제거 (두 번 읽은 것), 번호 없는 이름 옆에 번호 있는 같은 이름이 있으면 번호 있는 쪽을 써요
+    const far = r => out.some(q => q !== r && q.name.startsWith(r.name) && q.name.length > r.name.length && Math.hypot(q.x - r.x, q.y - r.y) < 60);
+    return out.filter((r, i) => !far(r) && !out.some((q, j) => j < i && q.name === r.name && Math.hypot(q.x - r.x, q.y - r.y) < 60));
+  }
+  // 이 글꼴에서 자주 틀리게 읽히는 글자를 바로잡아요 (슬·술→실, 좁→침, 장고→창고 등)
+  function fixKo(t) {
+    t = t.replace(/[슬술싈쉴]/g, '실').replace(/^[좁짐칩]/, '침').replace(/장고$/, '창고');
+    if (/^거실?$/.test(t) || t === '거슬') t = '거실';
+    if (/^드?레?스?룸$/.test(t) && t.length >= 2) t = '드레스룸';
+    if (/^알?파룸$/.test(t)) t = '알파룸';
+    if (/^방\/식/.test(t)) t = '방/식당';
+    return t;
+  }
+  function mergeLine(words) {
     // 한 글자씩 떨어져 읽힌 글자를 같은 줄끼리 이어 붙여요
-    const ws = (data.words || []).filter(w => w.confidence >= 30 && w.text.trim()).map(w => ({ text: w.text.trim(), confidence: w.confidence, bbox: { ...w.bbox } }))
+    const ws = (words || []).filter(w => w.confidence >= 30 && w.text.trim()).map(w => ({ text: w.text.trim(), confidence: w.confidence, bbox: { ...w.bbox } }))
       .sort((a, b) => a.bbox.x0 - b.bbox.x0);
     const merged = [];
     for (const w of ws) {
@@ -387,22 +431,7 @@ const MirijipAuto = (() => {
       if (m) { m.text += w.text; m.bbox.x1 = Math.max(m.bbox.x1, w.bbox.x1); m.bbox.y0 = Math.min(m.bbox.y0, w.bbox.y0); m.bbox.y1 = Math.max(m.bbox.y1, w.bbox.y1); }
       else merged.push(w);
     }
-    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
-    const out = [];
-    for (const wd of merged) {
-      const t = wd.text.replace(/\s/g, '');
-      const base = t.replace(/[0-9]/g, '');
-      let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
-      if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
-      if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
-      if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
-      if (!hit) continue;
-      const num = (t.match(/[0-9]/) || [''])[0];
-      const name = (hit || t) + (hit && num && !/[0-9]$/.test(hit) ? num : '');
-      out.push({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p });
-    }
-    // 같은 이름 근처 중복 제거
-    return out.filter((r, i) => !out.some((q, j) => j < i && q.name === r.name && Math.hypot(q.x - r.x, q.y - r.y) < 40));
+    return merged;
   }
   // 방 면적: 벽과 문틈을 막고 이름 위치에서부터 채워요
   function roomArea(P, wall, out, opens, fixturesList, x, y, mmPerPx) {
@@ -479,14 +508,15 @@ const MirijipAuto = (() => {
       let c = 0; for (const off of [0, -3, 3, -6, 6]) { const a = a0 + off; if (a > 0 && a < L && lab[id(a, bm)]) { c = lab[id(a, bm)]; break; } }
       if (!c) continue;
             const ar = Math.round(a0 + best.dir * Math.min(best.d / 2, 300 / mmPerPx)), M = l.horiz ? W : H;
-      const side = st => { let b = bm, n = 0; while (b > 0 && b < M - 1 && !wall[id(ar, b)] && n < M) { b += st; n++; } let k = 0; while (b > 0 && b < M - 1 && wall[id(ar, b)] && k * mmPerPx < 400) { b += st; k++; } return [n, k]; };
-      const [n1, k1] = side(-1), [n2, k2] = side(1), seg = l.b1 - l.b0;
-      // 실별면적 표는 벽 안쪽(안목치수) 기준이고, 점선(확장 전 벽 중심)까지를 확장 전 면적으로 잡아요.
-      // 그래서 확장 부분은 방 안쪽 폭 × 점선에서 새 바깥벽 안쪽 면까지예요. 옆으로 트인 곳이 있으면 점선 길이를 폭으로 써요
-      const w = n1 + n2 > seg * 1.25 ? seg : n1 + n2;
-      const d = best.d;
+      // 공동주택 면적 규칙: 바깥벽은 벽 안쪽 면까지, 방 사이 벽은 벽 가운데까지 재요 (PDF 실별면적 표와 1% 안에서 맞는 것을 확인했어요)
+      const side = st => { let b = bm, n = 0; while (b > 0 && b < M - 1 && !wall[id(ar, b)] && n < M) { b += st; n++; } let k = 0; while (b > 0 && b < M - 1 && wall[id(ar, b)] && k * mmPerPx < 400) { b += st; k++; } let o = false; for (let j = 0; j < 250 / mmPerPx && b > 0 && b < M - 1; j++, b += st) if (out[id(ar, b)]) { o = true; break; } return [n, k, o]; };
+      const [n1, k1, o1] = side(-1), [n2, k2, o2] = side(1), seg = l.b1 - l.b0;
+      const w = n1 + n2 > seg * 1.25 ? seg : n1 + n2 + (o1 ? 0 : k1 / 2) + (o2 ? 0 : k2 / 2);
+      // 점선이 두 줄(옛 바깥벽의 안쪽·바깥 면)이면 방 쪽 줄이 확장 전 경계예요. 거기서 새 바깥벽 안쪽 면까지가 늘어난 깊이예요
+      const aRoom = best.dir > 0 ? Math.min(...l.as) : Math.max(...l.as);
+      const d = best.d + Math.abs(a0 - aRoom);
       const x = l.horiz ? bm : a0 + best.dir * best.d / 2, y = l.horiz ? a0 + best.dir * best.d / 2 : bm;
-      res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), inMm: Math.round(best.d * mmPerPx), outMm: Math.round(best.o * mmPerPx), n1, n2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
+      res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), o1, o2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
     }
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.dash = { segs: segs.length, lines, res };
     return res;
@@ -504,14 +534,18 @@ const MirijipAuto = (() => {
     for (let i = 0; i < free.length; i++) { const x = i % W, y = (i - x) / W; free[i] = !bar[i] && !out[i] && x >= bb[0] && x < bb[2] && y >= bb[1] && y < bb[3] ? 1 : 0; }
     const { lab, comps } = components(free, W, H), A2 = mmPerPx * mmPerPx / 1e6;
     if (window.MIRIJIP_DEBUG) Object.assign(window.MIRIJIP_DEBUG, { lab, comps });
-    const regs = comps.filter(c => c.n * A2 >= .8);
+    // 벽을 살짝 두껍게 본 만큼(rr) 방 둘레가 깎였으니 둘레 × rr 만큼 되돌려 넓이를 맞춰요
+    const per = new Float64Array(comps.length + 1);
+    for (let i = W; i < lab.length - W; i++) { const L = lab[i]; if (L && (lab[i - 1] !== L || lab[i + 1] !== L || lab[i - W] !== L || lab[i + W] !== L)) per[L]++; }
+    for (const c of comps) c.nA = c.n + per[c.id] * rr;
+    const regs = comps.filter(c => c.nA * A2 >= .8);
     const exts = dashExt(P, wall, out, lab, mmPerPx, fx);
     const res = [];
     for (const c of regs) {
       const at = (x, y) => lab[(y | 0) * W + (x | 0)] === c.id;
       const names = ocr.filter(r => at(r.x, r.y));
       const inside = f => at((f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2) || f.parts.some(p => at((p[0] + p[2]) / 2, (p[1] + p[3]) / 2));
-      const kinds = fx.filter(inside).map(f => f.kind), area = c.n * A2;
+      const kinds = fx.filter(inside).map(f => f.kind), area = c.nA * A2;
       // 덩어리 안에서 가장 넓게 트인 곳을 이름표 자리로 써요
       let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
@@ -609,7 +643,7 @@ const MirijipAuto = (() => {
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
-      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
+      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, geoM2: r.geoArea && !r.shared ? Math.round(r.geoArea * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     };
   }

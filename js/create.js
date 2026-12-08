@@ -185,7 +185,8 @@ async function finishAuto() {
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
   S.table = await readAreaTable(S.page);
-  if (S.table) for (const r of S.rooms) { const v = S.table.rooms[normName(r.name)]; if (v) { r.area = v; r.fromPdf = true; } }
+  if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
+  if (S.table) matchTable(S.rooms, S.table);
   if (S.table && !$('hArea').value) { const ex = S.table.house.find(([k]) => k === '주거전용'); if (ex) $('hArea').value = ex[1]; }
   prog(4, 'ok', S.rooms.length ? `${S.rooms.length}곳` : '못 읽었어요');
   if (!$('hName').value) $('hName').value = S.fileName ? S.fileName.slice(0, 40) : '우리 집';
@@ -241,7 +242,8 @@ async function readAreaTable(page) {
   items.sort((a, b) => b.y - a.y || a.x - b.x);
   const lines = [];
   for (const it of items) {
-    const ln = lines.find(l => Math.abs(l.y - it.y) < 2.5);
+    // 같은 줄: 줄 안의 어느 글자와든 높이 차이가 2pt 안이면 (숫자와 한글 글꼴의 기준선이 조금 달라요)
+    const ln = lines.find(l => l.items.some(i => Math.abs(i.y - it.y) < 2));
     if (ln) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
   }
   const rooms = {}, house = [];
@@ -265,6 +267,28 @@ async function readAreaTable(page) {
     }
   }
   return Object.keys(rooms).length || house.length ? { rooms, house } : null;
+}
+
+// PDF 면적 표와 방을 맞춰요. 이름을 읽은 방은 이름으로, 이름을 못 읽은 방(방 1, 욕실 등)은
+// 표에서 아직 안 쓴 이름 중 확장 전 넓이가 가장 비슷한 것(20% 안)으로 이름과 면적을 채워요.
+function matchTable(rooms, tbl) {
+  const used = new Set();
+  for (const r of rooms) { const k = normName(r.name), v = tbl.rooms[k]; if (v) { r.geoArea = r.area; r.area = v; r.fromPdf = true; used.add(k); } }
+  const left = Object.entries(tbl.rooms).filter(([k]) => !used.has(k) && !/발코니|합계|^계$/.test(k));
+  const pairs = [];
+  for (const r of rooms) {
+    if (r.fromPdf || !r.guessed || !r.area) continue;
+    const pre = r.area - (r.ext || 0);
+    for (const [k, v] of left) {
+      if (/^욕실/.test(r.name) !== /^욕실/.test(k)) continue;   // 욕실은 욕실끼리만
+      const e = Math.abs(pre / v - 1); if (e < .2) pairs.push({ r, k, v, e });
+    }
+  }
+  pairs.sort((a, b) => a.e - b.e);
+  for (const p of pairs) {
+    if (used.has(p.k) || p.r.fromPdf) continue;
+    used.add(p.k); p.r.geoArea = p.r.area; p.r.name = p.k; p.r.area = p.v; p.r.fromPdf = true; p.r.byArea = true;
+  }
 }
 function applyAreaTable(house, tbl) {
   if (!tbl) return 0;
