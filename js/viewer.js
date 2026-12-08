@@ -55,7 +55,7 @@ rooms.forEach((r, i) => {
   // 공고 면적(표 값)이 있는 방만 대조해요. 거실+주방처럼 트인 공간은 나눌 수 없어 대조하지 않아요
   if (m && m.legalM2 && now && r.src === 'pdf' && !m.shared && m.sharedWith == null) {
     const d = m.legalM2 / now - 1, sp = document.createElement('span');
-    if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
+    if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = r.extEst != null ? '확장 전 면적은 PDF 표 값, 늘어난 넓이(' + r.extM2.toFixed(2) + '㎡)는 3D 벽으로 직접 잰 값이에요' : '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
     else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
     tdA.appendChild(sp);
   }
@@ -187,7 +187,7 @@ img.onload = () => {
   try { refreshF(); } catch (e) { }
   try { t = new THREE.CanvasTexture(realFloor(img)); } catch (e) { t = floorTex.clone(); }
   t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true;
-  floorMat.map = t; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
+  floorMat.map = t; floorMat.alphaTest = .5; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
 };
 img.src = floorUrl;
 // 평면도 밝기표 (문 열림 호 찾기에 써요)
@@ -205,10 +205,19 @@ function realFloor(im) {
   const id = x.getImageData(0, 0, W, Hh), d = id.data, n = W * Hh, mmpp = (fr[2] - fr[0]) / W;
   // 1) 점마다 나무색(따뜻한 베이지)인지 타일색(무채색 회색)인지 봐요
   const cls = new Uint8Array(n); let wr = 0, wg = 0, wb = 0, wn = 0, tr = 0, tg = 0, tb = 0, tn = 0;
+  // 따뜻한 회색 타일(발코니·현관)이 나무로 칠해지지 않게, 이 평면도의 나무색 기준을 따로 정해요
+  let thrW = 14;
+  {
+    const hist = new Float64Array(64);
+    for (let i = 0; i < n; i += 3) { const r = d[i * 4], b = d[i * 4 + 2], g = d[i * 4 + 1], mn = Math.min(r, g, b), mx = Math.max(r, g, b), rb = r - b; if (mn > 140 && mx < 250 && rb >= 4 && rb < 64) hist[rb]++; }
+    let pk = 24; for (let k = 24; k < 64; k++) if (hist[k] > hist[pk]) pk = k;
+    let lo = 0, hi = 0; for (let k = 15; k <= 21; k++) lo += hist[k]; for (let k = 24; k < 64; k++) hi += hist[k];
+    if (hi && lo > hi * .15) thrW = Math.max(14, Math.min(26, pk - 12));
+  }
   for (let i = 0; i < n; i++) {
     const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mn = Math.min(r, g, b), mx = Math.max(r, g, b);
-    if (mn > 140 && r - b >= 14 && mx < 250) { cls[i] = 1; wr += r; wg += g; wb += b; wn++; }
-    else if (mx - mn <= 14 && mn >= 110 && mx <= 236) { cls[i] = 2; tr += r; tg += g; tb += b; tn++; }
+    if (mn > 140 && r - b >= thrW && mx < 250) { cls[i] = 1; wr += r; wg += g; wb += b; wn++; }
+    else if (mx - mn <= Math.max(14, thrW) && mn >= 110 && mx <= 236) { cls[i] = 2; tr += r; tg += g; tb += b; tn++; }
   }
   if (!wn && !tn) return c;
   // 2) 글씨·선처럼 가는 부분은 주변 바닥 종류로 메워요 (몇 번 번지게 하기)
@@ -288,14 +297,47 @@ function realFloor(im) {
       d[i] = T0[0] * v; d[i + 1] = T0[1] * v; d[i + 2] = T0[2] * v;
     }
   }
+  // 6) 집 바깥(평면도 여백·안내 점선·다른 그림)은 투명하게 지워 집 모양대로만 바닥이 보이게 해요
+  try {
+    const out = outsideMask(W, Hh, mmpp);
+    if (out) for (let i = 0; i < n; i++) if (out[i]) d[i * 4 + 3] = 0;
+  } catch (e) { console.warn(e); }
   x.putImageData(id, 0, 0); return c;
+}
+// 벽·창문·현관문으로 둘러싼 집 바깥을 찾아요. 놓친 창문(틈)으로 새어 들어가지 않게 1.3m보다 좁은 틈은 막힌 걸로 봐요.
+function outsideMask(W, Hh, mmpp) {
+  const C = 50, GW = Math.ceil((fr[2] - fr[0]) / C), GH = Math.ceil((fr[3] - fr[1]) / C), N = GW * GH, bar = new Uint8Array(N);
+  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), allFx.filter(f => f.kind === 'shaft').map(f => f.rectMm));
+  for (const r of solids) {
+    const x0 = Math.max(0, Math.floor((r[0] - fr[0]) / C)), x1 = Math.min(GW, Math.ceil((r[2] - fr[0]) / C)), y0 = Math.max(0, Math.floor((r[1] - fr[1]) / C)), y1 = Math.min(GH, Math.ceil((r[3] - fr[1]) / C));
+    for (let y = y0; y < y1; y++) bar.fill(1, y * GW + x0, y * GW + x1);
+  }
+  const dist = seed => {   // 가까운 seed 칸까지 거리(칸 단위, 대략 원형)
+    const D = new Float32Array(N).fill(1e9), a = 1, b = Math.SQRT2;
+    for (let i = 0; i < N; i++) if (seed[i]) D[i] = 0;
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const i = y * GW + x; let v = D[i]; if (x) v = Math.min(v, D[i - 1] + a); if (y) { v = Math.min(v, D[i - GW] + a); if (x) v = Math.min(v, D[i - GW - 1] + b); if (x < GW - 1) v = Math.min(v, D[i - GW + 1] + b); } D[i] = v; }
+    for (let y = GH - 1; y >= 0; y--) for (let x = GW - 1; x >= 0; x--) { const i = y * GW + x; let v = D[i]; if (x < GW - 1) v = Math.min(v, D[i + 1] + a); if (y < GH - 1) { v = Math.min(v, D[i + GW] + a); if (x < GW - 1) v = Math.min(v, D[i + GW + 1] + b); if (x) v = Math.min(v, D[i + GW - 1] + b); } D[i] = v; }
+    return D;
+  };
+  const R = 1300 / C, Db = dist(bar), far = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+  const push = i => { if (!far[i] && Db[i] > R) { far[i] = 1; st[sp++] = i; } };
+  for (let x = 0; x < GW; x++) { push(x); push((GH - 1) * GW + x); }
+  for (let y = 0; y < GH; y++) { push(y * GW); push(y * GW + GW - 1); }
+  while (sp) { const i = st[--sp], x = i % GW; if (x) push(i - 1); if (x < GW - 1) push(i + 1); if (i >= GW) push(i - GW); if (i < N - GW) push(i + GW); }
+  const Df = dist(far), outC = new Uint8Array(N); let nOut = 0;
+  for (let i = 0; i < N; i++) if (!bar[i] && Df[i] <= R + .5) { outC[i] = 1; nOut++; }
+  if (nOut > N * .7 || nOut === 0) return null;   // 이상하면 지우지 않아요
+  const out = new Uint8Array(W * Hh), sy = (fr[3] - fr[1]) / Hh;
+  for (let y = 0; y < Hh; y++) { const gy = Math.min(GH - 1, Math.floor(y * sy / C)) * GW; for (let x = 0; x < W; x++) out[y * W + x] = outC[gy + Math.min(GW - 1, Math.floor(x * mmpp / C))]; }
+  return out;
 }
 // 설비 윗면에는 원래 평면도 그림을 붙여서 개수대·가스레인지 모양이 보이게 해요
 function applyTop(m) {
   if (!floorTex) return;
   const r = m.userData.r, t = floorTex.clone(); t.needsUpdate = true;
-  t.repeat.set((r[2] - r[0]) / (fr[2] - fr[0]), -(r[3] - r[1]) / (fr[3] - fr[1]));
-  t.offset.set((r[0] - fr[0]) / (fr[2] - fr[0]), 1 - (r[1] - fr[1]) / (fr[3] - fr[1]));
+  // 윗면 그림이 평면도와 같은 방향으로 보이게 (예전엔 위아래가 뒤집혀 글씨가 거꾸로 보였어요)
+  t.repeat.set((r[2] - r[0]) / (fr[2] - fr[0]), (r[3] - r[1]) / (fr[3] - fr[1]));
+  t.offset.set((r[0] - fr[0]) / (fr[2] - fr[0]), 1 - (r[3] - fr[1]) / (fr[3] - fr[1]));
   m.map = t; m.color.set(0xffffff); m.needsUpdate = true;
 }
 function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, roughness: .35 }); m.userData.r = r; topMats.push(m); applyTop(m); return m; }

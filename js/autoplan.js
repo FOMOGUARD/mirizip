@@ -181,7 +181,7 @@ const MirijipAuto = (() => {
 
   // ---------- 3. 창문과 문: 같은 줄에 놓인 두 벽 사이의 틈 ----------
   function openings(P, wall, out, mmPerPx) {
-    const { W, H } = P, found = [], mm = v => v * mmPerPx;
+    const { W, H } = P, found = [], mm = v => v * mmPerPx, dbg = typeof window !== 'undefined' && window.MIRIJIP_DEBUG ? (window.MIRIJIP_DEBUG.opens = []) : null;
     const rs = rects(wall, W, H, 20).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) * mmPerPx >= 60);
     const isOut = (x, y) => x < 0 || y < 0 || x >= W || y >= H || out[(y | 0) * W + (x | 0)];
     const wallFrac = (x0, y0, x1, y1) => { let c = 0, n = 0; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { n++; c += wall[y * W + x]; } return n ? c / n : 0; };
@@ -199,17 +199,27 @@ const MirijipAuto = (() => {
         while (a1 + 1 < (horiz ? H : W) && at(e, a1 + 1)) a1++;
         a1++;
         const t = a1 - a0;
-        if (t * mmPerPx < 100 || t * mmPerPx > 450) continue;
+        if (t * mmPerPx < 100 || t * mmPerPx > 450) { if (dbg) dbg.push([r, horiz, dir, 'thick', Math.round(t * mmPerPx)]); continue; }
         let s = e + dir, g = 0, hit = false;
         const maxG = 4600 / mmPerPx, inner0 = a0 + 1, inner1 = a1 - 1;
+        // 벽 조각이 잘게 나뉘어 끝에 작은 부스러기가 남았으면, 그 부스러기까지 벽으로 보고 넘어가요
+        // (옆으로 꺾이는 벽에 닿은 거면 넘지 않아요: 그건 틈이 아니라 모서리예요)
+        const AX = horiz ? H : W, side = (s2, a) => a >= 0 && a < AX && at(s2, a);
+        let corner = false;
+        for (let k = 0; k < 300 / mmPerPx && s >= 0 && s < (horiz ? W : H); k++, s += dir) {
+          let c = 0; for (let a = inner0; a < inner1; a++) c += at(s, a);
+          if (c < (inner1 - inner0) * .6 && !(c > 0 && k < 3)) break;   // 가장자리 1~2px 흐린 벽 끝도 벽으로 봐요
+          if (side(s, a0 - 3) || side(s, a1 + 2)) { corner = true; break; }
+        }
+        if (corner) continue;
         for (; g < maxG; g++, s += dir) {
           if (s < 0 || s >= (horiz ? W : H)) break;
           let c = 0; for (let a = inner0; a < inner1; a++) c += at(s, a);
           if (c >= (inner1 - inner0) * .6) { hit = true; break; }
           if (c > 0 && g === 0) break;
         }
-        if (!hit || mm(g) < 550) continue;
-        const lo = dir > 0 ? e + 1 : s + 1, hi = lo + g;
+        if (!hit || mm(g) < 550) { if (dbg) dbg.push([r, horiz, dir, 'nohit', hit, Math.round(mm(g))]); continue; }
+        const lo = dir > 0 ? s - g : s + 1, hi = lo + g;
         const rect = horiz ? [lo, a0, hi, a1] : [a0, lo, a1, hi];
         // 바깥쪽인지 확인: 틈 가운데에서 벽 양옆으로 조금 떨어진 곳
         const cx = (rect[0] + rect[2]) / 2, cy = (rect[1] + rect[3]) / 2, off = t / 2 + 400 / mmPerPx;
@@ -219,17 +229,26 @@ const MirijipAuto = (() => {
           if (horiz ? isOut(px, cy - off) : isOut(cx - off, py)) sideA++;
           if (horiz ? isOut(px, cy + off) : isOut(cx + off, py)) sideB++;
         }
-        if (sideA >= 2 && sideB >= 2) continue;          // 양쪽 다 바깥이면 틈이 아니라 그냥 바깥이에요
+        if (sideA >= 2 && sideB >= 2) { if (dbg) dbg.push([r, horiz, dir, 'bothout']); continue; }          // 양쪽 다 바깥이면 틈이 아니라 그냥 바깥이에요
         // 틈 안에 창틀 선이 있는지, 바깥 하늘인지 봐요
-        let dk = 0, of = 0, nn = 0;
-        for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) { const i = y * W + x; nn++; if (P.gray[i] < 150) dk++; if (out[i]) of++; }
-        const darkFrac = dk / nn, outFrac = of / nn;
-        if (outFrac > .5 && darkFrac < .02) continue;
+        let dk = 0, of = 0, nn = 0, fr = 0;
+        const prof = new Float64Array(horiz ? rect[3] - rect[1] : rect[2] - rect[0]), pc = new Float64Array(prof.length);
+        for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) {
+          const i = y * W + x, k = horiz ? y - rect[1] : x - rect[0]; nn++; prof[k] += P.gray[i]; pc[k]++;
+          if (P.gray[i] < 150) dk++; if (out[i]) of++; if (P.gray[i] < 190) fr++;
+        }
+        // 창틀은 틈을 따라 길게 그은 선이라, 벽 두께 방향으로 보면 밝고 어두운 줄이 번갈아 나와요
+        let pm = 0; for (let k = 0; k < prof.length; k++) { prof[k] /= pc[k] || 1; pm += prof[k] / prof.length; }
+        let pv = 0; for (let k = 0; k < prof.length; k++) pv += (prof[k] - pm) ** 2 / prof.length;
+        const darkFrac = dk / nn, outFrac = of / nn, frameFrac = fr / nn, stripes = Math.sqrt(pv);
+        if (outFrac > .5 && darkFrac < .02) { if (dbg) dbg.push([rect, 'sky', outFrac, darkFrac]); continue; }
         const len = mm(g), ext = sideA >= 2 || sideB >= 2;
-        const kind = !ext ? 'door' : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
-        if (kind === 'door' && (len > 1300 || len < 600)) continue;
+        // 집 안쪽 틈이라도 창틀(회색 선)로 꽉 차 있으면 방과 발코니 사이 창문이에요
+        const kind = !ext ? (frameFrac >= .28 && stripes >= 12 && len >= 1100 ? 'window' : 'door') : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
+        if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1)]);
+        if (kind === 'door' && (len > 1300 || len < 600)) { if (dbg) dbg.push([rect, 'doorlen', len]); continue; }
         const ov = f => { const ix = Math.min(f.rect[2], rect[2]) - Math.max(f.rect[0], rect[0]), iy = Math.min(f.rect[3], rect[3]) - Math.max(f.rect[1], rect[1]); return ix > 0 && iy > 0 ? ix * iy / Math.min((rect[2] - rect[0]) * (rect[3] - rect[1]), (f.rect[2] - f.rect[0]) * (f.rect[3] - f.rect[1])) : 0; };
-        if (found.some(f => ov(f) > .3)) continue;
+        if (found.some(f => ov(f) > .3)) { if (dbg) dbg.push([rect, 'dup', kind]); continue; }
         found.push({ rect, kind, lenMm: len });
       }
     }
@@ -483,8 +502,20 @@ const MirijipAuto = (() => {
       if (l) { l.as.push(g.a); l.b0 = Math.min(l.b0, g.b0); l.b1 = Math.max(l.b1, g.b1); l.a = (Math.min(...l.as) + Math.max(...l.as)) / 2; }
       else lines.push({ horiz: g.horiz, a: g.a, as: [g.a], b0: g.b0, b1: g.b1 });
     }
-    const res = [];
+    // 점선 하나가 방 사이 벽을 건너 두 방에 걸쳐 있으면 벽에서 잘라 방마다 따로 계산해요
+    const parts = [];
     for (const l of lines) {
+      const a0 = Math.round(l.a), id = (a, b) => l.horiz ? a * W + b : b * W + a;
+      let s0 = l.b0, inWall = false;
+      for (let b = Math.round(l.b0); b <= l.b1; b++) {
+        const w = wall[id(a0, b)] || wall[id(Math.round(Math.min(...l.as)), b)] || wall[id(Math.round(Math.max(...l.as)), b)];
+        if (w && !inWall) { if ((b - s0) * mmPerPx >= 600) parts.push(Object.assign({}, l, { b0: s0, b1: b })); inWall = true; }
+        else if (!w && inWall) { s0 = b; inWall = false; }
+      }
+      if (!inWall && (l.b1 - s0) * mmPerPx >= 600) parts.push(Object.assign({}, l, { b0: s0, b1: l.b1 }));
+    }
+    const res = [];
+    for (const l of parts) {
       const id = (a, b) => l.horiz ? a * W + b : b * W + a, L = l.horiz ? H : W, a0 = Math.round(l.a);
       let best = null;
       for (const dir of [-1, 1]) {
@@ -526,7 +557,7 @@ const MirijipAuto = (() => {
       const zone = { rect: mk(za, zb, sb0, sb1), lines: grp.map(gg => { const a = gg.reduce((p, q) => p + q, 0) / gg.length; return l.horiz ? [l.b0, a, l.b1, a] : [a, l.b0, a, l.b1]; }) };
       res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, zone, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), o1, o2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
     }
-    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.dash = { segs: segs.length, lines, res };
+    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.dash = { segs: segs.length, lines: parts, res };
     return res;
   }
 
@@ -561,12 +592,13 @@ const MirijipAuto = (() => {
       const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
       // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
       const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
-      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: extOf(n), zones: zonesOf(n), box, shared }));
+      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
       else {
         let name = null;
         if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
         else if (kinds.includes('counter')) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
+        else if (Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx < 1900 && (c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx)) name = '발코니';   // 집 가장자리의 좁고 긴 곳
         else if (area >= 2) name = '방';
         if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
       }
@@ -576,7 +608,7 @@ const MirijipAuto = (() => {
     for (let i = res.length - 1; i >= 0; i--) { const r = res[i]; if (r.guessed && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR)) res.splice(i, 1); }
     // 같은 이름은 번호를 붙여 구분해요
     const cnt = {};
-    for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
+    for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실' || r.name === '발코니')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
     const k = {};
     for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
     return res;
@@ -629,8 +661,25 @@ const MirijipAuto = (() => {
       if (best) fx.push(best);
     }
   }
+  // 방 이름으로 설비 걸러내기: 현관·창고·발코니 바닥 타일이나 방 이름 글씨를 변기·조리대로 잘못 본 것을 빼요
+  const WETN = /욕실|화장실|샤워|파우더/, KITN = /주방|식당|부엌|다용도|세탁|키친/, NOFX = /현관|창고|발코니|실외기|피난|침실|거실|알파|드레스|팬트리|방\s*\d/;
+  function sane(fx, rooms, mmPerPx) {
+    const named = rooms.filter(r => r.name && !/^방 \d+$/.test(r.name));
+    if (!named.length) return fx;
+    const lim = 1300 / mmPerPx;   // 이름 글씨가 설비 바로 곁(1.3m 안)에 있을 때만 그 방 이름으로 판단해요
+    return fx.filter(f => {
+      if (!['toilet', 'tub', 'basin', 'counter'].includes(f.kind)) return true;
+      const cx = (f.rect[0] + f.rect[2]) / 2, cy = (f.rect[1] + f.rect[3]) / 2;
+      let best = null, bd = Infinity;
+      for (const r of named) { const d = Math.hypot(r.x - cx, r.y - cy); if (d < bd) { bd = d; best = r; } }
+      if (!best || bd > lim) return true;
+      if (f.kind === 'counter') return !NOFX.test(best.name) || KITN.test(best.name);
+      return WETN.test(best.name) || !NOFX.test(best.name) && !KITN.test(best.name);
+    });
+  }
   function toHouse(A, mmPerPx, rooms, meta) {
     findBasins(A.P, A.wall, rooms, A.fx, mmPerPx);
+    A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx) });
     const { P, wall, bb, opens, fx } = A, R = v => Math.round(v * mmPerPx), rr = r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])];
     const pad = Math.round(400 / mmPerPx);
     const fl = [Math.max(0, bb[0] - pad), Math.max(0, bb[1] - pad), Math.min(P.W, bb[2] + pad), Math.min(P.H, bb[3] + pad)];

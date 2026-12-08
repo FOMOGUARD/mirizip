@@ -85,9 +85,11 @@ async function renderPage(page, scale, x, y, w, h) {
   return c;
 }
 function setSource(c, page, scale) {
-  Object.assign(S, { src: c, page, srcScale: scale, crop: null, plan: null, hi: null, A: null, mmPerPx: 0 });
-  $('s2next').disabled = true; $('s2msg').className = 'msg'; $('s2msg').textContent = '아직 영역을 고르지 않았어요.';
-  $('empty').hidden = true; show(2);
+  // 페이지 전체를 그대로 읽어요: 집 평면도는 자동으로 찾고, 면적 표·주의 문구도 페이지 어디에 있든 읽을 수 있어요.
+  // 결과가 이상할 때만 '집 부분 직접 고르기'로 영역을 좁혀요.
+  Object.assign(S, { src: c, page, srcScale: scale, crop: { x: 0, y: 0, w: c.width, h: c.height }, plan: null, hi: null, A: null, mmPerPx: 0 });
+  $('s2next').disabled = false; $('s2msg').className = 'msg'; $('s2msg').textContent = '지금은 페이지 전체를 쓰고 있어요. 집 부분을 드래그로 감싸면 그 부분만 읽어요.';
+  $('empty').hidden = true; runAuto();
 }
 
 // ---------- 2. 부분 고르기 ----------
@@ -316,6 +318,16 @@ $('saveForm').onsubmit = async e => {
       ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null
     });
     applyAreaTable(house, S.table);
+    // 확장한 방: 늘어난 넓이 = 3D 벽으로 잰 방 넓이(공고 규칙) − PDF 표의 확장 전 면적.
+    // 점선만 보고 깊이를 짐작하는 것보다 정확해서, 둘이 크게 다르지 않으면 이 값을 써요.
+    try {
+      const ms = MirijipMeasure.measure(house);
+      house.rooms.forEach((r, i) => {
+        const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
+        const e = m.legalM2 - r.areaM2;
+        if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .5) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
+      });
+    } catch (e) { console.warn(e); }
     const [x0, y0, x1, y1] = house.floor.cropPx;
     const fl = document.createElement('canvas'); fl.width = x1 - x0; fl.height = y1 - y0;
     fl.getContext('2d').drawImage(S.plan, x0, y0, fl.width, fl.height, 0, 0, fl.width, fl.height);

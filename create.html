@@ -15,7 +15,7 @@
     <h1>내 평면도로 만들기</h1>
     <ol class="steps" id="steps">
       <li data-s="1">평면도 올리기</li>
-      <li data-s="2">집 부분 고르기</li>
+      <li data-s="2">집 부분 고르기 (필요할 때만)</li>
       <li data-s="3">자동으로 3D 만들기</li>
     </ol>
 
@@ -30,7 +30,7 @@
     </section>
 
     <section class="step" id="s2" hidden>
-      <p>오른쪽 그림에서 <b>집 평면도를 도면 숫자(치수)까지 포함해서</b> 드래그로 감싸주세요. 숫자를 읽어서 실제 크기를 맞춰요.</p>
+      <p>보통은 이 단계 없이 페이지 전체에서 집 평면도를 자동으로 찾아요. 한 쪽에 평면도가 여러 개 있거나 결과가 이상할 때만, 오른쪽 그림에서 <b>집 평면도를 도면 숫자(치수)까지 포함해서</b> 드래그로 감싸주세요.</p>
       <div class="row"><button class="btn" id="cropAll">페이지 전체 쓰기</button></div>
       <p class="msg" id="s2msg">아직 영역을 고르지 않았어요.</p>
       <div class="nav"><button class="btn" data-go="1">이전</button><button class="btn primary" id="s2next" disabled>자동으로 3D 만들기</button></div>
@@ -54,7 +54,7 @@
         </form>
         <p class="tip">빨간색은 벽, 파란색은 창문, 주황색은 문, 보라색은 붙박이 설비예요. 틀린 곳이 있으면 <button class="linkbtn" id="toEdit" type="button">직접 고치기</button></p>
       </div>
-      <div class="nav"><button class="btn" data-go="2">영역 다시 고르기</button></div>
+      <div class="nav"><button class="btn" data-go="2">집 부분 직접 고르기</button></div>
     </section>
 
     <section class="step" id="s3" hidden>
@@ -109,6 +109,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="js/store.js"></script>
 <script src="js/autoplan.js"></script>
+<script src="js/measure.js"></script>
 <script src="js/create.js"></script>
 </body>
 </html>
