@@ -518,7 +518,13 @@ const MirijipAuto = (() => {
       const aRoom = best.dir > 0 ? Math.min(...l.as) : Math.max(...l.as);
       const d = best.d + Math.abs(a0 - aRoom);
       const x = l.horiz ? bm : a0 + best.dir * best.d / 2, y = l.horiz ? a0 + best.dir * best.d / 2 : bm;
-      res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), o1, o2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
+      // 화면에 보여줄 확장 부분(바닥 사각형)과 점선 위치
+      const sb0 = n1 + n2 > seg * 1.25 ? l.b0 : bm - n1, sb1 = n1 + n2 > seg * 1.25 ? l.b1 : bm + n2, za = aRoom, zb = aRoom + best.dir * d;
+      const rows = [...new Set(l.as)].sort((p, q) => p - q), grp = [];
+      for (const r of rows) { const gg = grp[grp.length - 1]; if (gg && r - gg[gg.length - 1] <= 3) gg.push(r); else grp.push([r]); }
+      const mk = (a0_, a1_, b0_, b1_) => l.horiz ? [b0_, Math.min(a0_, a1_), b1_, Math.max(a0_, a1_)] : [Math.min(a0_, a1_), b0_, Math.max(a0_, a1_), b1_];
+      const zone = { rect: mk(za, zb, sb0, sb1), lines: grp.map(gg => { const a = gg.reduce((p, q) => p + q, 0) / gg.length; return l.horiz ? [l.b0, a, l.b1, a] : [a, l.b0, a, l.b1]; }) };
+      res.push({ comp: c, ext: w * d * mmPerPx * mmPerPx / 1e6, x, y, zone, wMm: Math.round(w * mmPerPx), dMm: Math.round(d * mmPerPx), o1, o2, k1, k2, seg: Math.round((l.b1 - l.b0) * mmPerPx) });
     }
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.dash = { segs: segs.length, lines, res };
     return res;
@@ -554,15 +560,15 @@ const MirijipAuto = (() => {
       if (!at(cx, cy)) { const n = names[0]; if (n) { cx = n.x; cy = n.y; } }
       const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
       // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
-      const myExt = exts.filter(e => e.comp === c.id), extOf = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n).reduce((a, e) => a + e.ext, 0);
-      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: extOf(n), box, shared }));
+      const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
+      if (names.length) names.forEach(n => res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: extOf(n), zones: zonesOf(n), box, shared }));
       else {
         let name = null;
         if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
         else if (kinds.includes('counter')) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (area >= 2) name = '방';
-        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
       }
     }
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
@@ -643,6 +649,7 @@ const MirijipAuto = (() => {
       windows: wins.map(o => ({ rectMm: rr(o.rect), sillM: o.lenMm > 1500 ? .3 : .9 })),
       doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
+      extZones: rooms.flatMap(r => r.ext > .3 ? r.zones || [] : []).map(z => ({ rectMm: rr(z.rect), lines: z.lines.map(rr) })),
       fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
       rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),

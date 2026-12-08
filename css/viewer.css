@@ -97,3 +97,4 @@ html.v,html.v body{height:auto}
 #rooms td{white-space:nowrap;padding-left:4px;padding-right:4px}#rooms td:first-child{padding-left:0}#rooms .go{padding:6px 9px}thead th{white-space:nowrap}
 
 #rooms .goname{font:inherit;border:0;background:none;padding:2px 0;color:var(--acc);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.tog[hidden]{display:none}
