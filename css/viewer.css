@@ -29,6 +29,11 @@ h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px;font-weig
 .extbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#eef2ff;font-size:13px;line-height:1.5;color:#2b3150}
 .extbox b{display:block;font-size:17px;color:#2346c8}
 td.pre{color:var(--mute)}
+td .ok{color:light-dark(#1a7f37,#56d364);font-weight:700;margin-left:2px}
+td .warn{color:light-dark(#b42318,#ff8a80);font-weight:700;margin-left:2px}
+td.dim{font-size:12px;white-space:nowrap}
+.chk{margin:8px 0 0;font-size:12.5px;line-height:1.55;color:var(--mute)}
+.chk[hidden]{display:none}
 h2{font-size:15px;font-weight:700;margin:20px 0 6px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
@@ -89,3 +94,6 @@ html.v,html.v body{height:auto}
 .furn input[type=file]{font-size:12px;padding:4px;min-height:36px;min-width:0;flex:1}
 .fpic img{width:38px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
 .fcancel{width:100%;margin-top:6px}
+#rooms td{white-space:nowrap;padding-left:4px;padding-right:4px}#rooms td:first-child{padding-left:0}#rooms .go{padding:6px 9px}thead th{white-space:nowrap}
+
+#rooms .goname{font:inherit;border:0;background:none;padding:2px 0;color:var(--acc);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}

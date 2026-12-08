@@ -43,17 +43,36 @@ if (extSum > 0) {
   $('extNow').textContent = base ? '발코니 확장 후 약 ' + (base + extSum).toFixed(2) + '㎡ (약 ' + ((base + extSum) * 0.3025).toFixed(1) + '평)' : '발코니 확장으로 약 ' + extSum.toFixed(2) + '㎡ 넓어져요';
   $('extTxt').textContent = '평면도의 점선은 확장 전 바깥벽 자리예요. 3D는 확장된 모습이라, 공고 면적(확장 전)에 점선 바깥으로 늘어난 ' + extSum.toFixed(2) + '㎡를 공고와 같은 규칙(바깥벽은 안쪽 면, 방 사이 벽은 가운데까지)으로 재서 더했어요. 가구를 놓을 수 있는 바닥은 벽 두께 절반만큼 조금 더 좁으니, 정확한 길이는 측정 도구로 재 보세요.';
 }
+// 3D를 만든 벽 데이터로 방마다 바닥을 직접 재서(js/measure.js) 공고 면적과 대조하고, 가구 놓을 안쪽 치수를 보여줘요
+let meas = [];
+try { meas = MirijipMeasure.measure(house); } catch (e) { console.warn(e); }
+const m2 = v => (v / 1000).toFixed(2);
+let nOk = 0, nWarn = 0; const warns = [];
 rooms.forEach((r, i) => {
   const tr = document.createElement('tr');
-  const now = nowArea(r);
-  const cells = [r.name, now ? now.toFixed(2) + '㎡' : '-'];
+  const now = nowArea(r), m = meas[i];
+  const tdA = document.createElement('td'); tdA.className = 'n'; tdA.textContent = now ? now.toFixed(2) + '㎡' : '-';
+  // 공고 면적(표 값)이 있는 방만 대조해요. 거실+주방처럼 트인 공간은 나눌 수 없어 대조하지 않아요
+  if (m && m.legalM2 && now && r.src !== 'geo' && !m.shared && m.sharedWith == null) {
+    const d = m.legalM2 / now - 1, sp = document.createElement('span');
+    if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
+    else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
+    tdA.appendChild(sp);
+  }
+  const cells = [r.name];
   if (extSum > 0) cells.push(r.extM2 && r.areaM2 ? r.areaM2.toFixed(2) : r.areaM2 ? '같음' : '');
-  cells.push(r.widthMm ? r.widthMm.toLocaleString('ko-KR') : '');
-  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 2) td.className = 'n pre'; td.textContent = t; tr.appendChild(td); });
-  const td = document.createElement('td'); td.className = 'n';
-  const b = document.createElement('button'); b.className = 'go'; b.textContent = '가기'; b.onclick = () => goRoom(i);
-  td.appendChild(b); tr.appendChild(td); $('rooms').appendChild(tr);
+  cells.push(m && m.wMm && m.sharedWith == null && !m.shared ? (m.rect ? '' : '최대 ') + m2(m.wMm) + '×' + m2(m.dMm) : '');
+  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 1) td.className = 'n pre'; if (k === cells.length - 1 && k) td.className = 'n dim'; td.textContent = t; tr.appendChild(td); if (k === 0) tr.appendChild(tdA); });
+  // 방 이름을 누르면 그 방으로 가요
+  const nm = tr.firstChild, b = document.createElement('button'); b.className = 'goname'; b.textContent = r.name; b.title = r.name + '(으)로 가기'; b.onclick = () => goRoom(i);
+  nm.textContent = ''; nm.appendChild(b); $('rooms').appendChild(tr);
 });
+if (nOk + nWarn) {
+  $('chkNote').hidden = false;
+  $('chkNote').textContent = '✓는 3D 벽으로 직접 잰 넓이가 공고 면적과 3% 안에서 맞는 방이에요(' + nOk + '곳). ' + (nWarn ? '⚠ 방은 차이가 커서 확인이 필요해요: ' + warns.join(', ') + '. ' : '') + '안쪽 치수는 가구를 놓을 수 있는 벽 안쪽 가로×세로(m)예요. 모양이 ㄱ자 같은 방은 가장 넓은 곳 기준이에요. 방 이름을 누르면 그 방으로 가요.';
+} else if (meas.some(m => m && m.wMm)) {
+  $('chkNote').hidden = false; $('chkNote').textContent = '안쪽 치수는 가구를 놓을 수 있는 벽 안쪽 가로×세로(m)예요. 방 이름을 누르면 그 방으로 가요.';
+}
 if (house.areas && house.areas.length) {
   house.areas.forEach(([k, v]) => {
     const tr = document.createElement('tr');

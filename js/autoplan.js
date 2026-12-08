@@ -489,15 +489,17 @@ const MirijipAuto = (() => {
       let best = null;
       for (const dir of [-1, 1]) {
         const ds = [];
-        for (const t of [.25, .5, .75]) {
-          const b = Math.round(l.b0 + (l.b1 - l.b0) * t); let a = a0, n = 0;
+        // 점선을 따라 약 8cm마다 재요. 창문 자리는 벽 속으로 움푹 들어가 있어서, 벽이 있는 곳(짧은 쪽) 값을 써요
+        const step = Math.max(1, Math.round(80 / mmPerPx));
+        for (let b = Math.round(l.b0 + step); b < l.b1 - step; b += step) {
+          let a = a0, n = 0;
           while (a > 0 && a < L - 1 && !wall[id(a, b)] && n * mmPerPx < 3000) { a += dir; n++; }
           if (!wall[id(a, b)]) continue;
           let k = 0; while (a > 0 && a < L - 1 && wall[id(a, b)] && k * mmPerPx < 700) { a += dir; k++; }
           let o = false, j = 0; for (; j < 300 / mmPerPx && a > 0 && a < L - 1; j++, a += dir) if (out[id(a, b)]) { o = true; break; }
           const mm = n * mmPerPx; if (o && mm >= 700 && mm <= 2600) ds.push([n, k, n + k + j]);
         }
-        if (ds.length >= 2) { const d = ds.reduce((x, y) => x + y[0], 0) / ds.length, k = ds.reduce((x, y) => x + y[1], 0) / ds.length, o = ds.reduce((x, y) => x + y[2], 0) / ds.length; if (!best || d < best.d) best = { dir, d, k, o }; }
+        if (ds.length >= 3) { ds.sort((x, y) => x[0] - y[0]); const q = ds[Math.floor(ds.length * .15)], d = q[0], k = q[1], o = q[2]; if (!best || d < best.d) best = { dir, d, k, o }; }
       }
       if (!best) continue;
       // 점선과 바깥벽 사이에 주방 조리대·수납장 같은 붙박이가 있으면 확장선이 아니라 상부장 같은 선이에요
@@ -643,7 +645,7 @@ const MirijipAuto = (() => {
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
-      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, geoM2: r.geoArea && !r.shared ? Math.round(r.geoArea * 100) / 100 : null, widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
+      rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     };
   }

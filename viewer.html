@@ -41,9 +41,10 @@
 
     <h2>실별 면적</h2>
     <table>
-      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">도면 폭</th><th></th></tr></thead>
+      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">안쪽 치수</th></tr></thead>
       <tbody id="rooms"></tbody>
     </table>
+    <p class="chk" id="chkNote" hidden></p>
 
     <div class="meas">
       <strong id="measVal">측정해 보세요</strong>
@@ -92,6 +93,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="js/store.js"></script>
+<script src="js/measure.js"></script>
 <script src="js/viewer.js"></script>
 </body>
 </html>
