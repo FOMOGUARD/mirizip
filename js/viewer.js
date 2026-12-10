@@ -1295,7 +1295,7 @@ cv.addEventListener('pointermove', e => {
   e.stopImmediatePropagation();
 }, { capture: true });
 const fEnd = e => {
-  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
+  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring) { const ds = dimAt(e); if (ds) { const sd = { ...ds.sp }; showWallPop(ds.ax, sd.at, [sd]); tapAt = null; return; } } if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
   if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
 };
 cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
@@ -1409,7 +1409,9 @@ function openWallEdit(e) {
   const at = ax === 'x' ? Math.min(r[3] - 8, Math.max(r[1] + 8, Y)) : Math.min(r[2] - 8, Math.max(r[0] + 8, X));
   const solidAt = v => sol.some(q => ax === 'x' ? (v > q[0] && v < q[2] && at >= q[1] && at <= q[3]) : (v > q[1] && v < q[3] && at >= q[0] && at <= q[2]));
   const lo = ax === 'x' ? fr[0] : fr[1], hi = ax === 'x' ? fr[2] : fr[3];
-  const march = (from, dir) => { for (let v = from + dir * 5; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return u; } return null; };
+  // 벽 면의 정확한 좌표(벽 사각형의 가장자리)를 돌려줘요
+  const edge = (u, dir) => { const qs = sol.filter(q => ax === 'x' ? (u > q[0] && u < q[2] && at >= q[1] && at <= q[3]) : (u > q[1] && u < q[3] && at >= q[0] && at <= q[2])); if (!qs.length) return u; const i = ax === 'x' ? 0 : 1; return dir > 0 ? Math.min(...qs.map(q => q[i])) : Math.max(...qs.map(q => q[i + 2])); };
+  const march = (from, dir) => { for (let v = from + dir * 5; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return edge(u, dir); } return null; };
   const a = ax === 'x' ? r[0] : r[1], b = ax === 'x' ? r[2] : r[3];
   const sides = [];
   const s1 = march(a, -1); if (s1 != null && a - s1 > 250) sides.push({ len: Math.round(a - s1), line: a, from: s1, to: a });
@@ -1419,6 +1421,9 @@ function openWallEdit(e) {
     const mid = (sd.from + sd.to) / 2, rm = ax === 'x' ? roomAt(mid, at) : roomAt(at, mid);
     sd.name = rm ? rm.name : '';
   });
+  return showWallPop(ax, at, sides);
+}
+function showWallPop(ax, at, sides) {
   wpCur = { ax, at, sides };
   const rows = $('wpRows'); rows.textContent = '';
   sides.forEach((sd, i) => {
@@ -1429,7 +1434,7 @@ function openWallEdit(e) {
     const w = document.createElement('span'); w.style.cssText = 'display:flex;align-items:center;gap:4px;font-weight:400'; w.append(inp, u);
     l.append(sp, w); rows.appendChild(l); sd.inp = inp;
   });
-  $('wpMsg').textContent = ''; wallPop.hidden = false; hideFxPop();
+  $('wpMsg').textContent = ''; wallPop.hidden = false; hideFxPop(); $('dimBar').hidden = true;
   // 잰 구간을 바닥에 선으로 보여줘요
   wpG.clear();
   sides.forEach((sd, i) => {
@@ -1439,7 +1444,59 @@ function openWallEdit(e) {
   });
   return true;
 }
-function closeWallEdit() { wallPop.hidden = true; wpG.clear(); wpCur = null; }
+function closeWallEdit() { wallPop.hidden = true; wpG.clear(); wpCur = null; $('dimBar').hidden = !dimOn; }
+
+// ---------- 전체 치수 보기: 방마다 안쪽 폭·깊이를 3D 바닥에 숫자로 보여줘요 ----------
+// 처음 만든 직후에는 자동으로 켜져서 도면과 맞는지 확인하게 하고, '확인 끝'을 누르면 그 뒤로는 저절로 안 켜져요.
+const dimG = new THREE.Group(); dimG.visible = false; scene.add(dimG);
+let dimOn = false;
+function spanAt(ax, x, y) {
+  const sol = SOLID(), at = ax === 'x' ? y : x, v0 = ax === 'x' ? x : y;
+  const solidAt = v => sol.some(q => ax === 'x' ? (v > q[0] && v < q[2] && at >= q[1] && at <= q[3]) : (v > q[1] && v < q[3] && at >= q[0] && at <= q[2]));
+  if (solidAt(v0)) return null;
+  const lo = ax === 'x' ? fr[0] : fr[1], hi = ax === 'x' ? fr[2] : fr[3];
+  const edge = (u, dir) => { const qs = sol.filter(q => ax === 'x' ? (u > q[0] && u < q[2] && at >= q[1] && at <= q[3]) : (u > q[1] && u < q[3] && at >= q[0] && at <= q[2])); if (!qs.length) return u; const i = ax === 'x' ? 0 : 1; return dir > 0 ? Math.min(...qs.map(q => q[i])) : Math.max(...qs.map(q => q[i + 2])); };
+  const m = dir => { for (let v = v0; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return edge(u, dir); } return null; };
+  const a = m(-1), b = m(1);
+  return a != null && b != null && b - a > 400 ? { from: a, to: b, len: Math.round(b - a), line: b, at } : null;
+}
+function dimLabel(txt) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 96;
+  g.fillStyle = 'rgba(35,70,200,.95)'; g.beginPath(); g.roundRect(8, 12, 240, 72, 36); g.fill();
+  g.font = '800 46px "Noto Sans KR",sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 50);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); sp.renderOrder = 12; sp.scale.set(.86, .32, 1); return sp;
+}
+function buildDims() {
+  dimG.clear(); const seen = new Set();
+  rooms.forEach(r => {
+    if (!r.posMm) return;
+    ['x', 'y'].forEach(ax => {
+      const sp = spanAt(ax, r.posMm[0], r.posMm[1]); if (!sp || sp.len > 15000) return;
+      const k = ax + Math.round(sp.from / 50) + ':' + Math.round(sp.to / 50) + ':' + Math.round(sp.at / 400); if (seen.has(k)) return; seen.add(k);
+      sp.name = r.name;
+      const len = sp.len / 1000, c = (sp.from + sp.to) / 2, mat = new THREE.MeshBasicMaterial({ color: ACC, depthTest: false });
+      const ln = new THREE.Mesh(new THREE.BoxGeometry(ax === 'x' ? len : .02, .01, ax === 'x' ? .02 : len), mat); ln.renderOrder = 11;
+      ln.position.set(ax === 'x' ? wx(c) : wx(sp.at), .05, ax === 'x' ? wz(sp.at) : wz(c)); dimG.add(ln);
+      [sp.from, sp.to].forEach(v => { const t = new THREE.Mesh(new THREE.BoxGeometry(ax === 'x' ? .02 : .22, .01, ax === 'x' ? .22 : .02), mat); t.renderOrder = 11; t.position.set(ax === 'x' ? wx(v) : wx(sp.at), .05, ax === 'x' ? wz(sp.at) : wz(v)); dimG.add(t); });
+      const lc = ax === 'x' ? c : sp.from + (sp.to - sp.from) * .3;   // 가로·세로 숫자가 겹치지 않게 세로 숫자는 조금 위로
+      const lb = dimLabel(sp.len.toLocaleString()); lb.position.set(ax === 'x' ? wx(lc) : wx(sp.at), .3, ax === 'x' ? wz(sp.at) : wz(lc)); lb.userData.span = { ax, sp }; dimG.add(lb);
+    });
+  });
+}
+function setDims(on, save) {
+  dimOn = on; if (on) { if (!dimG.children.length) buildDims(); if (mode !== 'ov') setMode('ov'); }
+  dimG.visible = on; $('dimBar').hidden = !on; $('dimBtn').setAttribute('aria-pressed', on); $('dimBtn').textContent = on ? '📐 전체 치수 숨기기' : '📐 3D에 전체 치수 보기';
+  if (!on && save) { try { localStorage.setItem('mirijip-dimok:' + KEY, '1'); } catch (e) { } }
+}
+function dimAt(e) {
+  if (!dimOn) return null;
+  const h = rayAt(e).intersectObjects(dimG.children.filter(o => o.isSprite), false)[0];
+  return h ? h.object.userData.span : null;
+}
+$('dimBtn').onclick = () => setDims(!dimOn, true);
+$('dimDone').onclick = () => setDims(false, true);
+if (params.get('check') === '1' || (localId && params.get('check') !== '0' && !localStorage.getItem('mirijip-dimok:' + KEY) && params.get('fresh') === '1')) setTimeout(() => setDims(true), 600);
 $('wpX').onclick = closeWallEdit;
 // 좌표 하나를 옮겨요: 선(X) 너머는 d만큼, 줄일 때 사라지는 띠 안은 선 앞으로 모아요
 const shiftV = (c, X, d) => c >= X ? c + d : (d < 0 && c > X + d ? X + d : c);
@@ -1507,7 +1564,7 @@ $('wpGo').onclick = async () => {
     if (lJ != null) localStorage.setItem('mirijip-layouts:' + k2, lJ);
     if (k2 !== KEY && localStorage.getItem(FXKEY) != null) localStorage.setItem('mirijip-fxoff:' + k2, localStorage.getItem(FXKEY));
     sessionStorage.setItem('mirijip-fixed:' + k2, L.join(', '));
-    const q = new URLSearchParams({ local: k2 });
+    const q = new URLSearchParams({ local: k2 }); if (dimOn) q.set('check', '1');
     if (mode === 'ov') { const cp = camera.position, t = orbit.target; q.set('cam', [cp.x, cp.y, cp.z, t.x, t.y, t.z].map(v => v.toFixed(3)).join(',')); }
     else q.set('pose', [Math.round(P.x * 1000 + CX), Math.round(P.z * 1000 + CY), Math.round(P.yaw * 180 / Math.PI), mode].join(','));
     location.replace('viewer.html?' + q.toString());

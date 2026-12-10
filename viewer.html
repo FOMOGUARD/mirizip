@@ -40,6 +40,7 @@
       <button type="button" id="fxPopGo">비우기</button>
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
+    <div class="dimbar" id="dimBar" hidden><span>📐 방 안쪽 치수(mm)예요. 도면과 다른 숫자는 <b>눌러서</b> 고치세요.</span><button type="button" id="dimDone">확인 끝</button></div>
     <div class="wallpop" id="wallPop" hidden>
       <b>📏 방 치수 고치기</b>
       <div id="wpRows"></div>
@@ -61,7 +62,7 @@
     <p class="src" id="src"></p>
     <p class="sharednote" id="sharedNote" hidden></p>
     <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
-    <p class="ftip dimtip">도면과 치수가 다르면 3D 화면에서 <b>벽을 두 번 누르세요</b>. 벽 양쪽 방의 안쪽 치수를 바로 고칠 수 있어요.</p>
+    <p class="ftip dimtip"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button><br>도면과 다르면 숫자나 <b>벽을 두 번</b> 눌러 바로 고칠 수 있어요.</p>
     <div class="big"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" hidden><b id="extNow"></b><span id="extTxt"></span></div>
 

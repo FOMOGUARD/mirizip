@@ -366,7 +366,7 @@ $('saveForm').onsubmit = async e => {
     const blob = await new Promise(res => fl.toBlob(res, 'image/jpeg', .88));
     const id = MirijipStore.newId();
     await MirijipStore.save({ id, created: Date.now(), house, image: blob });
-    location.href = 'viewer.html?local=' + id;
+    location.href = 'viewer.html?local=' + id + '&fresh=1';   // 처음 열 때는 전체 치수를 보여줘서 도면과 맞는지 확인하게 해요
   } catch (err) {
     console.error(err); m.className = 'msg bad';
     m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.';

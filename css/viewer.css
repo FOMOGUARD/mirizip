@@ -147,3 +147,8 @@ details.fold[open]>summary{margin-bottom:4px}
 .wallpop .wpbtn .go{background:var(--acc);border-color:var(--acc);color:#fff}
 .editnote button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);cursor:pointer;padding:2px 4px}
 .dimtip{margin-top:8px}
+.dimbar{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--bg);border:2px solid var(--acc);border-radius:14px;box-shadow:0 6px 20px rgb(0 0 0/.18);padding:8px 8px 8px 14px;z-index:3;font-size:14px}
+.dimbar[hidden]{display:none}
+.dimbar button{font:inherit;font-weight:700;border:0;background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:38px}
+.dimbtn{font:inherit;font-weight:700;border:1px solid var(--acc);background:transparent;color:var(--acc);padding:7px 12px;border-radius:10px;cursor:pointer;margin-bottom:6px}
+.dimbtn[aria-pressed=true]{background:var(--acc);color:#fff}
