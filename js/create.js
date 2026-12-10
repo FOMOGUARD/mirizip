@@ -162,7 +162,12 @@ async function runAuto() {
     try { sc = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
     if (sc.ok && sc.region) {
       // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
-      const [x0, y0, x1, y1] = sc.region, hw = S.hi.width, hh = S.hi.height;
+      // 숫자를 일부만 읽어도 집이 잘리지 않게, 집 벽 덩어리가 있는 곳까지 꼭 포함해요
+      let [x0, y0, x1, y1] = sc.region; const hw = S.hi.width, hh = S.hi.height;
+      try {
+        const hb = houseBox(), f = hw / S.W;
+        if (hb && hb[0] * f < x1 && hb[2] * f > x0 && hb[1] * f < y1 + hh * .2 && hb[3] * f > y0 - hh * .2) { x0 = Math.min(x0, hb[0] * f); y0 = Math.min(y0, hb[1] * f); x1 = Math.max(x1, hb[2] * f); y1 = Math.max(y1, hb[3] * f); }
+      } catch (e) { console.warn(e); }
       const rw = x1 - x0, rh = y1 - y0;
       if (rw > hw * .15 && rh > hh * .15 && rw * rh < hw * hh * .6) {
         const k = S.crop.w / hw, m = .08;
@@ -192,12 +197,18 @@ async function runAuto() {
     const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
   }
 }
-async function zoomToHouse() {
+// 평면도 그림에서 집(가장 큰 검은 벽 덩어리)이 있는 곳 [x0,y0,x1,y1] (S.plan 픽셀)
+function houseBox() {
   const P = MirijipAuto.pixels(S.plan), m = MirijipAuto.walls(P, 80, 3, Math.round(S.W * .02));
   let x0 = P.W, y0 = P.H, x1 = 0, y1 = 0;
   for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) if (m[y * P.W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   const w = x1 - x0, h = y1 - y0;
-  if (w < P.W * .08 || h < P.H * .08 || w * h > P.W * P.H * .7) return;
+  return w < P.W * .08 || h < P.H * .08 ? null : [x0, y0, x1, y1];
+}
+async function zoomToHouse() {
+  const hb = houseBox(); if (!hb) return;
+  const [x0, y0, x1, y1] = hb, w = x1 - x0, h = y1 - y0, P = { W: S.W, H: S.H };
+  if (w * h > P.W * P.H * .7) return;
   const k = S.crop.w / S.W, mg = .2 * Math.max(w, h);   // 치수 숫자까지 들어오게 여유를 둬요
   const nx0 = Math.max(0, S.crop.x + (x0 - mg) * k), ny0 = Math.max(0, S.crop.y + (y0 - mg) * k);
   const nx1 = Math.min(S.src.width, S.crop.x + (x1 + mg) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + mg) * k);

@@ -19,15 +19,22 @@
         <button id="m-fp" aria-pressed="false">1인칭</button>
         <button id="m-tp" aria-pressed="false">3인칭</button>
       </div>
-      <div class="seg" role="group" aria-label="누구 시선" id="whoSeg" hidden>
-        <button data-who="person" aria-pressed="true">🧍 사람</button>
-        <button data-who="dog" aria-pressed="false">🐶 댕댕이</button>
-        <button data-who="cat" aria-pressed="false">🐱 고앵이</button>
+      <button class="tog" id="t-meas" aria-pressed="false">📏 측정</button>
+      <div class="vmenu">
+        <button class="tog" id="t-menu" aria-expanded="false" aria-controls="vMenu">보기 설정 ▾</button>
+        <div class="vpanel" id="vMenu" hidden>
+          <button class="vitem" id="t-low" aria-pressed="false"><span>벽 낮추기</span><i></i></button>
+          <button class="vitem" id="t-door" aria-pressed="false"><span>방문 숨기기</span><i></i></button>
+          <button class="vitem" id="t-ext" aria-pressed="false" hidden><span>확장 부분 보기</span><i></i></button>
+          <button class="vitem" id="t-dim" aria-pressed="false"><span>전체 치수 보기</span><i></i></button>
+          <p class="vlab">1·3인칭 눈높이</p>
+          <div class="seg wseg" role="group" aria-label="누구 시선" id="whoSeg">
+            <button data-who="person" aria-pressed="true">🧍 사람</button>
+            <button data-who="dog" aria-pressed="false">🐶 댕댕이</button>
+            <button data-who="cat" aria-pressed="false">🐱 고앵이</button>
+          </div>
+        </div>
       </div>
-      <button class="tog" id="t-meas" aria-pressed="false">측정</button>
-      <button class="tog" id="t-low" aria-pressed="false">벽 낮추기</button>
-      <button class="tog" id="t-door" aria-pressed="false">방문 숨기기</button>
-      <button class="tog" id="t-ext" aria-pressed="false" hidden>확장 부분 보기</button>
       <div class="seg vhist" id="vHist" hidden>
         <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
         <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기">↷</button>
@@ -40,7 +47,7 @@
       <button type="button" id="fxPopGo">비우기</button>
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
-    <div class="dimbar" id="dimBar" hidden><span>📐 방 안쪽 치수(mm)예요. 도면과 다른 숫자는 <b>눌러서</b> 고치세요.</span><button type="button" id="dimDone">확인 끝</button></div>
+    <div class="dimbar" id="dimBar" hidden><span>📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><button type="button" id="dimDone">확인 끝</button></div>
     <div class="wallpop" id="wallPop" hidden>
       <b>📏 방 치수 고치기</b>
       <div id="wpRows"></div>
