@@ -42,6 +42,7 @@ try {
   }
 } catch (e) { return fail(localId ? '이 브라우저에서 저장된 집을 찾지 못했어요. 만든 브라우저에서 열어주세요.' : '집 정보를 찾지 못했어요. 주소를 확인해 주세요.'); }
 
+const house0 = JSON.parse(JSON.stringify(house));   // 불러온 그대로의 집 (치수 고치기·되돌리기에 써요)
 // ---------- 옆 패널 ----------
 if (shared) { const b = $('sharedNote'); b.hidden = false; b.textContent = '링크로 받은 집이에요' + (shared.n ? ` · '${String(shared.n).slice(0, 30)}' 배치` : '') + '. 여기서 가구를 옮겨도 보낸 사람의 배치는 바뀌지 않고, 이 기기에만 저장돼요.'; }
 document.title = house.name + ' 3D 둘러보기 | 미리집';
@@ -819,7 +820,7 @@ placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그</b> 이동', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => setWho(b.dataset.who));
@@ -1294,7 +1295,7 @@ cv.addEventListener('pointermove', e => {
   e.stopImmediatePropagation();
 }, { capture: true });
 const fEnd = e => {
-  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
+  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
   if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
 };
 cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
@@ -1384,6 +1385,150 @@ function showFxPop(i, e) {
   fxPop.hidden = false;
 }
 $('fxPopX').onclick = hideFxPop;
+
+// ---------- 벽을 두 번 눌러 방 치수 고치기 ----------
+// 벽 양쪽 방의 안쪽 치수(벽 면~벽 면)를 보여주고, 숫자를 바꾸면 그 방만 늘이거나 줄여요.
+// 늘리는 선 너머의 벽·창·문·붙박이·가구·바닥 그림을 모두 같이 옮겨서, 다른 방 크기는 그대로예요.
+let lastTap = null;
+function dblTap(e) {
+  const now = performance.now(), t = lastTap; lastTap = { x: e.clientX, y: e.clientY, t: now };
+  if (!t || now - t.t > 400 || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 30) return false;
+  lastTap = null; return openWallEdit(e);
+}
+const wallPop = $('wallPop'), wpG = new THREE.Group(); scene.add(wpG);
+const SOLID = () => walls.concat(windows.map(w => w.rectMm), doors.map(d => d.rectMm), entry.map(d => d.rectMm));
+// 그 자리에서 벽에 막히지 않고 바로 보이는 방 이름표 중 가장 가까운 방
+const roomAt = (x, y) => { let best = null, bd = Infinity; rooms.forEach(r => { const q = r.posMm; if (!q) return; const dd = Math.hypot(q[0] - x, q[1] - y); if (dd < bd && reach([x, y], q)) { bd = dd; best = r; } }); return best; };
+let wpCur = null;
+function openWallEdit(e) {
+  const targets = []; wallG.traverse(o => { if (o.isMesh) targets.push(o); });
+  const h = rayAt(e).intersectObjects(targets, false)[0]; if (!h) return false;
+  const X = h.point.x * 1000 + CX, Y = h.point.z * 1000 + CY, sol = SOLID();
+  const r = sol.find(q => X >= q[0] - 15 && X <= q[2] + 15 && Y >= q[1] - 15 && Y <= q[3] + 15); if (!r) return false;
+  const ax = (r[2] - r[0]) <= (r[3] - r[1]) ? 'x' : 'y';   // 세로로 긴 벽이면 가로(x) 치수를 고쳐요
+  const at = ax === 'x' ? Math.min(r[3] - 8, Math.max(r[1] + 8, Y)) : Math.min(r[2] - 8, Math.max(r[0] + 8, X));
+  const solidAt = v => sol.some(q => ax === 'x' ? (v > q[0] && v < q[2] && at >= q[1] && at <= q[3]) : (v > q[1] && v < q[3] && at >= q[0] && at <= q[2]));
+  const lo = ax === 'x' ? fr[0] : fr[1], hi = ax === 'x' ? fr[2] : fr[3];
+  const march = (from, dir) => { for (let v = from + dir * 5; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return u; } return null; };
+  const a = ax === 'x' ? r[0] : r[1], b = ax === 'x' ? r[2] : r[3];
+  const sides = [];
+  const s1 = march(a, -1); if (s1 != null && a - s1 > 250) sides.push({ len: Math.round(a - s1), line: a, from: s1, to: a });
+  const s2 = march(b, 1); if (s2 != null && s2 - b > 250) sides.push({ len: Math.round(s2 - b), line: s2, from: b, to: s2 });
+  if (!sides.length) return false;
+  sides.forEach(sd => {
+    const mid = (sd.from + sd.to) / 2, rm = ax === 'x' ? roomAt(mid, at) : roomAt(at, mid);
+    sd.name = rm ? rm.name : '';
+  });
+  wpCur = { ax, at, sides };
+  const rows = $('wpRows'); rows.textContent = '';
+  sides.forEach((sd, i) => {
+    const l = document.createElement('label'), sp = document.createElement('span'), inp = document.createElement('input');
+    sp.textContent = (sd.name || (i ? '저쪽 공간' : '이쪽 공간')) + (ax === 'x' ? ' 안쪽 폭' : ' 안쪽 깊이');
+    Object.assign(inp, { type: 'number', inputMode: 'numeric', min: 300, step: 1, value: sd.len }); inp.dataset.i = i;
+    const u = document.createElement('small'); u.textContent = 'mm';
+    const w = document.createElement('span'); w.style.cssText = 'display:flex;align-items:center;gap:4px;font-weight:400'; w.append(inp, u);
+    l.append(sp, w); rows.appendChild(l); sd.inp = inp;
+  });
+  $('wpMsg').textContent = ''; wallPop.hidden = false; hideFxPop();
+  // 잰 구간을 바닥에 선으로 보여줘요
+  wpG.clear();
+  sides.forEach((sd, i) => {
+    const len = (sd.to - sd.from) / 1000, mat = new THREE.MeshBasicMaterial({ color: i ? 0xf08c00 : ACC, depthTest: false });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ax === 'x' ? len : .03, .02, ax === 'x' ? .03 : len), mat); m.renderOrder = 9;
+    const c = (sd.from + sd.to) / 2; m.position.set(ax === 'x' ? wx(c) : wx(at), .04, ax === 'x' ? wz(at) : wz(c)); wpG.add(m);
+  });
+  return true;
+}
+function closeWallEdit() { wallPop.hidden = true; wpG.clear(); wpCur = null; }
+$('wpX').onclick = closeWallEdit;
+// 좌표 하나를 옮겨요: 선(X) 너머는 d만큼, 줄일 때 사라지는 띠 안은 선 앞으로 모아요
+const shiftV = (c, X, d) => c >= X ? c + d : (d < 0 && c > X + d ? X + d : c);
+function shiftHouse(h0, ax, X, d) {
+  const h = JSON.parse(JSON.stringify(h0)), i0 = ax === 'x' ? 0 : 1;
+  const R = q => { if (!q) return q; q[i0] = shiftV(q[i0], X, d); q[i0 + 2] = shiftV(q[i0 + 2], X, d); return q; };
+  const Pt = q => { if (q) q[i0] = shiftV(q[i0], X, d); return q; };
+  const ok = q => q[2] - q[0] > 0 && q[3] - q[1] > 0;
+  h.walls = (h.walls || []).map(R).filter(ok);
+  ['windows', 'doors', 'entryDoors'].forEach(k => { h[k] = (h[k] || []).map(o => (R(o.rectMm), o)).filter(o => ok(o.rectMm)); });
+  (h.fixtures || []).forEach(f => { R(f.rectMm); if (f.parts) f.parts = f.parts.map(R).filter(ok); });
+  (h.rooms || []).forEach(r => { R(r.rectMm); Pt(r.posMm); });
+  (h.extZones || []).forEach(z => { R(z.rectMm); (z.lines || []).forEach(l => { l[i0] = shiftV(l[i0], X, d); l[i0 + 2] = shiftV(l[i0 + 2], X, d); }); });
+  if (h.start) { Pt(h.start.posMm); Pt(h.start.lookAtMm); }
+  R(h.floor.rectMm); delete h.floor.cropPx;
+  return h;
+}
+// 바닥 그림도 같은 선에서 늘리거나(선 바로 앞 바닥을 이어 붙여요) 줄여요
+function shiftImage(img, fr, ax, X, d) {
+  const W = img.naturalWidth, Hh = img.naturalHeight, k = ax === 'x' ? W / (fr[2] - fr[0]) : Hh / (fr[3] - fr[1]);
+  const p = Math.round((X - (ax === 'x' ? fr[0] : fr[1])) * k), dp = Math.round(d * k);
+  const c = document.createElement('canvas'); c.width = ax === 'x' ? W + dp : W; c.height = ax === 'x' ? Hh : Hh + dp;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  if (ax === 'x') {
+    if (dp > 0) { g.drawImage(img, 0, 0, p, Hh, 0, 0, p, Hh); g.drawImage(img, Math.max(0, p - 3), 0, 3, Hh, p, 0, dp, Hh); g.drawImage(img, p, 0, W - p, Hh, p + dp, 0, W - p, Hh); }
+    else { g.drawImage(img, 0, 0, p + dp, Hh, 0, 0, p + dp, Hh); g.drawImage(img, p, 0, W - p, Hh, p + dp, 0, W - p, Hh); }
+  } else {
+    if (dp > 0) { g.drawImage(img, 0, 0, W, p, 0, 0, W, p); g.drawImage(img, 0, Math.max(0, p - 3), W, 3, 0, p, W, dp); g.drawImage(img, 0, p, W, Hh - p, 0, p + dp, W, Hh - p); }
+    else { g.drawImage(img, 0, 0, W, p + dp, 0, 0, W, p + dp); g.drawImage(img, 0, p, W, Hh - p, 0, p + dp, W, Hh - p); }
+  }
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+const shiftFurn = (json, ax, X, d) => { try { const a = JSON.parse(json || '[]'); a.forEach(f => { if (ax === 'x') f.x = shiftV(f.x, X, d); else f.y = shiftV(f.y, X, d); }); return JSON.stringify(a); } catch (e) { return json; } };
+$('wpGo').onclick = async () => {
+  if (!wpCur) return;
+  const { ax, sides } = wpCur, msg = $('wpMsg');
+  const ch = sides.map(sd => ({ sd, v: Math.round(+sd.inp.value) })).filter(o => isFinite(o.v) && o.v !== o.sd.len);
+  if (!ch.length) { msg.textContent = '숫자를 바꾼 뒤 적용을 눌러주세요.'; return; }
+  if (ch.some(o => o.v < 300 || Math.abs(o.v - o.sd.len) > 3000)) { msg.textContent = '한 번에 3m 넘게 바꾸거나 30cm보다 좁게 만들 수는 없어요.'; return; }
+  if (!img.naturalWidth) { msg.textContent = '바닥 그림을 아직 불러오는 중이에요. 잠시 뒤 다시 눌러주세요.'; return; }
+  $('wpGo').disabled = true; msg.style.color = 'var(--mute)'; msg.textContent = '바꾸는 중이에요…';
+  try {
+    // 먼 쪽(선이 큰 쪽)부터 옮겨야 앞의 선 위치가 안 바뀌어요
+    ch.sort((p, q) => q.sd.line - p.sd.line);
+    let h = house0, blob = null, fJ = localStorage.getItem(FKEY), lJ = localStorage.getItem(LKEY);
+    const origImage = localId ? (await MirijipStore.get(localId)).image : await (await fetch(floorUrl)).blob();
+    let L = [], im = img;
+    for (const { sd, v } of ch) {
+      const d = v - sd.len;
+      blob = await shiftImage(im, h.floor.rectMm, ax, sd.line, d);
+      // 다음 선을 위해 그림·바닥 크기를 바뀐 것으로 바꿔요
+      h = shiftHouse(h, ax, sd.line, d);
+      fJ = shiftFurn(fJ, ax, sd.line, d);
+      try { const ls = JSON.parse(lJ || '[]'); ls.forEach(o => { o.items = shiftFurn(o.items, ax, sd.line, d); }); lJ = JSON.stringify(ls); } catch (e) { }
+      im = await new Promise(res => { const n = new Image(); n.onload = () => res(n); n.src = URL.createObjectURL(blob); });
+      L.push(`${sd.name || '방'} ${ax === 'x' ? '폭' : '깊이'} ${sd.len.toLocaleString()}→${v.toLocaleString()}mm`);
+    }
+    h.note = (h.note || '').replace(/ 치수를 직접 고친 집이에요\.$/, '') + ' 치수를 직접 고친 집이에요.';
+    const prev = { house: house0, image: origImage, f: localStorage.getItem(FKEY), l: localStorage.getItem(LKEY), fx: localStorage.getItem(FXKEY) };
+    let id = localId;
+    if (localId) { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: h, image: blob, prev }); }
+    else { id = MirijipStore.newId(); await MirijipStore.save({ id, created: Date.now(), house: h, image: blob, prev }); }
+    const k2 = id;
+    if (fJ != null) localStorage.setItem('mirijip-furn:' + k2, fJ);
+    if (lJ != null) localStorage.setItem('mirijip-layouts:' + k2, lJ);
+    if (k2 !== KEY && localStorage.getItem(FXKEY) != null) localStorage.setItem('mirijip-fxoff:' + k2, localStorage.getItem(FXKEY));
+    sessionStorage.setItem('mirijip-fixed:' + k2, L.join(', '));
+    const q = new URLSearchParams({ local: k2 });
+    if (mode === 'ov') { const cp = camera.position, t = orbit.target; q.set('cam', [cp.x, cp.y, cp.z, t.x, t.y, t.z].map(v => v.toFixed(3)).join(',')); }
+    else q.set('pose', [Math.round(P.x * 1000 + CX), Math.round(P.z * 1000 + CY), Math.round(P.yaw * 180 / Math.PI), mode].join(','));
+    location.replace('viewer.html?' + q.toString());
+  } catch (e) { console.error(e); msg.style.color = ''; msg.textContent = '바꾸지 못했어요. 새로고침 후 다시 해 주세요.'; $('wpGo').disabled = false; }
+};
+// 방금 고친 내용 알림 + 되돌리기
+if (localId) {
+  const fixed = sessionStorage.getItem('mirijip-fixed:' + localId);
+  MirijipStore.get(localId).then(rec => {
+    if (!rec || !rec.prev) return;
+    $('editNote').hidden = false;
+    $('editTxt').textContent = fixed ? `바꿨어요: ${fixed}.` : '치수를 직접 고친 집이에요.';
+    $('editUndo').onclick = async () => {
+      const p = rec.prev;
+      await MirijipStore.save({ ...rec, house: p.house, image: p.image, prev: null });
+      [['mirijip-furn:', p.f], ['mirijip-layouts:', p.l], ['mirijip-fxoff:', p.fx]].forEach(([k, v]) => { if (v != null) localStorage.setItem(k + localId, v); });
+      sessionStorage.removeItem('mirijip-fixed:' + localId);
+      location.replace('viewer.html?local=' + localId);
+    };
+  }).catch(() => { });
+}
 
 // ---------- 배치 저장·불러오기, 사진·파일로 보내기 ----------
 const LKEY = 'mirijip-layouts:' + KEY;

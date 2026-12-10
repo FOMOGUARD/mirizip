@@ -73,9 +73,26 @@ async function load(file) {
       const c = document.createElement('canvas'), s = Math.min(1, 4000 / Math.max(img.width, img.height));
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      levels(c);
+      msg1.className = 'msg';
+      msg1.textContent = Math.max(img.width, img.height) < 1800
+        ? `그림이 작아요(${img.width}×${img.height}). 치수 숫자를 못 읽으면 숫자 하나만 알려주시면 돼요. 가장 정확한 건 PDF예요.`
+        : '';
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
   } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.'; }
+}
+// 사진·캡처는 종이가 회색이거나 벽이 덜 검을 수 있어요: 가장 밝은 바탕은 흰색, 가장 어두운 선은 검은색이 되게 펴요
+function levels(c) {
+  const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data, n = d.length / 4;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) hist[(d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0]++;
+  const at = q => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= n * q) return v; } return 255; };
+  const lo = at(.005), hi = at(.9);   // 어두운 0.5%는 검은색, 밝은 쪽(바탕)은 흰색으로
+  if (hi - lo < 40 || (lo <= 60 && hi >= 235)) return;   // 바탕이 이미 하얗고 선이 검은 그림(캡처·PDF 그림)은 그대로 둬요
+  const k = 255 / (hi - lo);
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) d[i + j] = Math.max(0, Math.min(255, (d[i + j] - lo) * k));
+  g.putImageData(im, 0, 0);
 }
 // PDF 한 쪽의 일부분(x,y,w,h: 배율 scale 기준 픽셀)을 그려요
 async function renderPage(page, scale, x, y, w, h) {
@@ -128,7 +145,7 @@ async function makeImages(hiMax = HI_MAX) {
   const s = Math.min(1, PLAN_MAX / Math.max(hi.width, hi.height));
   const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
   const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
-  Object.assign(S, { hi, plan: p, W: p.width, H: p.height });
+  Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null });
 }
 
 async function runAuto() {
@@ -163,6 +180,8 @@ async function runAuto() {
       prog(1, 'ok', `숫자 ${sc.used}개 확인`);
     } else {
       prog(1, 'bad', '숫자를 못 읽었어요');
+      // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
+      if (wide) { try { await zoomToHouse(); } catch (e) { console.warn(e); } }
       S.busy = false; $('calMm').value = ''; calUpdate(); show(3);
       return;
     }
@@ -172,6 +191,18 @@ async function runAuto() {
     $('sum').hidden = true;
     const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
   }
+}
+async function zoomToHouse() {
+  const P = MirijipAuto.pixels(S.plan), m = MirijipAuto.walls(P, 80, 3, Math.round(S.W * .02));
+  let x0 = P.W, y0 = P.H, x1 = 0, y1 = 0;
+  for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) if (m[y * P.W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const w = x1 - x0, h = y1 - y0;
+  if (w < P.W * .08 || h < P.H * .08 || w * h > P.W * P.H * .7) return;
+  const k = S.crop.w / S.W, mg = .2 * Math.max(w, h);   // 치수 숫자까지 들어오게 여유를 둬요
+  const nx0 = Math.max(0, S.crop.x + (x0 - mg) * k), ny0 = Math.max(0, S.crop.y + (y0 - mg) * k);
+  const nx1 = Math.min(S.src.width, S.crop.x + (x1 + mg) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + mg) * k);
+  S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+  await makeImages(HI_MAX);
 }
 async function finishAuto() {
   S.busy = true; show('A');
@@ -220,7 +251,8 @@ calMm.addEventListener('input', calUpdate);
 function calUpdate() {
   const mm = +calMm.value, m = $('s3msg');
   S.mmPerPx = 0;
-  if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 점을 눌러주세요.' : '두 점을 눌러주세요.'; }
+  if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 끝 눈금을 눌러주세요.' : '치수 숫자 하나를 눌러주세요.'; }
+  else if (!(mm >= 100)) { m.className = 'msg'; m.textContent = (S.snapped ? '파란 선이 그 숫자의 구간이에요. ' : '') + '그 숫자(mm)를 입력해주세요.'; }
   else {
     const px = Math.hypot(S.cal[1][0] - S.cal[0][0], S.cal[1][1] - S.cal[0][1]);
     if (mm >= 100 && px > 5) {
@@ -449,7 +481,20 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
   if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
-  else if (v === '3') { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); calUpdate(); }
+  else if (v === '3') {
+    // 숫자 근처를 한 번 누르면 그 치수선의 양 끝 눈금을 자동으로 찾아요. 못 찾으면 두 점을 직접 눌러요.
+    let snap = null;
+    if (S.cal.length !== 1) {
+      try {
+        if (!S.hiP) S.hiP = MirijipAuto.pixels(S.hi);
+        const k = S.hi.width / S.W, r = MirijipAuto.snapDim(S.hiP, b[0] * k, b[1] * k);
+        if (r) snap = r.map(q => [q[0] / k, q[1] / k]);
+      } catch (e) { console.warn(e); }
+    }
+    if (snap) { S.cal = snap; S.snapped = true; }
+    else { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); S.snapped = false; }
+    calUpdate(); if (snap) calMm.focus();
+  }
   else if (v === '4' && d.rect) { paintRect(d.rect, S.tool4 === 'add' ? 1 : 0); draw(); }
   else if (v === '5') {
     if (S.tool5 === 'window' && d.rect) {

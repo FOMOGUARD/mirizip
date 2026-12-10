@@ -40,6 +40,13 @@
       <button type="button" id="fxPopGo">비우기</button>
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
+    <div class="wallpop" id="wallPop" hidden>
+      <b>📏 방 치수 고치기</b>
+      <div id="wpRows"></div>
+      <p class="wptip">숫자를 바꾸면 그 방의 벽이 움직이고, 벽 너머의 방·가구는 크기 그대로 함께 옮겨져요. 같은 벽을 나눠 쓰는 옆 방(같은 줄의 방)은 함께 넓어지거나 좁아질 수 있어요. 바꾼 뒤 면적 표의 ✓/⚠로 확인하고, 언제든 <b>되돌리기</b>할 수 있어요.</p>
+      <p class="wpmsg" id="wpMsg"></p>
+      <div class="wpbtn"><button type="button" class="go" id="wpGo">적용</button><button type="button" id="wpX">닫기</button></div>
+    </div>
     <div class="ftool" id="fTool" hidden>
       <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
       <button type="button" id="fCopy">복사</button>
@@ -53,6 +60,8 @@
     <h1 id="title">3D 둘러보기</h1>
     <p class="src" id="src"></p>
     <p class="sharednote" id="sharedNote" hidden></p>
+    <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
+    <p class="ftip dimtip">도면과 치수가 다르면 3D 화면에서 <b>벽을 두 번 누르세요</b>. 벽 양쪽 방의 안쪽 치수를 바로 고칠 수 있어요.</p>
     <div class="big"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" hidden><b id="extNow"></b><span id="extTxt"></span></div>
 

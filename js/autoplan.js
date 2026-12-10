@@ -105,6 +105,28 @@ const MirijipAuto = (() => {
     for (let y = y0; y <= y1; y++) { if (P.gray[y * P.W + x] < 120) { run++; if (run > best) best = run; } else run = 0; }
     return best;
   }
+  // 숫자를 못 읽었을 때: 이용자가 치수 숫자 근처를 누르면 그 치수선의 양 끝 눈금을 찾아요.
+  // 가로 치수를 먼저 보고, 없으면 세로 치수(그림을 돌려서)를 봐요. 돌려준 값은 P 좌표의 두 점이에요.
+  function snapDim(P, x, y) {
+    const base = Math.max(P.W, P.H) / 2000;
+    const tryOn = (Q, qx, qy) => {
+      for (const t of [30, 22, 16, 12, 9, 7, 5]) {
+        const th = Math.max(3, t * base), lim = Math.round(Math.max(Q.W, Q.H) * .45);
+        const L = findTick(Q, qx, qy, th, -1, lim), R = findTick(Q, qx, qy, th, 1, lim);
+        if (L != null && R != null && R - L > th * 3 && R - L < Q.W * .8) return { L, R, th };
+      }
+      return null;
+    };
+    const h = tryOn(P, x, y);
+    if (h) return [[h.L, y], [h.R, y]];
+    if (!P.T) {   // 가로세로를 바꾼 그림
+      const T = new Uint8Array(P.W * P.H);
+      for (let yy = 0; yy < P.H; yy++) for (let xx = 0; xx < P.W; xx++) T[xx * P.H + yy] = P.gray[yy * P.W + xx];
+      P.T = { W: P.H, H: P.W, gray: T };
+    }
+    const v = tryOn(P.T, y, x);
+    return v ? [[x, v.L], [x, v.R]] : null;
+  }
   async function readScale(hi, onStep) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
     const w = await worker('eng');
@@ -595,8 +617,8 @@ const MirijipAuto = (() => {
       if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
       else {
         let name = null;
-        if (kinds.includes('tub') || kinds.includes('toilet')) name = '욕실';
-        else if (kinds.includes('counter')) name = '주방·거실';
+        if ((kinds.includes('tub') || kinds.includes('toilet')) && area < 9) name = '욕실';   // 욕실은 넓어도 9㎡ 안쪽이에요
+        else if (kinds.includes('counter') || area >= 25) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx < 1900 && (c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx)) name = '발코니';   // 집 가장자리의 좁고 긴 곳
         else if (area >= 2) name = '방';
@@ -705,5 +727,5 @@ const MirijipAuto = (() => {
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     };
   }
-  return { readScale, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { readScale, snapDim, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
 })();
