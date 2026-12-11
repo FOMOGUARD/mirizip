@@ -298,6 +298,34 @@ function realFloor(im) {
       if (cnt < minA) { const other = 3 - k; if (nb[other] > nb[0] * .25 && nb[other] > 0) comp.forEach(i => cls[i] = other); }
     }
   }
+  // 4.5) 방마다 바닥 종류를 하나로 정해 통째로 칠해요.
+  //      평면도의 문 열림 호·글씨·세탁기 기호 같은 회색 선이 타일로 읽혀 마루 속에 얼룩처럼 남거나,
+  //      욕실 타일 사이에 마루 조각이 끼는 걸 막아요. (벽·창·문으로 나뉜 칸 = 방 하나)
+  try {
+    const C = 50, GW = Math.ceil((fr[2] - fr[0]) / C), GH = Math.ceil((fr[3] - fr[1]) / C), N = GW * GH, bar = new Uint8Array(N), dm = new Uint8Array(N);
+    const mark = (r, arr) => { const x0 = Math.max(0, Math.floor((r[0] - fr[0]) / C)), x1 = Math.min(GW, Math.ceil((r[2] - fr[0]) / C)), y0 = Math.max(0, Math.floor((r[1] - fr[1]) / C)), y1 = Math.min(GH, Math.ceil((r[3] - fr[1]) / C)); for (let y = y0; y < y1; y++) arr.fill(1, y * GW + x0, y * GW + x1); };
+    walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm)).forEach(r => mark(r, bar));
+    doors.forEach(d => { mark(d.rectMm, bar); mark(d.rectMm, dm); });
+    const lab = new Int32Array(N), st = new Int32Array(N); let nc = 0;
+    for (let s0 = 0; s0 < N; s0++) {
+      if (bar[s0] || lab[s0]) continue; nc++; let sp = 0; st[sp++] = s0; lab[s0] = nc;
+      while (sp) { const i = st[--sp], x = i % GW; for (const j of [x ? i - 1 : -1, x < GW - 1 ? i + 1 : -1, i - GW, i + GW]) if (j >= 0 && j < N && !bar[j] && !lab[j]) { lab[j] = nc; st[sp++] = j; } }
+    }
+    // 문 자리(문턱)는 옆 방 바닥으로 이어 칠해요
+    for (let pass = 0; pass < 6; pass++) { const src = lab.slice(); for (let i = 0; i < N; i++) if (dm[i] && !src[i]) { const x = i % GW; const v = (x && src[i - 1]) || (x < GW - 1 && src[i + 1]) || src[i - GW] || src[i + GW]; if (v) lab[i] = v; } }
+    const cellOf = i => { const y = (i / W) | 0, xx = i - y * W; return Math.min(GH - 1, Math.floor(y * (fr[3] - fr[1]) / Hh / C)) * GW + Math.min(GW - 1, Math.floor(xx * mmpp / C)); };
+    const vote = new Float64Array((nc + 1) * 3);
+    for (let i = 0; i < n; i += 2) { const L = lab[cellOf(i)]; if (L) vote[L * 3 + cls[i]]++; }
+    const pick = new Uint8Array(nc + 1), byName = new Uint8Array(nc + 1);
+    const TILE = /욕실|화장실|샤워|파우더|현관|발코니|다용도|실외기|세탁|보일러|대피/, WOOD = /침실|거실|주방|식당|알파|드레스|방|서재|팬트리|안방|키친/;
+    rooms.forEach(r => {
+      if (!r.posMm) return; const gx = Math.floor((r.posMm[0] - fr[0]) / C), gy = Math.floor((r.posMm[1] - fr[1]) / C); if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) return;
+      const L = lab[gy * GW + gx], k = TILE.test(r.name) ? 2 : WOOD.test(r.name) ? 1 : 0; if (!L || !k) return;
+      byName[L] = byName[L] && byName[L] !== k ? 3 : k;     // 한 칸에 마루 방·타일 방이 같이 있으면(3) 색 투표로 정해요
+    });
+    for (let L = 1; L <= nc; L++) { const w = vote[L * 3 + 1], t = vote[L * 3 + 2]; pick[L] = byName[L] === 1 || byName[L] === 2 ? byName[L] : (w || t ? (w >= t ? 1 : 2) : 0); }
+    for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (L && pick[L] && byName[L] !== 3) cls[i] = pick[L]; }
+  } catch (e) { console.warn(e); }
   // 5) 이용자가 비운 붙박이 자리는 바로 옆 바닥 종류로 칠해요
   allFx.forEach((f, k) => {
     if (!fxCanOff(f) || !fxOff.includes(k)) return;
@@ -814,13 +842,20 @@ function fitOverview() {
 
 let measuring = false, low = false, ovPos = null;
 const st = house.start || { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
-const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63 };
+const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63, zoom: 1 };
+// 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
+const setZoom = z => { P.zoom = Math.max(.55, Math.min(2.5, z)); };
+cv.addEventListener('wheel', e => { if (mode !== 'tp') return; e.preventDefault(); setZoom(P.zoom * Math.exp(e.deltaY * .0012)); }, { passive: false });
+let pinch0 = null;
+cv.addEventListener('touchstart', e => { if (mode === 'tp' && e.touches.length === 2) pinch0 = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: P.zoom }; }, { passive: true });
+cv.addEventListener('touchmove', e => { if (pinch0 && e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (d > 10) setZoom(pinch0.z * pinch0.d / d); } }, { passive: true });
+cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });
 P.yaw = Math.atan2(-(wx(st.lookAtMm[0]) - P.x), -(wz(st.lookAtMm[1]) - P.z));
 placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1758,7 +1793,7 @@ function step(dt) {
   if (mode === 'fp') { camera.position.set(P.x, who.eye, P.z); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, 0); }
   else {
     const av = curAvatar(); av.position.set(P.x, 0, P.z); av.rotation.y = P.yaw;
-    const R3 = who.cam, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
+    const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
     camera.position.set(lx - fx * hz, who.look + R3 * Math.sin(P.elev), lz - fz * hz); camera.lookAt(lx, who.look, lz);
     camera.updateMatrixWorld(); clearView();
   }

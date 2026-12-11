@@ -368,7 +368,7 @@ $('saveForm').onsubmit = async e => {
       house.rooms.forEach((r, i) => {
         const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
         const e = m.legalM2 - r.areaM2;
-        if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .5) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
+        if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .35) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
       });
     } catch (e) { console.warn(e); }
     const [x0, y0, x1, y1] = house.floor.cropPx;
