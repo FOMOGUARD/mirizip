@@ -6,7 +6,7 @@ const MirijipAuto = (() => {
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
     langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/'
   };
-  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실'];
+  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실'];
 
   // ---------- 그림 도우미 ----------
   function pixels(canvas) {
@@ -623,6 +623,14 @@ const MirijipAuto = (() => {
   // 이름을 읽은 방은 그 이름을, 못 읽은 방은 설비를 보고 이름을 붙여요.
   function rooms(A, ocr, mmPerPx) {
     const { P, wall, out, opens, fx, bb } = A, { W, H } = P; let bar = wall.slice();
+    // 두 줄로 쓴 이름(현관 / 창고, 실외기 / 실)은 하나로 합쳐요
+    ocr = ocr.map(r => ({ ...r }));
+    for (const a of ocr) for (const b of ocr) {
+      if (a === b || a.gone || b.gone) continue;
+      const dy = (b.y - a.y) * mmPerPx, dx = Math.abs(b.x - a.x) * mmPerPx, both = a.name + b.name;
+      if (dy > 80 && dy < 650 && dx < 450 && ROOM_WORDS.includes(both)) { a.name = both; a.y = (a.y + b.y) / 2; b.gone = true; }
+    }
+    ocr = ocr.filter(r => !r.gone).map(r => r.name === '실외기실' ? { ...r, name: '실외기' } : r);
     for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) bar.fill(1, y * W + o.rect[0], y * W + o.rect[2]);
     // 벽 사이 머리카락만 한 틈으로 방이 이어지지 않게 벽을 살짝 두껍게 봐요
     const rr = Math.max(1, Math.round(40 / mmPerPx));
@@ -668,13 +676,18 @@ const MirijipAuto = (() => {
         else if (Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx < 1650 && area < 5 && (c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx)) name = '발코니';   // 집 가장자리의 좁고 긴 곳
         else if (area >= 2) name = '방';
         // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리)
-        if (name === '발코니' && nextToKitchen(c.id)) name = '다용도실';
+        if ((name === '발코니' || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
         if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
       }
     }
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
     const nearR = 1800 / mmPerPx;
-    for (let i = res.length - 1; i >= 0; i--) { const r = res[i]; if (r.guessed && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR)) res.splice(i, 1); }
+    for (let i = res.length - 1; i >= 0; i--) {
+      const r = res[i], wet = r.name === '욕실';   // 변기·욕조가 있는 칸은 옆 방 이름이 가까워도 욕실로 남겨요
+      if (r.guessed && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR && (!wet || /욕실|화장실/.test(q.name)))) res.splice(i, 1);
+    }
+    // 짐작한 욕실에 번호 붙이기: 읽은 이름에 욕실1이 있으면 욕실2로
+    for (const r of res) if (r.guessed && r.name === '욕실') { for (let k = 1; k < 5; k++) if (!res.some(q => q.name === '욕실' + k)) { if (res.some(q => /^욕실\d$/.test(q.name))) r.name = '욕실' + k; break; } }
     // 같은 이름은 번호를 붙여 구분해요
     const cnt = {};
     for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실' || r.name === '발코니')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
@@ -796,6 +809,23 @@ const MirijipAuto = (() => {
     h.doors = h.doors.filter(o => !(len(o.rectMm) > 1100 && near(o.rectMm, 1500)));
     return h;
   }
+  // 창문 두 줄(안쪽 창·바깥 창) 사이의 기둥 벽을 문으로 잘못 본 것 빼기: 문 양 끝 모두 양옆에 창이 붙어 있으면 문이 아니에요
+  function dropPierDoors(h) {
+    const T = 40, ws = h.windows.map(w => w.rectMm);
+    // 세로로 긴 문이면 (x는 그대로, y끝) / 가로로 긴 문이면 축을 바꿔서 봐요
+    const sides = (r, vert, e) => {
+      const g = q => vert ? q : [q[1], q[0], q[3], q[2]], R = g(r);
+      const L = ws.some(w => { const q = g(w); return e >= q[1] - T && e <= q[3] + T && Math.abs(q[2] - R[0]) < T; });
+      const Rr = ws.some(w => { const q = g(w); return e >= q[1] - T && e <= q[3] + T && Math.abs(q[0] - R[2]) < T; });
+      return L && Rr;
+    };
+    h.doors = h.doors.filter(d => {
+      const r = d.rectMm, vert = r[3] - r[1] > r[2] - r[0], ends = vert ? [r[1], r[3]] : [r[0], r[2]];
+      if (ends.every(e => sides(r, vert, e))) { h.walls.push(r); return false; }
+      return true;
+    });
+    return h;
+  }
   function toHouse(A, mmPerPx, rooms, meta) {
     findBasins(A.P, A.wall, rooms, A.fx, mmPerPx);
     A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx) });
@@ -808,7 +838,7 @@ const MirijipAuto = (() => {
     for (const o of wins) for (let y = o.rect[1]; y < o.rect[3]; y++) wm.fill(0, y * P.W + o.rect[0], y * P.W + o.rect[2]);
     const heights = { tub: .55, toilet: .42, basin: .85, counter: .87, cabinet: 2.1, misc: .9, shaft: 0 };
     const live = rooms.find(r => r.name === '거실') || rooms[0];
-    return fixEntry(frameWindows({
+    return dropPierDoors(fixEntry(frameWindows({
       name: meta.name, complex: meta.complex || '', source: '올린 평면도',
       note: '평면도와 도면 치수를 자동으로 읽어 만든 근사 모델이에요.',
       ceilingM: meta.ceilingM || 2.3, doorHeadM: 2.1, exclusiveAreaM2: meta.areaM2 || null, areas: [],
@@ -822,7 +852,7 @@ const MirijipAuto = (() => {
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
       rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
-    }));
+    })));
   }
   return { readScale, snapDim, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

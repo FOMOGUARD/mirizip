@@ -62,7 +62,10 @@ if (extSum > 0) {
   $('extBox').hidden = false;
   const base = house.exclusiveAreaM2;
   $('extNow').textContent = base ? '발코니 확장 후 약 ' + (base + extSum).toFixed(2) + '㎡ (약 ' + ((base + extSum) * 0.3025).toFixed(1) + '평)' : '발코니 확장으로 약 ' + extSum.toFixed(2) + '㎡ 넓어져요';
-  $('extTxt').textContent = '공고 면적(확장 전)에 점선 바깥으로 늘어난 ' + extSum.toFixed(2) + '㎡를 더했어요. 위의 [확장 부분 보기]로 늘어난 바닥을 볼 수 있어요.'; $('extTxt').title = '평면도의 점선은 확장 전 바깥벽 자리예요. 늘어난 넓이는 공고와 같은 규칙(바깥벽은 안쪽 면, 방 사이 벽은 가운데까지)으로 쟀어요.';
+  const hasTbl = rooms.some(r => r.src === 'pdf');
+  if (!hasTbl && !base) $('extNow').textContent = '발코니 확장으로 약 ' + extSum.toFixed(1) + '㎡ 넓어진 것으로 보여요';
+  $('extTxt').textContent = hasTbl ? '공고 면적(확장 전)에 점선 바깥으로 늘어난 ' + extSum.toFixed(2) + '㎡를 더했어요. 보기 설정의 [확장 부분 보기]로 늘어난 바닥을 볼 수 있어요.'
+    : '이 평면도에는 실별 면적 표가 없어서, 도면의 점선(확장 전 벽 자리)으로 잰 대략값이에요. 정확한 면적은 면적 표가 있는 PDF로 만들면 나와요.'; $('extTxt').title = '평면도의 점선은 확장 전 바깥벽 자리예요. 늘어난 넓이는 공고와 같은 규칙(바깥벽은 안쪽 면, 방 사이 벽은 가운데까지)으로 쟀어요.';
 }
 // 3D를 만든 벽 데이터로 방마다 바닥을 직접 재서(js/measure.js) 공고 면적과 대조하고, 가구 놓을 안쪽 치수를 보여줘요
 let meas = [];
@@ -298,6 +301,7 @@ function realFloor(im) {
       if (cnt < minA) { const other = 3 - k; if (nb[other] > nb[0] * .25 && nb[other] > 0) comp.forEach(i => cls[i] = other); }
     }
   }
+  let outE = null;
   // 4.5) 방마다 바닥 종류를 하나로 정해 통째로 칠해요.
   //      평면도의 문 열림 호·글씨·세탁기 기호 같은 회색 선이 타일로 읽혀 마루 속에 얼룩처럼 남거나,
   //      욕실 타일 사이에 마루 조각이 끼는 걸 막아요. (벽·창·문으로 나뉜 칸 = 방 하나)
@@ -306,10 +310,10 @@ function realFloor(im) {
     const mark = (r, arr) => { const x0 = Math.max(0, Math.floor((r[0] - fr[0]) / C)), x1 = Math.min(GW, Math.ceil((r[2] - fr[0]) / C)), y0 = Math.max(0, Math.floor((r[1] - fr[1]) / C)), y1 = Math.min(GH, Math.ceil((r[3] - fr[1]) / C)); for (let y = y0; y < y1; y++) arr.fill(1, y * GW + x0, y * GW + x1); };
     walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm)).forEach(r => mark(r, bar));
     doors.forEach(d => { mark(d.rectMm, bar); mark(d.rectMm, dm); });
-    const lab = new Int32Array(N), st = new Int32Array(N); let nc = 0;
+    const lab = new Int32Array(N), st = new Int32Array(N), edgeL = new Set(); let nc = 0; outE = new Uint8Array(n);   // 그림 가장자리에 닿는 칸 = 집 밖이라 칠하지 않아요
     for (let s0 = 0; s0 < N; s0++) {
       if (bar[s0] || lab[s0]) continue; nc++; let sp = 0; st[sp++] = s0; lab[s0] = nc;
-      while (sp) { const i = st[--sp], x = i % GW; for (const j of [x ? i - 1 : -1, x < GW - 1 ? i + 1 : -1, i - GW, i + GW]) if (j >= 0 && j < N && !bar[j] && !lab[j]) { lab[j] = nc; st[sp++] = j; } }
+      while (sp) { const i = st[--sp], x = i % GW; if (!x || x === GW - 1 || i < GW || i >= N - GW) edgeL.add(nc); for (const j of [x ? i - 1 : -1, x < GW - 1 ? i + 1 : -1, i - GW, i + GW]) if (j >= 0 && j < N && !bar[j] && !lab[j]) { lab[j] = nc; st[sp++] = j; } }
     }
     // 문 자리(문턱)는 옆 방 바닥으로 이어 칠해요
     for (let pass = 0; pass < 6; pass++) { const src = lab.slice(); for (let i = 0; i < N; i++) if (dm[i] && !src[i]) { const x = i % GW; const v = (x && src[i - 1]) || (x < GW - 1 && src[i + 1]) || src[i - GW] || src[i + GW]; if (v) lab[i] = v; } }
@@ -323,8 +327,9 @@ function realFloor(im) {
       const L = lab[gy * GW + gx], k = TILE.test(r.name) ? 2 : WOOD.test(r.name) ? 1 : 0; if (!L || !k) return;
       byName[L] = byName[L] && byName[L] !== k ? 3 : k;     // 한 칸에 마루 방·타일 방이 같이 있으면(3) 색 투표로 정해요
     });
+    rooms.forEach(r => { if (!r.posMm) return; const gx = Math.floor((r.posMm[0] - fr[0]) / C), gy = Math.floor((r.posMm[1] - fr[1]) / C); if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) edgeL.delete(lab[gy * GW + gx]); });   // 방 이름이 있는 칸은 틈으로 밖과 이어져도 집 안이에요
     for (let L = 1; L <= nc; L++) { const w = vote[L * 3 + 1], t = vote[L * 3 + 2]; pick[L] = byName[L] === 1 || byName[L] === 2 ? byName[L] : (w || t ? (w >= t ? 1 : 2) : 0); }
-    for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (L && pick[L] && byName[L] !== 3) cls[i] = pick[L]; }
+    for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (!L) continue; if (edgeL.has(L)) { cls[i] = 0; outE[i] = 1; continue; } if (pick[L] && byName[L] !== 3) cls[i] = pick[L]; }
   } catch (e) { console.warn(e); }
   // 5) 이용자가 비운 붙박이 자리는 바로 옆 바닥 종류로 칠해요
   allFx.forEach((f, k) => {
@@ -358,6 +363,7 @@ function realFloor(im) {
   try {
     const out = outsideMask(W, Hh, mmpp);
     if (out) for (let i = 0; i < n; i++) if (out[i]) d[i * 4 + 3] = 0;
+    if (outE) for (let i = 0; i < n; i++) if (outE[i]) d[i * 4 + 3] = 0;
   } catch (e) { console.warn(e); }
   x.putImageData(id, 0, 0); return c;
 }
