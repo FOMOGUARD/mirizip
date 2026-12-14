@@ -1260,6 +1260,11 @@ function conflicts(f) {
   return out;
 }
 // 벽 가까이(12cm 안) 끌면 벽면에 딱 붙여요. 다른 가구 옆면에도 맞춰 붙어요. (반듯한 방향일 때)
+// 가구가 벽·창·현관문에 걸치거나 집 밖에 있는지 (벽 건너뛰기 확인용)
+function hitsWall(f) {
+  const r = rectOf(f); if (r[0] < fr[0] || r[1] < fr[1] || r[2] > fr[2] || r[3] > fr[3]) return true;
+  return walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm)).some(q => r[0] < q[2] - 2 && r[2] > q[0] + 2 && r[1] < q[3] - 2 && r[3] > q[1] + 2);
+}
 function snapF(f, pushOnly = false) {
   if (Math.abs(((f.ang % 90) + 90) % 90) > .01 && Math.abs(((f.ang % 90) + 90) % 90 - 90) > .01) return '';
   const r = rectOf(f), near = 120, inside = 60, ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 40;
@@ -1428,6 +1433,12 @@ cv.addEventListener('pointermove', e => {
   const f = fDrag.f, tx = p.x * 1000 + CX + fDrag.ox, ty = p.z * 1000 + CY + fDrag.oy, n = Math.min(60, Math.ceil(Math.hypot(tx - f.x, ty - f.y) / 40));
   const sx = (tx - f.x) / Math.max(n, 1), sy = (ty - f.y) / Math.max(n, 1);
   for (let k = 0; k < n; k++) { f.x += sx; f.y += sy; snapF(f, true); }
+  // 벽에 막힌 채로 손가락을 벽 너머로 한참(70cm 넘게) 끌면, 벽을 건너 손가락 쪽 방에 놓아요. 살짝 밀 때는 벽에 딱 붙어 멈춰요
+  const gap = Math.hypot(tx - f.x, ty - f.y);
+  if (gap > 700) {
+    const hx = f.x, hy = f.y; f.x = tx; f.y = ty; snapF(f, true);
+    if (hitsWall(f) || Math.hypot(tx - f.x, ty - f.y) > gap - 400) { f.x = hx; f.y = hy; }
+  }
   snapF(f); f.x = Math.round(f.x); f.y = Math.round(f.y); placeF(f); paintF(f);
   e.stopImmediatePropagation();
 }, { capture: true });
