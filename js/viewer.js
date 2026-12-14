@@ -842,8 +842,12 @@ cv.addEventListener('pointerdown', () => touched = true, { once: true });
 cv.addEventListener('wheel', () => touched = true, { once: true });
 function fitOverview() {
   const v = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(v) * camera.aspect);
-  const d = Math.max((FW / 2 + 1.2) / Math.tan(hf), (FD / 2 + 1.5) / Math.tan(v)) * 1.05;
-  orbit.target.set(0, 0, .3); camera.position.set(0, d * .84, .3 + d * .54); camera.lookAt(orbit.target); orbit.update();
+  // 세로로 긴 휴대폰 화면에서 가로로 긴 집은 옆에서 보도록 돌려서, 집이 잘리지 않고 크게 보이게 해요
+  const side = camera.aspect < .9 && FW > FD, A = side ? FD : FW, B = side ? FW : FD;
+  const d = Math.max((A / 2 + 1.2) / Math.tan(hf), (B / 2 + 1.5) / Math.tan(v)) * (camera.aspect < .9 ? 1.18 : 1.05);
+  orbit.target.set(0, 0, side ? 0 : .3);
+  if (side) camera.position.set(d * .54, d * .84, 0); else camera.position.set(0, d * .84, .3 + d * .54);
+  camera.lookAt(orbit.target); orbit.update();
 }
 
 let measuring = false, low = false, ovPos = null;
@@ -868,10 +872,39 @@ document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { set
 // 보기 설정 메뉴: 자주 안 쓰는 켜고 끄기는 여기에 모아요
 const menuBtn = $('t-menu'), vMenu = $('vMenu');
 function closeMenu() { vMenu.hidden = true; menuBtn.setAttribute('aria-expanded', false); }
-menuBtn.onclick = e => { e.stopPropagation(); vMenu.hidden = !vMenu.hidden; menuBtn.setAttribute('aria-expanded', !vMenu.hidden); };
+menuBtn.onclick = e => {
+  e.stopPropagation(); vMenu.hidden = !vMenu.hidden; menuBtn.setAttribute('aria-expanded', !vMenu.hidden);
+  // 좁은 화면에서 메뉴가 화면 밖으로 나가지 않게 옆으로 당겨요
+  vMenu.style.left = ''; if (!vMenu.hidden) { const r = vMenu.getBoundingClientRect(), W = view.clientWidth; if (r.right > W - 8) vMenu.style.left = (vMenu.offsetLeft - (r.right - W + 8)) + 'px'; }
+};
 document.addEventListener('pointerdown', e => { if (!vMenu.hidden && !e.target.closest('.vmenu')) closeMenu(); });
 function menuDot() { menuBtn.classList.toggle('on', [...vMenu.querySelectorAll('.vitem')].some(b => b.getAttribute('aria-pressed') === 'true') || who !== WHO.person); }
 new MutationObserver(menuDot).observe(vMenu, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+// ---------- 휴대폰: 아래 시트 (눌러서 열고 닫기, 끌어서 올리고 내리기) ----------
+const MOB = matchMedia('(max-width:760px)'), sheet = $('sheet'), grip = $('grip');
+function sheetSet(open) {
+  sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open);
+  $('gripTxt').textContent = open ? '3D 크게 보기 ▼' : '면적·가구 놓기 ▲'; if (!open) sheet.scrollTop = 0;
+}
+function sheetClose() { if (MOB.matches) sheetSet(false); }
+let gripD = null;
+grip.addEventListener('pointerdown', e => { if (!MOB.matches) return; gripD = { y: e.clientY, t: performance.now(), open: sheet.classList.contains('open'), h: sheet.offsetHeight, peek: view.parentElement.clientHeight - view.clientHeight, moved: false }; grip.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
+grip.addEventListener('pointermove', e => {
+  if (!gripD) return; const dy = e.clientY - gripD.y; if (Math.abs(dy) > 6) gripD.moved = true;
+  const closedY = gripD.h - gripD.peek, y = Math.max(0, Math.min(closedY, (gripD.open ? 0 : closedY) + dy)); sheet.style.transform = `translateY(${y}px)`;
+});
+const gripEnd = e => {
+  if (!gripD) return; const d = gripD; gripD = null; sheet.classList.remove('drag'); sheet.style.transform = '';
+  const dy = e.clientY - d.y, v = dy / Math.max(1, performance.now() - d.t);
+  if (!d.moved) sheetSet(!d.open); else sheetSet(v < -.3 || (v <= .3 && (d.open ? dy < d.h * .3 : -dy > d.h * .25)));
+};
+grip.addEventListener('pointerup', gripEnd); grip.addEventListener('pointercancel', gripEnd);
+grip.addEventListener('click', e => { if (!MOB.matches) return; e.preventDefault(); });
+// 측정값은 휴대폰에선 3D 화면 위에 띄워요 (시트가 닫혀 있어도 보이게)
+const measHome = $('measBox').parentElement, measNext = $('measBox').nextElementSibling;
+function placeMeas() { const mb = $('measBox'); if (MOB.matches) { if (mb.parentElement !== view) view.appendChild(mb); } else if (mb.parentElement !== measHome) measHome.insertBefore(mb, measNext); }
+MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(false); });
+placeMeas();
 function setMode(m) {
   if (mode === 'ov' && m !== 'ov') ovPos = camera.position.clone();
   if (m === 'ov' && mode !== 'ov' && ovPos) { camera.position.copy(ovPos); camera.lookAt(orbit.target); }
@@ -883,7 +916,7 @@ function setMode(m) {
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[m]) + (m !== 'ov' && who.hint ? ' · ' + who.hint : '');
   cv.focus();
 }
-function setMeas(on) { measuring = on; $('measBox').hidden = !on && $('measClear').hidden; if (on) $('measBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); tMeas.setAttribute('aria-pressed', on); hintEl.innerHTML = on ? HINTS.meas : HINTS[mode]; if (!on) { mA = null; } }
+function setMeas(on) { measuring = on; $('measBox').hidden = !on && $('measClear').hidden; placeMeas(); if (on) { if (MOB.matches) sheetClose(); else $('measBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } tMeas.setAttribute('aria-pressed', on); hintEl.innerHTML = on ? HINTS.meas : HINTS[mode]; if (!on) { mA = null; } }
 // 벽 낮추기: 벽과 키 큰 장만 약 1m로 낮추고, 변기·싱크대 같은 설비는 실제 높이 그대로예요 (어느 보기에서나)
 function setLow(on) {
   showAll(); low = on; tLow.setAttribute('aria-pressed', on);
@@ -937,7 +970,7 @@ function goRoom(i) {
   } else {
     placeNear(x, z);
   }
-  if (innerWidth <= 760) view.scrollIntoView({ behavior: 'smooth' });
+  sheetClose();
 }
 
 const keys = {};
@@ -1289,7 +1322,7 @@ function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); pl
 function startEdit(f) {
   editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
   fColor.value = f.color || hex(FTYPES[f.type].c); colorTouched = !!f.color;
-  $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; if (MOB.matches) sheetSet(true); $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기'; $('fCancel').hidden = true; fName.value = ''; fillDefaults(); }
 $('fCancel').onclick = endEdit;
@@ -1331,7 +1364,7 @@ function addF(data, select = true) {
   if (select) selF = f; refreshF(); saveF(); return f;
 }
 function selectF(f) { selF = f; refreshF(); }
-function goF(f) { if (mode === 'ov') { const off = camera.position.clone().sub(orbit.target); orbit.target.set(wx(f.x), 0, wz(f.y)); camera.position.copy(orbit.target).add(off); } }
+function goF(f) { sheetClose(); if (mode === 'ov') { const off = camera.position.clone().sub(orbit.target); orbit.target.set(wx(f.x), 0, wz(f.y)); camera.position.copy(orbit.target).add(off); } }
 function spawnPoint() {
   if (mode === 'ov') return [orbit.target.x * 1000 + CX, orbit.target.z * 1000 + CY];
   return [(P.x - Math.sin(P.yaw) * 1.3) * 1000 + CX, (P.z - Math.cos(P.yaw) * 1.3) * 1000 + CY];
@@ -1343,6 +1376,7 @@ $('fForm').addEventListener('submit', e => {
   if (editing && editing.lock) { endEdit(); return; }
   if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
   const [x, y] = spawnPoint(); addF(Object.assign(data, { x: Math.round(x), y: Math.round(y) }));
+  sheetClose();   // 휴대폰: 놓은 가구가 바로 보이게 시트를 내려요
   fName.value = '';
   // 입력칸에 글자 커서가 남아 있으면 W·A·S·D·방향키가 칸으로 들어가 사람이 안 움직여요 → 놓은 뒤 커서를 빼요
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();

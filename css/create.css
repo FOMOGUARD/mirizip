@@ -53,6 +53,12 @@ h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:10px 0 16px;font
 html,body{height:auto}
 .panel{border-right:0;border-bottom:1px solid var(--line);padding:18px max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px))}
 .stage{order:2}
+/* 휴대폰: 평면도를 올리기 전에는 빈 미리보기 칸을 숨겨요 */
+.app:has(#empty:not([hidden])){grid-template-rows:auto}
+.app:has(#empty:not([hidden])) .stage{display:none}
+#sumList li{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:start}
+#sumList li span:last-child{text-align:left!important}
+input,select,textarea{font-size:16px}
 }
 .prog{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px;font-size:14px}
 .prog li{display:flex;gap:8px;align-items:center;color:var(--mute)}
@@ -68,3 +74,6 @@ html,body{height:auto}
 .more summary{cursor:pointer;color:var(--mute);padding:4px 0 10px}
 .linkbtn{font:inherit;border:0;background:none;color:var(--acc);font-weight:700;padding:0;cursor:pointer;text-decoration:underline}
 .howto{display:block;width:100%;max-width:300px;height:auto;margin:4px 0 12px;color:var(--ink)}
+
+button,a,summary,select,input{touch-action:manipulation}
+html,body{overscroll-behavior-y:none}

@@ -21,7 +21,7 @@
       </div>
       <button class="tog" id="t-meas" aria-pressed="false">📏 측정</button>
       <div class="vmenu">
-        <button class="tog" id="t-menu" aria-expanded="false" aria-controls="vMenu">보기 설정 ▾</button>
+        <button class="tog" id="t-menu" aria-expanded="false" aria-controls="vMenu">⚙<span class="lbl"> 보기 설정</span> ▾</button>
         <div class="vpanel" id="vMenu" hidden>
           <button class="vitem" id="t-low" aria-pressed="false"><span>벽 낮추기</span><i></i></button>
           <button class="vitem" id="t-door" aria-pressed="false"><span>방문 숨기기</span><i></i></button>
@@ -36,7 +36,7 @@
         </div>
       </div>
       <div class="seg vhist" id="vHist" hidden>
-        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
+        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기">↶<span class="lbl"> 되돌리기</span></button>
         <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기">↷</button>
       </div>
     </div>
@@ -63,7 +63,8 @@
     </div>
   </div>
 
-  <aside class="sheet">
+  <aside class="sheet" id="sheet">
+    <button type="button" class="grip" id="grip" aria-expanded="false" aria-controls="sheet"><i></i><span id="gripTxt">면적·가구 놓기 ▲</span></button>
     <a class="back" href="./">← 미리집</a>
     <h1 id="title">3D 둘러보기</h1>
     <p class="src" id="src"></p>

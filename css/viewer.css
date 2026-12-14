@@ -5,7 +5,10 @@
 *{box-sizing:border-box;min-width:0}
 html.v,html.v body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%;height:100dvh}
+html.v,html.v body{overscroll-behavior:none}
+button,a,summary,select,input{touch-action:manipulation}
+.grip{display:none}
 .view{position:relative;background:var(--sky);overflow:hidden;touch-action:none}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
@@ -49,11 +52,39 @@ details{margin-top:14px;font-size:14px}
 summary{cursor:pointer;font-weight:700;padding:6px 0}
 .note{font-size:13px;color:var(--mute);margin-top:18px;line-height:1.5}
 @media(max-width:760px){
-.app{grid-template-columns:minmax(0,1fr);grid-template-rows:62svh auto;height:auto}
-html.v,html.v body{height:auto}
-.sheet{border-left:0;border-top:1px solid var(--line);overflow:visible;padding:20px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
-.seg button,.tog{padding:8px 10px;font-size:13px}
+/* 휴대폰: 3D가 화면 전체, 정보·가구는 아래에서 끌어올리는 시트. 페이지가 스크롤되지 않아 주소창·아래 바가 움직이지 않아요 */
+html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%}
+:root{--peek:calc(104px + env(safe-area-inset-bottom,0px))}
+.app{display:block;position:fixed;inset:0;height:100%;height:100dvh}
+.view{position:absolute;left:0;right:0;top:0;bottom:var(--peek)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:min(80%,calc(100% - 120px));display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgb(0 0 0/.14);transform:translateY(calc(100% - var(--peek)));transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow:hidden;overscroll-behavior:contain;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));z-index:6}
+.sheet.open{transform:none;overflow-y:auto}
+.sheet.drag{transition:none}
+.sheet>*{flex:none}
+.grip{display:flex;flex-direction:column;align-items:center;gap:4px;order:-3;position:sticky;top:0;z-index:2;margin:0 -16px;padding:8px 0 4px;border:0;background:var(--bg);color:var(--mute);font:inherit;font-size:12px;cursor:pointer;touch-action:none}
+.grip i{width:40px;height:5px;border-radius:3px;background:var(--line)}
+.sheet h1{order:-2;font-size:19px;margin:2px 64px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .big{order:-1;padding:4px 0 10px;border-top:0}
+.sheet .big strong{font-size:24px}
+.sheet .back{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:30px;margin:0;font-size:13px;z-index:3}
+.seg button,.tog{padding:8px 10px;font-size:13px;min-height:40px}
 .hint{display:none}
+.joy{width:104px;height:104px;bottom:16px;right:calc(16px + env(safe-area-inset-right,0px))}
+.joy i{width:44px;height:44px;margin:-22px 0 0 -22px}
+.vpanel{max-height:calc(100dvh - var(--peek) - 80px);overflow-y:auto}
+.furn input,.furn select,.lform input,.wallpop input{font-size:16px}
+.view .meas{position:absolute;left:12px;bottom:12px;width:min(340px,calc(100% - 140px));padding:8px 12px;margin:0;z-index:3;box-shadow:0 6px 20px rgb(0 0 0/.18);background:var(--bg)}
+.view .meas strong{font-size:20px}
+.view .meas p{display:none}
+.view .meas button{margin:0 0 0 8px;min-height:30px}
+.view .meas{display:flex;align-items:center;flex-wrap:wrap}
+.view .meas[hidden]{display:none}
+.ftip br{display:none}
+}
+@media(max-width:420px){
+.bar .lbl{display:none}
+.seg button{padding:8px 9px}
+.bar{gap:6px;right:8px;left:max(8px,env(safe-area-inset-left,0px))}
 }
 .back{display:inline-block;color:var(--mute);text-decoration:none;font-size:14px;margin-bottom:12px}
 .back:hover{color:var(--acc)}
@@ -166,3 +197,12 @@ details.fold[open]>summary{margin-bottom:4px}
 .wseg{box-shadow:none;margin:0 4px 4px}
 .wseg button{flex:1;padding:8px 6px;font-size:13px}
 #t-menu.on{border-color:var(--acc);color:var(--acc)}
+/* 휴대폰 가로 화면: 아래 시트를 얇게 해서 3D를 넓게 */
+@media(max-width:760px) and (max-height:500px){
+:root{--peek:calc(66px + env(safe-area-inset-bottom,0px))}
+.sheet .big{display:none}
+.sheet.open .big{display:flex}
+.sheet h1{font-size:16px}
+.sheet .back{top:26px}
+.joy{width:88px;height:88px}
+}
