@@ -38,11 +38,14 @@ try {
   } else {
     const r = await fetch(base + '/house.json');
     if (!r.ok) throw new Error(r.status);
-    house = await r.json(); floorUrl = base + '/' + house.floor.image;
+    house = await r.json();
+    // 미리 등록한 집(floor.redraw)은 팸플릿 그림을 쓰지 않고 방 모양으로 바닥을 새로 그려요 (?draw=1로 시험 가능)
+    floorUrl = house.floor.redraw || params.get('draw') === '1' ? null : base + '/' + house.floor.image;
   }
 } catch (e) { return fail(localId ? '이 브라우저에서 저장된 집을 찾지 못했어요. 만든 브라우저에서 열어주세요.' : '집 정보를 찾지 못했어요. 주소를 확인해 주세요.'); }
 
-const house0 = JSON.parse(JSON.stringify(house));   // 불러온 그대로의 집 (치수 고치기·되돌리기에 써요)
+const house0 = JSON.parse(JSON.stringify(house));
+if (typeof mjT === 'function') mjT('house_view', { kind: shared ? 'link' : localId ? 'mine' : 'sample', house: localId ? 'mine' : base });   // 불러온 그대로의 집 (치수 고치기·되돌리기에 써요)
 // ---------- 옆 패널 ----------
 if (shared) { const b = $('sharedNote'); b.hidden = false; b.textContent = '링크로 받은 집이에요' + (shared.n ? ` · '${String(shared.n).slice(0, 30)}' 배치` : '') + '. 여기서 가구를 옮겨도 보낸 사람의 배치는 바뀌지 않고, 이 기기에만 저장돼요.'; }
 document.title = house.name + ' 3D 둘러보기 | 미리집';
@@ -53,6 +56,7 @@ if (house.exclusiveAreaM2) {
   $('pyeong').textContent = '주거전용, 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
   $('pkArea').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡ · 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
 }
+{ const c = params.get('c'); if (c && /^[\w-]+$/.test(c)) document.querySelector('.home').href = './?c=' + c + '#find'; }   // 단지에서 왔으면 처음으로 = 그 단지 목록
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
 // 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
@@ -214,7 +218,7 @@ img.onload = () => {
   t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true;
   floorMat.map = t; floorMat.alphaTest = .5; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
 };
-// 링크로 받은 집은 평면도 그림이 없어서, 방마다 나무 마루·타일 바닥을 새로 그려요
+// 링크로 받은 집·미리 등록한 집은 평면도 그림이 없어서, 방마다 나무 마루·타일 바닥을 새로 그려요
 if (!floorUrl) {
   const k = 10, c = document.createElement('canvas'); c.width = Math.ceil((fr[2] - fr[0]) / k); c.height = Math.ceil((fr[3] - fr[1]) / k);
   const g = c.getContext('2d'); g.fillStyle = '#f2e2cc'; g.fillRect(0, 0, c.width, c.height);
@@ -896,7 +900,7 @@ function sheetTab(t) { sTab = t; sheet.dataset.tab = t; sheet.querySelectorAll('
 sheetTab('furn'); if (MOB.matches) $('roomsBox').open = true;   // 휴대폰: 면적 탭에서 실별 표를 바로 보여줘요
 $('sTabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !MOB.matches) return;
-  if (sheet.classList.contains('open') && sTab === b.dataset.t) sheetSet(false); else { sheetTab(b.dataset.t); sheetSet(true); }
+  if (sheet.classList.contains('open') && sTab === b.dataset.t) sheetSet(false); else { sheetTab(b.dataset.t); sheetSet(true); if (typeof mjT === 'function') mjT('sheet_tab', { tab: b.dataset.t }); }
 });
 function sheetSet(open) {
   sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open);
@@ -922,6 +926,7 @@ function placeMeas() { const mb = $('measBox'); if (MOB.matches) { if (mb.parent
 MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(false); });
 placeMeas();
 function setMode(m) {
+  if (m !== mode) if (typeof mjT === 'function') mjT('view_mode', { mode: m });
   if (mode === 'ov' && m !== 'ov') ovPos = camera.position.clone();
   if (m === 'ov' && mode !== 'ov' && ovPos) { camera.position.copy(ovPos); camera.lookAt(orbit.target); }
   mode = m; skyCol(); nearLabels(); for (const k in btn) btn[k].setAttribute('aria-pressed', k === m);
@@ -932,7 +937,7 @@ function setMode(m) {
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[m]) + (m !== 'ov' && who.hint ? ' · ' + who.hint : '');
   cv.focus();
 }
-function setMeas(on) { measuring = on; $('measBox').hidden = !on && $('measClear').hidden; placeMeas(); if (on) { if (MOB.matches) sheetClose(); else $('measBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } tMeas.setAttribute('aria-pressed', on); hintEl.innerHTML = on ? HINTS.meas : HINTS[mode]; if (!on) { mA = null; } }
+function setMeas(on) { if (on && !measuring) if (typeof mjT === 'function') mjT('measure'); measuring = on; $('measBox').hidden = !on && $('measClear').hidden; placeMeas(); if (on) { if (MOB.matches) sheetClose(); else $('measBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } tMeas.setAttribute('aria-pressed', on); hintEl.innerHTML = on ? HINTS.meas : HINTS[mode]; if (!on) { mA = null; } }
 // 벽 낮추기: 벽과 키 큰 장만 약 1m로 낮추고, 변기·싱크대 같은 설비는 실제 높이 그대로예요 (어느 보기에서나)
 function setLow(on) {
   showAll(); low = on; tLow.setAttribute('aria-pressed', on);
@@ -1391,7 +1396,7 @@ function spawnPoint() {
   return [(P.x - Math.sin(P.yaw) * 1.3) * 1000 + CX, (P.z - Math.cos(P.yaw) * 1.3) * 1000 + CY];
 }
 $('fForm').addEventListener('submit', e => {
-  e.preventDefault();
+  e.preventDefault(); if (typeof mjT === 'function') mjT('furniture_add', { type: $('fType').value });
   const w = +fW.value, d = +fD.value, h = +fH.value; if (!(w > 0 && d > 0 && h > 0)) return;
   const t = FTYPES[fType.value], data = { type: fType.value, name: fName.value.trim() || shortName(t), w, d, h, color: colorTouched ? fColor.value : null };
   if (editing && editing.lock) { endEdit(); return; }
@@ -1785,6 +1790,7 @@ function refreshL() {
 }
 $('lForm').addEventListener('submit', e => {
   e.preventDefault(); if (!furn.length) { lMsg('먼저 가구를 하나 이상 놓아 주세요.'); return; }
+  if (typeof mjT === 'function') mjT('layout_save', { n: furn.length });
   const a = getL(), name = $('lName').value.trim() || ('배치 ' + (a.length + 1));
   a.push({ id: Date.now().toString(36), name, at: Date.now(), items: serF() });
   if (putL(a)) { lMsg(`'${name}'(으)로 저장했어요.`); $('lName').value = ''; }
@@ -1803,6 +1809,7 @@ async function shareOrDownload(blob, fname, title) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000); return `'${fname}' 파일을 내려받았어요.`;
 }
 $('shotBtn').onclick = async () => {
+  if (typeof mjT === 'function') mjT('save_photo');
   // 지금 보이는 3D 화면에 집 이름과 배치 이름을 적어 사진으로 만들어요
   renderer.render(scene, camera);
   const W = cv.width, H = cv.height, bar = Math.round(Math.max(44, H * .07)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
@@ -1815,6 +1822,7 @@ $('shotBtn').onclick = async () => {
   lMsg(await shareOrDownload(blob, safeName(house.name) + '.png', house.name));
 };
 $('sendBtn').onclick = async () => {
+  if (typeof mjT === 'function') mjT('share_link', { n: furn.length });
   // 링크 하나에 집 구조와 지금 가구 배치를 담아요. 받은 사람은 링크만 누르면 바로 3D로 봐요
   const btn = $('sendBtn'); btn.disabled = true;
   try {

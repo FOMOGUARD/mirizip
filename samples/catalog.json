@@ -1,0 +1,36 @@
+{
+ "complexes": [
+  {
+   "id": "goyang-a4",
+   "name": "고양창릉 A-4BL 신혼희망타운",
+   "region": "경기 고양시 덕양구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "55a",
+     "name": "55A형",
+     "house": "samples/goyang-55a",
+     "area": 55.98,
+     "rooms": "침실 2, 알파룸, 욕실 2"
+    },
+    {
+     "id": "55b",
+     "name": "55B형",
+     "house": "samples/goyang-55b",
+     "area": 55.79,
+     "rooms": "침실 2, 알파룸, 욕실 2",
+     "draft": true
+    },
+    {
+     "id": "55c",
+     "name": "55C형",
+     "house": "samples/goyang-55c",
+     "area": 55.83,
+     "rooms": "침실 2, 알파룸, 욕실 2",
+     "draft": true
+    }
+   ]
+  }
+ ]
+}

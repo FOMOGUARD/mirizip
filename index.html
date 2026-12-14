@@ -1,10 +1,30 @@
 <!doctype html>
 <html lang="ko">
 <head>
+<!-- Google tag (GA4) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XZ9S5RDKSE"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-XZ9S5RDKSE');
+  // 미리집 주요 행동 세기: mjT('이름', {추가 정보})
+  function mjT(n, p) { try { gtag('event', n, p || {}); } catch (e) { } }
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>미리집 | 입주 전에 우리 집을 3D로 걸어보기</title>
 <meta name="description" content="분양 팸플릿의 평면도로 새 집을 3D로 만들어 걸어보고, 방 크기를 재보세요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="미리집">
+<meta property="og:title" content="미리집 | 입주 전에 우리 집을 3D로 걸어보기">
+<meta property="og:description" content="우리 단지 평면도를 3D로 걸어보고, 방 크기를 재고, 가구를 놓아보세요. 설치 없이 휴대폰에서 바로.">
+<meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://fomoguard.github.io/mirizip/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css">
@@ -12,7 +32,7 @@
 <body>
 <header class="band top">
   <a class="logo" href="./">미리집</a>
-  <nav><a href="#how">사용 방법</a><a href="#samples">예시 집</a></nav>
+  <nav><a href="#find">단지 찾기</a><a href="#how">사용 방법</a><a href="about.html">이용 안내</a></nav>
 </header>
 
 <section class="band hero">
@@ -20,13 +40,21 @@
     <h1>입주 전에,<br>우리 집을<br>먼저 걸어보세요</h1>
     <p class="lead">분양 팸플릿의 평면도를 3D 집으로 바꿔 드려요. 모델하우스에 못 가도 방 구조와 크기를 직접 걸어다니며 확인할 수 있어요.</p>
     <div class="ctas">
-      <a class="btn primary" href="viewer.html?house=samples/goyang-55a">예시 집 둘러보기</a>
-      <a class="btn ghost" href="create.html">내 평면도로 만들기</a>
+      <a class="btn primary" href="#find">우리 단지 찾기</a>
+      <a class="btn ghost" href="create.html" onclick="mjT('start_create')">내 평면도로 만들기</a>
     </div>
   </div>
   <a class="hero-pic" href="viewer.html?house=samples/goyang-55a" aria-label="예시 집 3D로 열기">
     <img src="images/hero.jpg" alt="55A형 평면도를 3D로 만든 집을 위에서 내려다본 모습" width="1280" height="616">
   </a>
+</section>
+
+<section class="band samples" id="find">
+  <div id="cxHead"><h2>우리 단지 찾기</h2>
+  <p class="sub">미리 3D로 만들어 둔 단지예요. 단지를 고르고 주택형을 누르면 바로 3D로 걸어볼 수 있어요.</p>
+  <input class="cxq" id="cxQ" type="search" placeholder="단지 이름이나 지역으로 찾기 (예: 창릉, 고양)" aria-label="단지 찾기"></div>
+  <div class="cxgrid" id="cxList"></div>
+  <p class="cxnone" id="cxNone" hidden>찾는 단지가 아직 없어요. 팸플릿 PDF나 평면도 캡처가 있으면 <a href="create.html">내 평면도로 직접 만들 수 있어요</a>.</p>
 </section>
 
 <section class="band how" id="how">
@@ -46,21 +74,33 @@
   <p class="sub" id="recvMsg"></p>
 </section>
 
-<section class="band samples" id="samples">
-  <h2>예시 집</h2>
-  <a class="card" href="viewer.html?house=samples/goyang-55a">
-    <img src="samples/goyang-55a/floor.jpg" alt="고양창릉 A-4BL 55A형 평면도" loading="lazy">
-    <div>
-      <h3>고양창릉 A-4BL 신혼희망타운 55A형</h3>
-      <p>주거전용 55.98㎡ (약 16.9평), 침실 2개, 알파룸, 욕실 2개</p>
-      <span class="more">3D로 둘러보기 →</span>
-    </div>
-  </a>
-</section>
 
 <footer class="band foot">
-  <p>미리집이 만든 3D 집은 팸플릿 평면도를 바탕으로 한 근사 모델이에요. 실제 시공과 수 cm 차이가 날 수 있으니 계약이나 가구 주문 전에는 실측을 꼭 확인하세요.</p>
+  <p>미리집이 만든 3D 집은 공개된 분양 팸플릿 평면도를 바탕으로 다시 그린 근사 모델이에요. 실제 시공과 수 cm 차이가 날 수 있으니 계약이나 가구 주문 전에는 실측을 꼭 확인하세요. 미리집은 LH·건설사와 관계없는 개인 서비스예요.</p>
+  <p class="flinks"><a href="about.html">이용 안내</a> · <a href="about.html#privacy">개인정보와 저장</a></p>
 </footer>
+<script>
+// 단지 고르기: samples/catalog.json 목록. ?c=단지 로 그 단지의 주택형을 바로 보여줘요 (단지별 주소). ?all=1이면 검수 전 주택형도 보여요
+(async () => {
+  const q = new URLSearchParams(location.search), all = q.get('all') === '1', box = document.getElementById('cxList'), none = document.getElementById('cxNone');
+  let cat; try { cat = await (await fetch('samples/catalog.json')).json(); } catch (e) { return; }
+  const cxs = cat.complexes.map(c => ({ ...c, types: c.types.filter(t => all || !t.draft) })).filter(c => c.types.length);
+  const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
+  const typeCard = (c, t) => `<a class="tcard" onclick="mjT('open_house',{complex:'${esc(c.id)}',type:'${esc(t.id)}'})" href="viewer.html?house=${encodeURIComponent(t.house)}&c=${encodeURIComponent(c.id)}"><img src="${esc(t.house)}/thumb.jpg" alt="${esc(c.name)} ${esc(t.name)} 3D 모습" loading="lazy" width="640" height="336"><div><h3>${esc(t.name)}${t.draft ? ' <small class="draft">검수 전</small>' : ''}</h3><p>주거전용 ${t.area.toFixed(2)}㎡ (약 ${(t.area * .3025).toFixed(1)}평)${t.rooms ? ' · ' + esc(t.rooms) : ''}</p><span class="more">3D로 둘러보기 →</span></div></a>`;
+  const cxCard = c => `<a class="cxcard" onclick="mjT('select_complex',{complex:'${esc(c.id)}'})" href="?c=${encodeURIComponent(c.id)}${all ? '&all=1' : ''}#find" data-k="${esc((c.name + ' ' + (c.region || '') + ' ' + (c.supplier || '')).toLowerCase())}"><img src="${esc(c.types[0].house)}/thumb.jpg" alt="" loading="lazy" width="640" height="336"><div><h3>${esc(c.name)}</h3><p>${esc([c.region, c.supplier, c.moveIn && c.moveIn + ' 입주'].filter(Boolean).join(' · '))}</p><p class="cxn">주택형 ${c.types.length}개: ${c.types.map(t => esc(t.name)).join(', ')}</p></div></a>`;
+  const one = cxs.find(c => c.id === q.get('c'));
+  if (one) {
+    document.getElementById('cxHead').innerHTML = `<p class="crumb"><a href="./${all ? '?all=1' : ''}#find">← 모든 단지</a></p><h2>${esc(one.name)}</h2><p class="sub">${esc([one.region, one.supplier, one.moveIn && one.moveIn + ' 입주'].filter(Boolean).join(' · '))} · 주택형을 누르면 3D로 열려요.</p>`;
+    box.className = 'tgrid'; box.innerHTML = one.types.map(t => typeCard(one, t)).join('');
+    document.title = one.name + ' 3D 평면도 | 미리집';
+    if (!location.hash) document.getElementById('find').scrollIntoView();
+    return;
+  }
+  box.innerHTML = cxs.map(cxCard).join('');
+  const inp = document.getElementById('cxQ');
+  inp.addEventListener('input', () => { const k = inp.value.trim().toLowerCase(); let n = 0; box.querySelectorAll('.cxcard').forEach(a => { const on = !k || a.dataset.k.includes(k); a.hidden = !on; n += on; }); none.hidden = n > 0; });
+})();
+</script>
 <script src="js/store.js"></script>
 <script>
 (async () => {
@@ -100,5 +140,6 @@ document.getElementById('recv').addEventListener('change', async e => {
   e.target.value = '';
 });
 </script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
