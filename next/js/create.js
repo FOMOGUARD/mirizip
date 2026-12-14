@@ -44,6 +44,7 @@ drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) load(e.dataTra
 $('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
 
 async function load(file) {
+  if (typeof mjT === 'function') mjT('upload_plan', { kind: /pdf/i.test(file.type) ? 'pdf' : 'image' });
   $('thumbs').innerHTML = ''; msg1.className = 'msg';
   S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
@@ -386,6 +387,7 @@ $('saveForm').onsubmit = async e => {
     const blob = await new Promise(res => fl.toBlob(res, 'image/jpeg', .88));
     const id = MirijipStore.newId();
     await MirijipStore.save({ id, created: Date.now(), house, image: blob });
+    if (typeof mjT === 'function') mjT('create_done');
     location.href = 'viewer.html?local=' + id + '&fresh=1';   // 처음 열 때는 전체 치수를 보여줘서 도면과 맞는지 확인하게 해요
   } catch (err) {
     console.error(err); m.className = 'msg bad';

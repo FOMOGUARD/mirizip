@@ -2,6 +2,16 @@
 <html lang="ko">
 <head>
 <meta name="robots" content="noindex">
+<!-- Google tag (GA4) -->
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KBM26FGQ"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  // 미리집 주요 행동 세기: mjT('이름', {추가 정보})
+  function mjT(n, p) { try { gtag('event', n, p || {}); } catch (e) { } }
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>미리집 | 입주 전에 우리 집을 3D로 걸어보기</title>
@@ -32,7 +42,7 @@
     <p class="lead">분양 팸플릿의 평면도를 3D 집으로 바꿔 드려요. 모델하우스에 못 가도 방 구조와 크기를 직접 걸어다니며 확인할 수 있어요.</p>
     <div class="ctas">
       <a class="btn primary" href="#find">우리 단지 찾기</a>
-      <a class="btn ghost" href="create.html">내 평면도로 만들기</a>
+      <a class="btn ghost" href="create.html" onclick="mjT('start_create')">내 평면도로 만들기</a>
     </div>
   </div>
   <a class="hero-pic" href="viewer.html?house=samples/goyang-55a" aria-label="예시 집 3D로 열기">
@@ -77,8 +87,8 @@
   let cat; try { cat = await (await fetch('samples/catalog.json')).json(); } catch (e) { return; }
   const cxs = cat.complexes.map(c => ({ ...c, types: c.types.filter(t => all || !t.draft) })).filter(c => c.types.length);
   const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-  const typeCard = (c, t) => `<a class="tcard" href="viewer.html?house=${encodeURIComponent(t.house)}&c=${encodeURIComponent(c.id)}"><img src="${esc(t.house)}/thumb.jpg" alt="${esc(c.name)} ${esc(t.name)} 3D 모습" loading="lazy" width="640" height="336"><div><h3>${esc(t.name)}${t.draft ? ' <small class="draft">검수 전</small>' : ''}</h3><p>주거전용 ${t.area.toFixed(2)}㎡ (약 ${(t.area * .3025).toFixed(1)}평)${t.rooms ? ' · ' + esc(t.rooms) : ''}</p><span class="more">3D로 둘러보기 →</span></div></a>`;
-  const cxCard = c => `<a class="cxcard" href="?c=${encodeURIComponent(c.id)}${all ? '&all=1' : ''}#find" data-k="${esc((c.name + ' ' + (c.region || '') + ' ' + (c.supplier || '')).toLowerCase())}"><img src="${esc(c.types[0].house)}/thumb.jpg" alt="" loading="lazy" width="640" height="336"><div><h3>${esc(c.name)}</h3><p>${esc([c.region, c.supplier, c.moveIn && c.moveIn + ' 입주'].filter(Boolean).join(' · '))}</p><p class="cxn">주택형 ${c.types.length}개: ${c.types.map(t => esc(t.name)).join(', ')}</p></div></a>`;
+  const typeCard = (c, t) => `<a class="tcard" onclick="mjT('open_house',{complex:'${esc(c.id)}',type:'${esc(t.id)}'})" href="viewer.html?house=${encodeURIComponent(t.house)}&c=${encodeURIComponent(c.id)}"><img src="${esc(t.house)}/thumb.jpg" alt="${esc(c.name)} ${esc(t.name)} 3D 모습" loading="lazy" width="640" height="336"><div><h3>${esc(t.name)}${t.draft ? ' <small class="draft">검수 전</small>' : ''}</h3><p>주거전용 ${t.area.toFixed(2)}㎡ (약 ${(t.area * .3025).toFixed(1)}평)${t.rooms ? ' · ' + esc(t.rooms) : ''}</p><span class="more">3D로 둘러보기 →</span></div></a>`;
+  const cxCard = c => `<a class="cxcard" onclick="mjT('select_complex',{complex:'${esc(c.id)}'})" href="?c=${encodeURIComponent(c.id)}${all ? '&all=1' : ''}#find" data-k="${esc((c.name + ' ' + (c.region || '') + ' ' + (c.supplier || '')).toLowerCase())}"><img src="${esc(c.types[0].house)}/thumb.jpg" alt="" loading="lazy" width="640" height="336"><div><h3>${esc(c.name)}</h3><p>${esc([c.region, c.supplier, c.moveIn && c.moveIn + ' 입주'].filter(Boolean).join(' · '))}</p><p class="cxn">주택형 ${c.types.length}개: ${c.types.map(t => esc(t.name)).join(', ')}</p></div></a>`;
   const one = cxs.find(c => c.id === q.get('c'));
   if (one) {
     document.getElementById('cxHead').innerHTML = `<p class="crumb"><a href="./${all ? '?all=1' : ''}#find">← 모든 단지</a></p><h2>${esc(one.name)}</h2><p class="sub">${esc([one.region, one.supplier, one.moveIn && one.moveIn + ' 입주'].filter(Boolean).join(' · '))} · 주택형을 누르면 3D로 열려요.</p>`;
