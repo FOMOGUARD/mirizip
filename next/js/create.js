@@ -3,6 +3,8 @@
 (() => {
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+// 한글 글꼴에 글자표(ToUnicode)가 없는 PDF도 면적 표를 읽고 그릴 수 있게 Adobe 글자 지도(cmaps)를 함께 써요
+const PDF_CMAPS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const PLAN_MAX = 1400;   // 분석용 평면도의 긴 변(px)
@@ -51,7 +53,7 @@ async function load(file) {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
       if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침해 주세요.');
       msg1.textContent = 'PDF를 읽는 중이에요…';
-      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDF_CMAPS, cMapPacked: true }).promise;
       msg1.textContent = pdf.numPages > 1 ? `${pdf.numPages}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.` : '아래 쪽을 눌러주세요.';
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 });

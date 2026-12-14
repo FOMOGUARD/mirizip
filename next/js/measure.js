@@ -18,6 +18,8 @@ const MirijipMeasure = (() => {
     (house.doors || []).forEach(d => put(d.rectMm));
     (house.entryDoors || []).forEach(d => put(d.rectMm));
     (house.fixtures || []).filter(f => f.kind === 'shaft').forEach(f => put(f.rectMm));
+    // 3D에는 없지만 면적을 나눠 재는 경계선(트인 드레스룸·현관처럼 벽 없이 구분된 곳)이에요
+    (house.splits || []).forEach(put);
     // 벽 사이 12cm 이하의 실금 같은 틈은 메워요 (그림에서 벽 조각이 살짝 떨어진 곳)
     const G = 12, src = bar.slice();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {

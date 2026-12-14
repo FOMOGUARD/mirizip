@@ -69,7 +69,7 @@ if (extSum > 0) {
   $('extNow').textContent = base ? '발코니 확장 후 약 ' + (base + extSum).toFixed(2) + '㎡ (약 ' + ((base + extSum) * 0.3025).toFixed(1) + '평)' : '발코니 확장으로 약 ' + extSum.toFixed(2) + '㎡ 넓어져요';
   const hasTbl = rooms.some(r => r.src === 'pdf');
   if (!hasTbl && !base) $('extNow').textContent = '발코니 확장으로 약 ' + extSum.toFixed(1) + '㎡ 넓어진 것으로 보여요';
-  $('extTxt').textContent = hasTbl ? '공고 면적(확장 전)에 점선 바깥으로 늘어난 ' + extSum.toFixed(2) + '㎡를 더했어요. 보기 설정의 [확장 부분 보기]로 늘어난 바닥을 볼 수 있어요.'
+  $('extTxt').textContent = hasTbl ? '공고 면적(확장 전)에 점선 바깥으로 늘어난 ' + extSum.toFixed(2) + '㎡를 더했어요.' + (house.extZones && house.extZones.length ? ' 보기 설정의 [확장 부분 보기]로 늘어난 바닥을 볼 수 있어요.' : '')
     : '이 평면도에는 실별 면적 표가 없어서, 도면의 점선(확장 전 벽 자리)으로 잰 대략값이에요. 정확한 면적은 면적 표가 있는 PDF로 만들면 나와요.'; $('extTxt').title = '평면도의 점선은 확장 전 바깥벽 자리예요. 늘어난 넓이는 공고와 같은 규칙(바깥벽은 안쪽 면, 방 사이 벽은 가운데까지)으로 쟀어요.';
 }
 // 3D를 만든 벽 데이터로 방마다 바닥을 직접 재서(js/measure.js) 공고 면적과 대조하고, 가구 놓을 안쪽 치수를 보여줘요
