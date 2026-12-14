@@ -31,6 +31,63 @@
      "draft": true
     }
    ]
+  },
+  {
+   "id": "seongnam-a4",
+   "name": "성남금토 A-4블록 신혼희망타운",
+   "region": "경기 성남시 수정구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "55a",
+     "name": "55A형",
+     "house": "samples/seongnam-55a",
+     "area": 55.83,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55AS 주거약자용도 같은 평면",
+     "draft": true
+    },
+    {
+     "id": "55b",
+     "name": "55B형",
+     "house": "samples/seongnam-55b",
+     "area": 55.99,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55BS 주거약자용도 같은 평면",
+     "draft": true
+    },
+    {
+     "id": "55c",
+     "name": "55C형",
+     "house": "samples/seongnam-55c",
+     "area": 55.99,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55CS 주거약자용도 같은 평면",
+     "draft": true
+    },
+    {
+     "id": "55d",
+     "name": "55D형",
+     "house": "samples/seongnam-55d",
+     "area": 55.98,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
+     "draft": true
+    },
+    {
+     "id": "55e",
+     "name": "55E형",
+     "house": "samples/seongnam-55e",
+     "area": 55.92,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
+     "draft": true
+    },
+    {
+     "id": "55f",
+     "name": "55F형",
+     "house": "samples/seongnam-55f",
+     "area": 55.83,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
+     "draft": true
+    }
+   ]
   }
  ]
 }
