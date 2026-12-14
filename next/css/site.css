@@ -51,3 +51,18 @@ h3{font-size:19px;margin:0 0 6px;font-weight:700}
 .mine .sub+.sub,.mylist+.sub{margin:14px 0 0}
 .recv{display:inline-block;font-weight:700;color:var(--ink);border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 14px;cursor:pointer;margin-right:6px}
 .recv:hover{border-color:var(--acc);color:var(--acc)}
+/* 단지 찾기 */
+.cxq{font:inherit;font-size:16px;width:min(520px,100%);min-height:48px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);margin:0 0 20px}
+.cxq:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.cxgrid,.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;max-width:1100px}
+.cxcard,.tcard{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden;color:var(--ink);text-decoration:none}
+.cxcard:hover,.tcard:hover{border-color:var(--acc)}
+.cxcard img,.tcard img{width:100%;height:auto;aspect-ratio:640/336;object-fit:cover;background:var(--sky)}
+.cxcard div,.tcard div{padding:14px 16px 16px}
+.cxcard p,.tcard p{margin:0;color:var(--mute);font-size:14px}
+.cxn{margin-top:6px!important}
+.tcard .more{margin-top:8px}
+.draft{font-size:12px;font-weight:600;color:#fff;background:#e8590c;border-radius:99px;padding:1px 8px;vertical-align:2px}
+.crumb{margin:0 0 6px}.crumb a,.cxnone a,.flinks a{color:var(--acc);font-weight:700;text-decoration:none}
+.cxnone{color:var(--mute)}
+.flinks{margin-top:10px!important}
