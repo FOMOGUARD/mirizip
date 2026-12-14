@@ -45,7 +45,7 @@
      "house": "samples/seongnam-55a",
      "area": 55.83,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55AS 주거약자용도 같은 평면",
-     "draft": true
+     "review": true
     },
     {
      "id": "55b",
@@ -53,7 +53,7 @@
      "house": "samples/seongnam-55b",
      "area": 55.99,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55BS 주거약자용도 같은 평면",
-     "draft": true
+     "review": true
     },
     {
      "id": "55c",
@@ -61,7 +61,7 @@
      "house": "samples/seongnam-55c",
      "area": 55.99,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55CS 주거약자용도 같은 평면",
-     "draft": true
+     "review": true
     },
     {
      "id": "55d",
@@ -69,7 +69,7 @@
      "house": "samples/seongnam-55d",
      "area": 55.98,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "draft": true
+     "review": true
     },
     {
      "id": "55e",
@@ -77,7 +77,7 @@
      "house": "samples/seongnam-55e",
      "area": 55.92,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "draft": true
+     "review": true
     },
     {
      "id": "55f",
@@ -85,7 +85,7 @@
      "house": "samples/seongnam-55f",
      "area": 55.83,
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "draft": true
+     "review": true
     }
    ]
   }
