@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>내 평면도로 만들기 | 미리집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/create.css">
+</head>
+<body>
+<div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>
+<div class="app">
+  <aside class="panel">
+    <a class="back" href="./">← 미리집</a>
+    <h1>내 평면도로 만들기</h1>
+    <ol class="steps" id="steps">
+      <li data-s="1">평면도 올리기</li>
+      <li data-s="2">집 부분 고르기 (필요할 때만)</li>
+      <li data-s="3">자동으로 3D 만들기</li>
+    </ol>
+
+    <section class="step" id="s1">
+      <p>분양 팸플릿 PDF나 평면도 사진(JPG, PNG)을 올려주세요. 파일은 이 브라우저 안에서만 처리되고 어디에도 전송되지 않아요.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="application/pdf,image/*">
+        <b>파일 선택</b><span>또는 여기로 끌어다 놓기</span>
+      </label>
+      <p class="msg" id="s1msg"></p>
+      <div class="thumbs" id="thumbs"></div>
+    </section>
+
+    <section class="step" id="s2" hidden>
+      <p>보통은 이 단계 없이 페이지 전체에서 집 평면도를 자동으로 찾아요. 한 쪽에 평면도가 여러 개 있거나 결과가 이상할 때만, 오른쪽 그림에서 <b>집 평면도를 도면 숫자(치수)까지 포함해서</b> 드래그로 감싸주세요.</p>
+      <div class="row"><button class="btn" id="cropAll">페이지 전체 쓰기</button></div>
+      <p class="msg" id="s2msg">아직 영역을 고르지 않았어요.</p>
+      <div class="nav"><button class="btn" data-go="1">이전</button><button class="btn primary" id="s2next" disabled>자동으로 3D 만들기</button></div>
+    </section>
+
+    <section class="step" id="sA" hidden>
+      <ul class="prog" id="prog"></ul>
+      <div id="sum" hidden>
+        <p class="msg ok" id="sumHead"></p>
+        <ul class="list" id="sumList"></ul>
+        <form id="saveForm">
+          <label class="field">집 이름<input id="hName" required></label>
+          <details class="more">
+            <summary>더 적기 (선택)</summary>
+            <label class="field">단지 이름<input id="hComplex" placeholder="예: ○○지구 A-1BL"></label>
+            <label class="field">주거전용 면적 (㎡)<input id="hArea" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            <label class="field">천장 높이 (m)<input id="hCeil" type="number" step="0.05" min="2" max="3.5" value="2.3" required></label>
+          </details>
+          <p class="msg" id="saveMsg"></p>
+          <button class="btn primary big" type="submit">3D로 보기</button>
+        </form>
+        <p class="tip">빨간색은 벽, 파란색은 창문, 주황색은 문, 보라색은 붙박이 설비예요. 틀린 곳이 있으면 <button class="linkbtn" id="toEdit" type="button">직접 고치기</button></p>
+      </div>
+      <div class="nav"><button class="btn" data-go="2">집 부분 직접 고르기</button></div>
+    </section>
+
+    <section class="step" id="s3" hidden>
+      <p class="msg bad">그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.</p>
+      <svg class="howto" viewBox="0 0 300 70" role="img" aria-label="치수선 예시: 3,800이라고 적힌 숫자를 한 번 누르기">
+        <line x1="45" y1="40" x2="255" y2="40" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="45" y1="22" x2="45" y2="58" stroke="currentColor" stroke-width="3"/>
+        <line x1="255" y1="22" x2="255" y2="58" stroke="currentColor" stroke-width="3"/>
+        <text x="150" y="33" text-anchor="middle" font-size="14" fill="currentColor">3,800</text>
+        <circle cx="150" cy="28" r="16" fill="none" stroke="#2346c8" stroke-width="3"/><text x="150" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#2346c8">여기 누르기</text>
+      </svg>
+      <p>① 평면도 바깥의 <b>치수 숫자</b>(예: 3,800) 하나를 누르세요. 양 끝 눈금을 자동으로 찾아 파란 선으로 보여줘요.<br>② 그 숫자를 아래에 입력하세요.</p>
+      <p class="tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
+      <label class="field">그 구간의 길이 (mm)<input type="number" id="calMm" inputmode="numeric" placeholder="예: 3800" min="100" step="1"></label>
+      <p class="msg" id="s3msg">두 점을 눌러주세요.</p>
+      <div class="nav"><button class="btn" data-go="2">이전</button><button class="btn primary" id="s3next" disabled>계속 만들기</button></div>
+    </section>
+
+    <section class="step" id="s4" hidden>
+      <p>빨간색이 벽이에요. 틀린 곳은 드래그해서 그리거나 지워주세요.</p>
+      <div class="tools" role="group" aria-label="벽 도구">
+        <button class="tool" data-tool="add" aria-pressed="true">벽 그리기</button>
+        <button class="tool" data-tool="erase" aria-pressed="false">지우개</button>
+        <button class="btn" id="undo">되돌리기</button>
+      </div>
+      <div class="nav"><button class="btn" data-go="A">결과로 돌아가기</button><button class="btn primary" data-go="5">다음: 창문·방 이름</button></div>
+    </section>
+
+    <section class="step" id="s5" hidden>
+      <div class="tools" role="group" aria-label="표시 도구">
+        <button class="tool" data-tool="window" aria-pressed="true">창문</button>
+        <button class="tool" data-tool="room" aria-pressed="false">방 이름</button>
+      </div>
+      <p class="tip" id="s5tip">창문 자리(벽이 끊긴 곳)를 드래그로 감싸면 유리창이 생겨요.</p>
+      <form class="roomform" id="roomForm" hidden>
+        <label class="field">방 이름<input id="roomName" list="roomNames" required></label>
+        <datalist id="roomNames"><option>거실</option><option>주방/식당</option><option>침실1</option><option>침실2</option><option>침실3</option><option>알파룸</option><option>드레스룸</option><option>욕실1</option><option>욕실2</option><option>현관</option><option>다용도실</option><option>발코니</option></datalist>
+        <div class="row"><button class="btn primary" type="submit">추가</button><button class="btn" type="button" id="roomCancel">취소</button></div>
+      </form>
+      <ul class="list" id="marks"></ul>
+      <div class="nav"><button class="btn" data-go="4">이전</button><button class="btn primary" data-go="A">다 고쳤어요</button></div>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <p class="empty" id="empty">평면도를 올리면 여기에 보여요.</p>
+  </main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="js/store.js"></script>
+<script src="js/autoplan.js"></script>
+<script src="js/measure.js"></script>
+<script src="js/create.js"></script>
+</body>
+</html>

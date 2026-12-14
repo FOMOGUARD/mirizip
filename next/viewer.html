@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko" class="v">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D 둘러보기 | 미리집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viewer.css">
+</head>
+<body>
+<div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>
+<div class="app">
+  <div class="view" id="view">
+    <canvas id="cv" tabindex="0" aria-label="집 3D 모델"></canvas>
+    <div class="loading" id="loading">3D 모델을 불러오는 중이에요</div>
+    <div class="bar">
+      <a class="tog home" href="./" aria-label="미리집 첫 화면으로">⌂<span class="hl"> 처음으로</span></a>
+      <div class="seg" role="group" aria-label="시점">
+        <button id="m-ov" aria-pressed="true">전체 보기</button>
+        <button id="m-fp" aria-pressed="false">1인칭</button>
+        <button id="m-tp" aria-pressed="false">3인칭</button>
+      </div>
+      <button class="tog" id="t-meas" aria-pressed="false">📏 측정</button>
+      <div class="vmenu">
+        <button class="tog" id="t-menu" aria-expanded="false" aria-controls="vMenu">⚙<span class="lbl"> 보기 설정</span> ▾</button>
+        <div class="vpanel" id="vMenu" hidden>
+          <button class="vitem" id="t-low" aria-pressed="false"><span>벽 낮추기</span><i></i></button>
+          <button class="vitem" id="t-door" aria-pressed="false"><span>방문 숨기기</span><i></i></button>
+          <button class="vitem" id="t-ext" aria-pressed="false" hidden><span>확장 부분 보기</span><i></i></button>
+          <button class="vitem" id="t-dim" aria-pressed="false"><span>전체 치수 보기</span><i></i></button>
+          <p class="vlab">1·3인칭 눈높이</p>
+          <div class="seg wseg" role="group" aria-label="누구 시선" id="whoSeg">
+            <button data-who="person" aria-pressed="true">🧍 사람</button>
+            <button data-who="dog" aria-pressed="false">🐶 댕댕이</button>
+            <button data-who="cat" aria-pressed="false">🐱 고앵이</button>
+          </div>
+        </div>
+      </div>
+      <div class="seg vhist" id="vHist" hidden>
+        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="lbl">되돌리기</span></button>
+        <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span class="lbl">다시하기</span></button>
+      </div>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="joy" id="joy" hidden><i id="knob"></i></div>
+    <div class="fxpop" id="fxPop" hidden>
+      <span id="fxPopName"></span>
+      <button type="button" id="fxPopGo">비우기</button>
+      <button type="button" id="fxPopX" aria-label="닫기">✕</button>
+    </div>
+    <div class="dimbar" id="dimBar" hidden><span>📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><button type="button" id="dimDone">확인 끝</button></div>
+    <div class="wallpop" id="wallPop" hidden>
+      <b>📏 방 치수 고치기</b>
+      <div id="wpRows"></div>
+      <p class="wptip">숫자를 바꾸면 그 방의 벽이 움직이고, 벽 너머의 방·가구는 크기 그대로 함께 옮겨져요. 같은 벽을 나눠 쓰는 옆 방(같은 줄의 방)은 함께 넓어지거나 좁아질 수 있어요. 바꾼 뒤 면적 표의 ✓/⚠로 확인하고, 언제든 <b>되돌리기</b>할 수 있어요.</p>
+      <p class="wpmsg" id="wpMsg"></p>
+      <div class="wpbtn"><button type="button" class="go" id="wpGo">적용</button><button type="button" id="wpX">닫기</button></div>
+    </div>
+    <div class="ftool" id="fTool" hidden>
+      <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
+      <button type="button" id="fCopy">복사</button>
+      <button type="button" id="fPin">📌 고정</button>
+      <button type="button" id="fTrash">지우기</button>
+    </div>
+  </div>
+
+  <aside class="sheet" id="sheet">
+    <button type="button" class="grip" id="grip" aria-expanded="false" aria-controls="sheet"><i></i><span id="gripTxt"></span></button>
+    <div class="shead"><h1 id="title">3D 둘러보기</h1><span class="pkarea" id="pkArea"></span></div>
+    <nav class="stabs" id="sTabs" role="tablist" aria-label="기능">
+      <button type="button" role="tab" data-t="furn" aria-selected="true"><b>🛋</b><span>가구 놓기</span></button>
+      <button type="button" role="tab" data-t="info" aria-selected="false"><b>📐</b><span>면적·치수</span></button>
+      <button type="button" role="tab" data-t="save" aria-selected="false"><b>💾</b><span>저장·공유</span></button>
+    </nav>
+    <div class="sbody" id="sBody">
+    <p class="src" id="src"></p>
+    <p class="sharednote" id="sharedNote" hidden></p>
+    <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
+    <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button><br>도면과 다르면 숫자나 <b>벽을 두 번</b> 눌러 바로 고칠 수 있어요.</p>
+    <div class="big" data-tab="info"><strong id="area"></strong><span id="pyeong"></span></div>
+    <div class="extbox" id="extBox" data-tab="info" hidden><b id="extNow"></b><span id="extTxt"></span></div>
+
+    <div class="meas" id="measBox" hidden>
+      <strong id="measVal">측정해 보세요</strong>
+      <p id="measTip">위의 측정을 켜고 두 지점을 차례로 누르면 거리가 mm로 나와요. 전체 보기, 1인칭, 3인칭 어디서나 쓸 수 있고, 벽이나 설비를 누르면 그 면까지 재요.</p>
+      <button class="go" id="measClear" hidden>측정 지우기</button>
+    </div>
+
+    <section class="furn" data-tab="furn" aria-labelledby="fTitle">
+      <h2 id="fTitle">가구 놓아보기</h2>
+      <p class="ftip">상품 페이지의 가로·깊이·높이를 넣으면 실제 크기로 놓여요. 목록에 없는 물건은 분류에서 <b>직접 만들기</b>를 고르세요.</p>
+      <form id="fForm" autocomplete="off">
+        <div class="frow">
+          <label>분류<select id="fCat"></select></label>
+          <label>종류<select id="fType"></select></label>
+        </div>
+        <label class="fone">이름 <span class="opt">(선택)</span><input id="fName" maxlength="30" placeholder="예: 우리집 침대"></label>
+        <div class="frow3">
+          <label>가로 cm<input id="fW" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
+          <label>깊이 cm<input id="fD" type="number" inputmode="decimal" min="10" max="800" step="0.5" required></label>
+          <label>높이 cm<input id="fH" type="number" inputmode="decimal" min="1" max="300" step="0.5" required></label>
+        </div>
+        <div class="frow">
+          <label>색<span class="fcol"><input id="fColor" type="color" value="#d8c8b0"><button type="button" class="go" id="fColorReset">기본색</button></span></label>
+        </div>
+        <button class="fadd" type="submit" id="fSubmit">집에 놓기</button>
+        <button class="go fcancel" type="button" id="fCancel" hidden>바꾸기 그만두기</button>
+      </form>
+      <div class="fsel" id="fSel" hidden>
+        <div><strong id="fSelName"></strong> <span id="fSelSize"></span></div>
+        <p id="fSelWarn" class="fwarn"></p>
+        <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
+      </div>
+      <p class="ftip">끌어서 옮기고, 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌려요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
+      <div class="fhist"><button class="go" id="fUndo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>되돌리기</button><button class="go" id="fRedo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>다시하기</button><span>Ctrl+Z로도 돼요</span></div>
+      <ul class="flist" id="fList"></ul>
+
+      <details class="fxbox" id="fxBox">
+        <summary>붙박이장 비우기 (냉장고 자리 등)</summary>
+        <p class="ftip">3D 화면에서 붙박이장을 누르거나 아래 목록에서 <b>비우기</b>를 누르면 바로 빠져요. 냉장고·김치냉장고 자리이거나 빼고 싶은 것에 쓰세요. 그 자리가 빈 바닥이 되어 냉장고 같은 가구를 놓아볼 수 있어요. 언제든 <b>되살리기</b>로 돌아와요.</p>
+        <ul class="flist" id="fxList"></ul>
+      </details>
+
+    </section>
+
+    <div class="lay" data-tab="save">
+      <h3>배치 저장하고 비교하기</h3>
+      <p class="ftip">배치를 이름 붙여 여러 개 저장하고 불러와 비교해 보세요.</p>
+      <form id="lForm" class="lform" autocomplete="off"><input id="lName" maxlength="30" placeholder="예: 침대 창가 배치"><button class="fadd" type="submit">지금 배치 저장</button></form>
+      <ul class="flist llist" id="lList"></ul>
+      <p class="ftip"><b>링크로 보내기</b>를 누르면 받은 사람이 링크만 눌러 지금 배치 그대로 3D로 볼 수 있어요.</p>
+      <div class="fbtns"><button class="go" id="sendBtn" type="button">🔗 링크로 보내기</button><button class="go" id="shotBtn" type="button">📷 사진으로 저장</button></div>
+      <input class="linkout" id="linkOut" readonly hidden onclick="this.select()">
+      <p class="fwarn ok" id="lMsg"></p>
+    </div>
+
+    <details class="fold" id="roomsBox" data-tab="info">
+      <summary>실별 면적과 방 안쪽 치수</summary>
+    <table>
+      <thead><tr><th>공간</th><th class="n" id="thNow">면적</th><th class="n" id="thPre" hidden>확장 전</th><th class="n">안쪽 치수</th></tr></thead>
+      <tbody id="rooms"></tbody>
+    </table>
+    <p class="chk" id="chkNote" hidden></p>
+    </details>
+
+    <details class="fold" id="areasBox" data-tab="info">
+      <summary>주택면적 전체 보기</summary>
+      <table><tbody id="areas"></tbody></table>
+    </details>
+
+    <p class="note" id="note" data-tab="info"></p>
+    </div>
+  </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/store.js"></script>
+<script src="js/measure.js"></script>
+<script src="js/viewer.js"></script>
+</body>
+</html>

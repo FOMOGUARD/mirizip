@@ -1,0 +1,533 @@
+// 미리집 만들기: 평면도 올리기 → 집 부분 고르기 → 자동으로 3D 만들기
+// (자동 결과가 틀렸을 때만 '직접 고치기'로 벽·창문·방 이름을 손볼 수 있어요)
+(() => {
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const PLAN_MAX = 1400;   // 분석용 평면도의 긴 변(px)
+const HI_MAX = 3000;     // 숫자 읽기용 고해상도 그림의 긴 변(px)
+const WIDE_MAX = 6500;   // 넓게 골랐을 때 숫자를 찾기 위한 크기
+const S = {
+  view: '1', src: null, page: null, srcScale: 1, fileName: '', crop: null,
+  plan: null, hi: null, W: 0, H: 0, mmPerPx: 0, cal: [],
+  A: null, wall: null, opens: [], rooms: [], undo: [],
+  tool4: 'add', tool5: 'window', pendingRoom: null, busy: false
+};
+const SECTIONS = ['1', '2', 'A', '3', '4', '5'];
+const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
+const fmt = v => Math.round(v).toLocaleString('ko-KR');
+const m1 = v => (v / 1000).toFixed(1);
+
+// ---------- 화면 전환 ----------
+function show(v) {
+  v = String(v);
+  if (v !== '1' && !S.src) return;
+  if (['4', '5'].includes(v) && !S.A) return;
+  S.view = v;
+  SECTIONS.forEach(k => { $('s' + k).hidden = k !== v; });
+  const n = STEP_OF[v];
+  document.querySelectorAll('#steps li').forEach(li => {
+    const k = +li.dataset.s; li.classList.toggle('on', k === n); li.classList.toggle('done', k < n);
+  });
+  if (v === 'A' && S.A) summarize();
+  if (v === '5') renderMarks();
+  overlayDirty = true; draw();
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { if (!S.busy) show(b.dataset.go); }));
+
+// ---------- 1. 파일 올리기 ----------
+const drop = $('drop'), msg1 = $('s1msg');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); });
+$('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
+
+async function load(file) {
+  $('thumbs').innerHTML = ''; msg1.className = 'msg';
+  S.fileName = file.name.replace(/\.[^.]+$/, '');
+  try {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+      if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침해 주세요.');
+      msg1.textContent = 'PDF를 읽는 중이에요…';
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      msg1.textContent = pdf.numPages > 1 ? `${pdf.numPages}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.` : '아래 쪽을 눌러주세요.';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 });
+        const c = document.createElement('canvas'), sc = 200 / vp.width;
+        c.width = 200; c.height = Math.round(vp.height * sc);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: page.getViewport({ scale: sc }) }).promise;
+        const b = document.createElement('button'); b.type = 'button'; b.append(c, document.createTextNode(i + '쪽'));
+        b.onclick = async () => {
+          msg1.textContent = i + '쪽을 크게 불러오는 중이에요…';
+          const s2 = Math.min(2400 / Math.max(vp.width, vp.height), 4);
+          const big = await renderPage(page, s2, 0, 0, Math.round(vp.width * s2), Math.round(vp.height * s2));
+          msg1.textContent = '';
+          setSource(big, page, s2);
+        };
+        $('thumbs').appendChild(b);
+      }
+      if (pdf.numPages === 1) $('thumbs').querySelector('button').click();
+    } else if (file.type.startsWith('image/')) {
+      const img = await createImageBitmap(file);
+      const c = document.createElement('canvas'), s = Math.min(1, 4000 / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      levels(c);
+      msg1.className = 'msg';
+      msg1.textContent = Math.max(img.width, img.height) < 1800
+        ? `그림이 작아요(${img.width}×${img.height}). 치수 숫자를 못 읽으면 숫자 하나만 알려주시면 돼요. 가장 정확한 건 PDF예요.`
+        : '';
+      setSource(c, null, 1);
+    } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
+  } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.'; }
+}
+// 사진·캡처는 종이가 회색이거나 벽이 덜 검을 수 있어요: 가장 밝은 바탕은 흰색, 가장 어두운 선은 검은색이 되게 펴요
+function levels(c) {
+  const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data, n = d.length / 4;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) hist[(d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0]++;
+  const at = q => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= n * q) return v; } return 255; };
+  const lo = at(.005), hi = at(.9);   // 어두운 0.5%는 검은색, 밝은 쪽(바탕)은 흰색으로
+  if (hi - lo < 40 || (lo <= 60 && hi >= 235)) return;   // 바탕이 이미 하얗고 선이 검은 그림(캡처·PDF 그림)은 그대로 둬요
+  const k = 255 / (hi - lo);
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) d[i + j] = Math.max(0, Math.min(255, (d[i + j] - lo) * k));
+  g.putImageData(im, 0, 0);
+}
+// PDF 한 쪽의 일부분(x,y,w,h: 배율 scale 기준 픽셀)을 그려요
+async function renderPage(page, scale, x, y, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  await page.render({ canvasContext: g, viewport: page.getViewport({ scale, offsetX: -x, offsetY: -y }) }).promise;
+  return c;
+}
+function setSource(c, page, scale) {
+  // 페이지 전체를 그대로 읽어요: 집 평면도는 자동으로 찾고, 면적 표·주의 문구도 페이지 어디에 있든 읽을 수 있어요.
+  // 결과가 이상할 때만 '집 부분 직접 고르기'로 영역을 좁혀요.
+  Object.assign(S, { src: c, page, srcScale: scale, crop: { x: 0, y: 0, w: c.width, h: c.height }, plan: null, hi: null, A: null, mmPerPx: 0 });
+  $('s2next').disabled = false; $('s2msg').className = 'msg'; $('s2msg').textContent = '지금은 페이지 전체를 쓰고 있어요. 집 부분을 드래그로 감싸면 그 부분만 읽어요.';
+  $('empty').hidden = true; runAuto();
+}
+
+// ---------- 2. 부분 고르기 ----------
+$('cropAll').onclick = () => { S.crop = { x: 0, y: 0, w: S.src.width, h: S.src.height }; cropChanged(); };
+function cropChanged() {
+  const ok = S.crop && S.crop.w > 40 && S.crop.h > 40;
+  $('s2next').disabled = !ok;
+  $('s2msg').textContent = ok ? '좋아요. 이제 "자동으로 3D 만들기"를 눌러주세요.' : '조금 더 크게 감싸주세요.';
+  $('s2msg').className = ok ? 'msg ok' : 'msg';
+  draw();
+}
+$('s2next').onclick = () => runAuto();
+
+// ---------- 3. 자동으로 만들기 ----------
+const STEPS = ['평면도를 크게 읽기', '도면 숫자로 실제 크기 맞추기', '벽·창문·문 찾기', '욕조·세면대·주방 같은 설비 찾기', '방 이름 읽기'];
+function prog(i, state, note) {
+  const ul = $('prog');
+  if (!ul.children.length) STEPS.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  const li = ul.children[i]; li.className = state;
+  li.textContent = STEPS[i] + (note ? ` · ${note}` : '');
+}
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+async function makeImages(hiMax = HI_MAX) {
+  const c = S.crop;
+  let hi;
+  if (S.page) {
+    // PDF는 고른 부분만 다시 선명하게 그려요
+    const f = Math.min(hiMax / Math.max(c.w, c.h), 12 / S.srcScale), sc = S.srcScale * f;
+    hi = await renderPage(S.page, sc, Math.round(c.x * f), Math.round(c.y * f), Math.round(c.w * f), Math.round(c.h * f));
+  } else {
+    const f = Math.min(hiMax / Math.max(c.w, c.h), 3);
+    hi = document.createElement('canvas'); hi.width = Math.round(c.w * f); hi.height = Math.round(c.h * f);
+    const g = hi.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, hi.width, hi.height);
+  }
+  const s = Math.min(1, PLAN_MAX / Math.max(hi.width, hi.height));
+  const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
+  const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
+  Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null });
+}
+
+async function runAuto() {
+  if (S.busy) return; S.busy = true;
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [] });
+  $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
+  try {
+    prog(0, 'run'); await tick();
+    // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
+    const wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
+    await makeImages(wide ? WIDE_MAX : HI_MAX); prog(0, 'ok'); draw();
+    prog(1, 'run'); await tick();
+    let sc = { ok: false };
+    try { sc = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+    if (sc.ok && sc.region) {
+      // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
+      // 숫자를 일부만 읽어도 집이 잘리지 않게, 집 벽 덩어리가 있는 곳까지 꼭 포함해요
+      let [x0, y0, x1, y1] = sc.region; const hw = S.hi.width, hh = S.hi.height;
+      try {
+        const hb = houseBox(), f = hw / S.W;
+        if (hb && hb[0] * f < x1 && hb[2] * f > x0 && hb[1] * f < y1 + hh * .2 && hb[3] * f > y0 - hh * .2) {
+          // 숫자 영역은 집 둘레(집 크기의 25%) 안쪽만 믿고, 집 전체는 꼭 넣어요 (휴대폰 화면 캡처의 다른 글자·막대 때문에 넓어지지 않게)
+          const H0 = hb.map(v => v * f), e = .25 * Math.max(H0[2] - H0[0], H0[3] - H0[1]);
+          x0 = Math.min(H0[0], Math.max(x0, H0[0] - e)); y0 = Math.min(H0[1], Math.max(y0, H0[1] - e)); x1 = Math.max(H0[2], Math.min(x1, H0[2] + e)); y1 = Math.max(H0[3], Math.min(y1, H0[3] + e));
+        }
+      } catch (e) { console.warn(e); }
+      const rw = x1 - x0, rh = y1 - y0;
+      if (rw > hw * .15 && rh > hh * .15 && rw * rh < hw * hh * .6) {
+        const k = S.crop.w / hw, m = .08;
+        const nx0 = Math.max(0, S.crop.x + (x0 - rw * m) * k), ny0 = Math.max(0, S.crop.y + (y0 - rh * m) * k);
+        const nx1 = Math.min(S.src.width, S.crop.x + (x1 + rw * m) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + rh * m) * k);
+        S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+        await makeImages(HI_MAX); draw();
+        let sc2 = { ok: false };
+        try { sc2 = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+        sc = sc2.ok ? sc2 : { ...sc, mmPerPx: sc.mmPerPx * (S.crop.w / S.hi.width) / k };
+      }
+    }
+    if (sc.ok) {
+      S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
+      prog(1, 'ok', `숫자 ${sc.used}개 확인`);
+    } else {
+      prog(1, 'bad', '숫자를 못 읽었어요');
+      // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
+      if (wide) { try { await zoomToHouse(); } catch (e) { console.warn(e); } }
+      S.busy = false; $('calMm').value = ''; calUpdate(); show(3);
+      return;
+    }
+    await finishAuto();
+  } catch (e) {
+    console.error(e); S.busy = false;
+    $('sum').hidden = true;
+    const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
+  }
+}
+// 평면도 그림에서 집(가장 큰 검은 벽 덩어리)이 있는 곳 [x0,y0,x1,y1] (S.plan 픽셀)
+function houseBox() {
+  const P = MirijipAuto.pixels(S.plan);
+  // 휴대폰 화면의 상태 막대·아래 바처럼 가로로 꽉 찬 어두운 줄·세로 줄은 미리 지워요 (가장 큰 벽 덩어리로 잡히지 않게)
+  { const g = P.gray, W = P.W, H = P.H;
+    for (let y = 0; y < H; y++) { let d = 0; for (let x = 0; x < W; x++) if (g[y * W + x] < 80) d++; if (d > W * .9) g.fill(255, y * W, y * W + W); }
+    for (let x = 0; x < W; x++) { let d = 0; for (let y = 0; y < H; y++) if (g[y * W + x] < 80) d++; if (d > H * .9) for (let y = 0; y < H; y++) g[y * W + x] = 255; } }
+  const m = MirijipAuto.walls(P, 80, 3, Math.round(S.W * .02));
+  let x0 = P.W, y0 = P.H, x1 = 0, y1 = 0;
+  for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) if (m[y * P.W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const w = x1 - x0, h = y1 - y0;
+  return w < P.W * .08 || h < P.H * .08 ? null : [x0, y0, x1, y1];
+}
+async function zoomToHouse() {
+  const hb = houseBox(); if (!hb) return;
+  const [x0, y0, x1, y1] = hb, w = x1 - x0, h = y1 - y0, P = { W: S.W, H: S.H };
+  if (w * h > P.W * P.H * .7) return;
+  const k = S.crop.w / S.W, mg = .2 * Math.max(w, h);   // 치수 숫자까지 들어오게 여유를 둬요
+  const nx0 = Math.max(0, S.crop.x + (x0 - mg) * k), ny0 = Math.max(0, S.crop.y + (y0 - mg) * k);
+  const nx1 = Math.min(S.src.width, S.crop.x + (x1 + mg) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + mg) * k);
+  S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+  await makeImages(HI_MAX);
+}
+async function finishAuto() {
+  S.busy = true; show('A');
+  prog(2, 'run'); await tick();
+  const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
+  S.A = A; S.wall = A.wall.slice(); S.opens = A.opens.map(o => ({ ...o, rect: o.rect.slice() })); S.undo = [];
+  const n = k => S.opens.filter(o => o.kind === k).length;
+  prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
+  prog(3, 'ok', A.fx.length ? `${A.fx.length}개` : '못 찾았어요');
+  overlayDirty = true; draw();
+  prog(4, 'run'); await tick();
+  let ocr = [];
+  try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
+  S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
+  S.table = await readAreaTable(S.page);
+  if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
+  if (S.table) matchTable(S.rooms, S.table);
+  if (S.table && !$('hArea').value) { const ex = S.table.house.find(([k]) => k === '주거전용'); if (ex) $('hArea').value = ex[1]; }
+  prog(4, 'ok', S.rooms.length ? `${S.rooms.length}곳` : '못 읽었어요');
+  if (!$('hName').value) $('hName').value = S.fileName ? S.fileName.slice(0, 40) : '우리 집';
+  S.busy = false; $('sum').hidden = false;
+  summarize(); overlayDirty = true; draw();
+}
+
+const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)', misc: '기타 붙박이' };
+function summarize() {
+  if (!S.A) return;
+  const bb = S.A.bb, k = S.mmPerPx;
+  $('sumHead').textContent = `다 만들었어요! 집 크기는 약 ${m1((bb[2] - bb[0]) * k)}m × ${m1((bb[3] - bb[1]) * k)}m예요.`;
+  const n = kd => S.opens.filter(o => o.kind === kd).length;
+  const cnt = {}; S.A.fx.forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });
+  const fx = Object.keys(KIND).filter(kd => cnt[kd]).map(kd => KIND[kd] + (cnt[kd] > 1 ? ' ' + cnt[kd] : '')).join(', ');
+  const rows = [
+    ['창문', n('window') + '개'], ['문', n('door') + n('entry') + '개'],
+    ['붙박이 설비', fx || '찾지 못했어요'],
+    ...(S.table ? [['PDF 면적 표', `방 ${S.rooms.filter(r => r.fromPdf).length}곳 면적을 표에서 가져왔어요`]] : []),
+    ['방', S.rooms.length ? S.rooms.length + '곳 · ' + S.rooms.map(r => r.name).join(', ') + ' (면적은 3D 화면 표에서 확인해요)' : '이름을 읽지 못했어요']
+  ];
+  const ul = $('sumList'); ul.innerHTML = '';
+  rows.forEach(([a, b]) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); s.textContent = a; t.textContent = b; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); });
+}
+
+// ---------- 숫자를 못 읽었을 때: 직접 축척 ----------
+const calMm = $('calMm');
+calMm.addEventListener('input', calUpdate);
+function calUpdate() {
+  const mm = +calMm.value, m = $('s3msg');
+  S.mmPerPx = 0;
+  if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 끝 눈금을 눌러주세요.' : '치수 숫자 하나를 눌러주세요.'; }
+  else if (!(mm >= 100)) { m.className = 'msg'; m.textContent = (S.snapped ? '파란 선이 그 숫자의 구간이에요. ' : '') + '그 숫자(mm)를 입력해주세요.'; }
+  else {
+    const px = Math.hypot(S.cal[1][0] - S.cal[0][0], S.cal[1][1] - S.cal[0][1]);
+    if (mm >= 100 && px > 5) {
+      S.mmPerPx = mm / px; m.className = 'msg ok';
+      m.textContent = `그림 전체 크기는 약 ${m1(S.W * S.mmPerPx)}m × ${m1(S.H * S.mmPerPx)}m예요.`;
+    } else { m.className = 'msg'; m.textContent = '길이(mm)를 입력해주세요.'; }
+  }
+  $('s3next').disabled = !S.mmPerPx;
+  draw();
+}
+$('s3next').onclick = () => { prog(1, 'ok', '직접 맞춤'); finishAuto(); };
+
+// ---------- PDF 글자 층에서 면적 표 읽기 ----------
+// 분양 팸플릿 PDF에는 '실별면적' 표가 글자로 들어 있는 경우가 많아요. 그림을 읽는 것보다 정확해요.
+const HOUSE_KEYS = ['주거전용', '주거공용', '기타공용', '주차장', '계약면적', '발코니계', '초과발코니', '서비스면적'];
+const normName = t => t.replace(/\s+/g, '').replace(/[·∙ㆍ]/g, '/');
+async function readAreaTable(page) {
+  if (!page) return null;
+  let tc; try { tc = await page.getTextContent(); } catch (e) { return null; }
+  const items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] }));
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    // 같은 줄: 줄 안의 어느 글자와든 높이 차이가 2pt 안이면 (숫자와 한글 글꼴의 기준선이 조금 달라요)
+    const ln = lines.find(l => l.items.some(i => Math.abs(i.y - it.y) < 2));
+    if (ln) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
+  }
+  const rooms = {}, house = [];
+  for (const ln of lines) {
+    ln.items.sort((a, b) => a.x - b.x);
+    const toks = ln.items.flatMap(it => it.s.split(/\s+/));
+    let name = '', skip = false;
+    for (const t of toks) {
+      const num = /^\d{1,3}(,\d{3})*\.\d{1,4}(㎡|m2)?$/.test(t);
+      if (num) {
+        if (name && !skip) {
+          const k = normName(name), v = parseFloat(t.replace(/,/g, ''));
+          if (HOUSE_KEYS.includes(k)) house.push([k, v]);
+          else if (k !== '계' && k !== '합계' && v > 0 && v < 80 && !(k in rooms)) rooms[k] = v;
+          skip = true;
+        }
+        name = '';
+      } else if (/면적$|^구분$|^세대$/.test(t)) { name = ''; skip = false; }
+      else if (/^[가-힣/·]+\d?$/.test(t) || (/^\d$/.test(t) && name)) { if (skip) { skip = false; } name += t; }
+      else { name = ''; skip = false; }
+    }
+  }
+  return Object.keys(rooms).length || house.length ? { rooms, house } : null;
+}
+
+// PDF 면적 표와 방을 맞춰요. 이름을 읽은 방은 이름으로, 이름을 못 읽은 방(방 1, 욕실 등)은
+// 표에서 아직 안 쓴 이름 중 확장 전 넓이가 가장 비슷한 것(20% 안)으로 이름과 면적을 채워요.
+function matchTable(rooms, tbl) {
+  const used = new Set();
+  for (const r of rooms) { const k = normName(r.name), v = tbl.rooms[k]; if (v) { r.geoArea = r.area; r.area = v; r.fromPdf = true; used.add(k); } }
+  const left = Object.entries(tbl.rooms).filter(([k]) => !used.has(k) && !/발코니|합계|^계$/.test(k));
+  const pairs = [];
+  for (const r of rooms) {
+    if (r.fromPdf || !r.guessed || !r.area) continue;
+    const pre = r.area - (r.ext || 0);
+    for (const [k, v] of left) {
+      if (/^욕실/.test(r.name) !== /^욕실/.test(k)) continue;   // 욕실은 욕실끼리만
+      const e = Math.abs(pre / v - 1); if (e < .2) pairs.push({ r, k, v, e });
+    }
+  }
+  pairs.sort((a, b) => a.e - b.e);
+  for (const p of pairs) {
+    if (used.has(p.k) || p.r.fromPdf) continue;
+    used.add(p.k); p.r.geoArea = p.r.area; p.r.name = p.k; p.r.area = p.v; p.r.fromPdf = true; p.r.byArea = true;
+  }
+}
+function applyAreaTable(house, tbl) {
+  if (!tbl) return 0;
+  let n = 0;
+  for (const r of house.rooms) {
+    const v = tbl.rooms[normName(r.name)];
+    if (v) { r.areaM2 = v; n++; }
+  }
+  if (tbl.house.length) house.areas = tbl.house.map(([k, v]) => [k, String(v)]);
+  const ex = tbl.house.find(([k]) => k === '주거전용');
+  if (ex && !house.exclusiveAreaM2) house.exclusiveAreaM2 = ex[1];
+  if (n) house.note += ' 방 면적은 PDF에 적힌 실별면적 표 값이에요.';
+  return n;
+}
+
+// ---------- 저장하고 3D로 보기 ----------
+$('toEdit').onclick = () => show(4);
+$('saveForm').onsubmit = async e => {
+  e.preventDefault();
+  const m = $('saveMsg');
+  try {
+    m.className = 'msg'; m.textContent = '저장하는 중이에요…';
+    const house = MirijipAuto.toHouse({ ...S.A, wall: S.wall, opens: S.opens }, S.mmPerPx, S.rooms, {
+      name: $('hName').value.trim(), complex: $('hComplex').value.trim(),
+      ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null
+    });
+    applyAreaTable(house, S.table);
+    // 확장한 방: 늘어난 넓이 = 3D 벽으로 잰 방 넓이(공고 규칙) − PDF 표의 확장 전 면적.
+    // 점선만 보고 깊이를 짐작하는 것보다 정확해서, 둘이 크게 다르지 않으면 이 값을 써요.
+    try {
+      const ms = MirijipMeasure.measure(house);
+      house.rooms.forEach((r, i) => {
+        const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
+        const e = m.legalM2 - r.areaM2;
+        if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .35) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
+      });
+    } catch (e) { console.warn(e); }
+    const [x0, y0, x1, y1] = house.floor.cropPx;
+    const fl = document.createElement('canvas'); fl.width = x1 - x0; fl.height = y1 - y0;
+    fl.getContext('2d').drawImage(S.plan, x0, y0, fl.width, fl.height, 0, 0, fl.width, fl.height);
+    const blob = await new Promise(res => fl.toBlob(res, 'image/jpeg', .88));
+    const id = MirijipStore.newId();
+    await MirijipStore.save({ id, created: Date.now(), house, image: blob });
+    location.href = 'viewer.html?local=' + id + '&fresh=1';   // 처음 열 때는 전체 치수를 보여줘서 도면과 맞는지 확인하게 해요
+  } catch (err) {
+    console.error(err); m.className = 'msg bad';
+    m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.';
+  }
+};
+
+// ---------- 직접 고치기: 벽 ----------
+function paintRect(r, v) {
+  S.undo.push({ wall: S.wall.slice(), opens: S.opens.slice() }); if (S.undo.length > 30) S.undo.shift();
+  const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y));
+  const x1 = Math.min(S.W, Math.round(r.x + r.w)), y1 = Math.min(S.H, Math.round(r.y + r.h));
+  for (let y = y0; y < y1; y++) S.wall.fill(v, y * S.W + x0, y * S.W + x1);
+  if (v === 1) S.opens = S.opens.filter(o => !(o.rect[0] < x1 && o.rect[2] > x0 && o.rect[1] < y1 && o.rect[3] > y0));
+  overlayDirty = true;
+}
+$('undo').onclick = () => { const u = S.undo.pop(); if (u) { S.wall = u.wall; S.opens = u.opens; overlayDirty = true; draw(); } };
+document.querySelectorAll('#s4 .tool').forEach(b => b.onclick = () => { S.tool4 = b.dataset.tool; document.querySelectorAll('#s4 .tool').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+
+// ---------- 직접 고치기: 창문과 방 이름 ----------
+document.querySelectorAll('#s5 .tool').forEach(b => b.onclick = () => {
+  S.tool5 = b.dataset.tool; document.querySelectorAll('#s5 .tool').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('s5tip').textContent = S.tool5 === 'window' ? '창문 자리(벽이 끊긴 곳)를 드래그로 감싸면 유리창이 생겨요.' : '방 한가운데를 누르고 이름을 적어주세요.';
+});
+$('roomForm').onsubmit = e => {
+  e.preventDefault(); if (!S.pendingRoom) return;
+  const [x, y] = S.pendingRoom, A = S.A;
+  const area = MirijipAuto.roomArea(A.P, S.wall, A.out, S.opens, A.fx, x, y, S.mmPerPx);
+  S.rooms.push({ name: $('roomName').value.trim(), x, y, area: area && area < 80 ? area : null });
+  S.pendingRoom = null; $('roomForm').hidden = true; renderMarks(); draw();
+};
+$('roomCancel').onclick = () => { S.pendingRoom = null; $('roomForm').hidden = true; draw(); };
+function renderMarks() {
+  const ul = $('marks'); ul.innerHTML = '';
+  S.rooms.forEach(r => addLi(r.name + (r.area ? ` · ${r.area.toFixed(1)}㎡` : ''), () => S.rooms.splice(S.rooms.indexOf(r), 1)));
+  S.opens.filter(o => o.kind === 'window').forEach((o, i) => addLi(`창문 ${i + 1} (폭 약 ${fmt(o.lenMm)}mm)`, () => S.opens.splice(S.opens.indexOf(o), 1)));
+  function addLi(text, del) {
+    const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
+    s.textContent = text; b.type = 'button'; b.textContent = '삭제'; b.onclick = () => { del(); overlayDirty = true; renderMarks(); draw(); };
+    li.append(s, b); ul.appendChild(li);
+  }
+}
+
+// ---------- 그림판 ----------
+const overlay = document.createElement('canvas'); let overlayDirty = true;
+const OPEN_COL = { window: 'rgba(30,120,240,.6)', door: 'rgba(245,140,0,.7)', entry: 'rgba(245,140,0,.7)' };
+function buildOverlay() {
+  overlay.width = S.W; overlay.height = S.H;
+  const o = overlay.getContext('2d'), img = o.createImageData(S.W, S.H), d = img.data;
+  for (let i = 0; i < S.wall.length; i++) if (S.wall[i]) { d[i * 4] = 230; d[i * 4 + 1] = 40; d[i * 4 + 2] = 40; d[i * 4 + 3] = 150; }
+  o.putImageData(img, 0, 0);
+  for (const op of S.opens) { o.fillStyle = OPEN_COL[op.kind] || OPEN_COL.door; o.fillRect(op.rect[0], op.rect[1], op.rect[2] - op.rect[0], op.rect[3] - op.rect[1]); }
+  o.fillStyle = 'rgba(128,40,220,.35)'; o.strokeStyle = 'rgba(110,20,200,.9)'; o.lineWidth = 2;
+  for (const f of S.A.fx) for (const p of f.parts) { o.fillRect(p[0], p[1], p[2] - p[0], p[3] - p[1]); o.strokeRect(p[0], p[1], p[2] - p[0], p[3] - p[1]); }
+  overlayDirty = false;
+}
+let drag = null;
+const shownImage = () => S.view === '2' ? S.src : (S.view === '1' ? null : S.plan);
+function fit() {
+  const img = shownImage(); if (!img) return;
+  const bw = stage.clientWidth - 32, bh = stage.clientHeight - 32, s = Math.min(bw / img.width, bh / img.height);
+  cv.style.width = Math.floor(img.width * s) + 'px'; cv.style.height = Math.floor(img.height * s) + 'px';
+}
+new ResizeObserver(fit).observe(stage);
+function draw() {
+  const img = shownImage();
+  if (!img) { if (S.view === '1' && S.src) { cv.width = 0; } return; }
+  if (cv.width !== img.width || cv.height !== img.height) { cv.width = img.width; cv.height = img.height; }
+  fit();
+  ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
+  const lw = Math.max(2, img.width / 500);
+  ctx.lineWidth = lw;
+  const v = S.view;
+  if (v === '2') {
+    const c = drag && drag.rect || S.crop;
+    if (c) {
+      ctx.fillStyle = 'rgba(20,30,60,.45)';
+      ctx.beginPath(); ctx.rect(0, 0, img.width, img.height); ctx.rect(c.x, c.y + c.h, c.w, -c.h); ctx.fill('evenodd');
+      ctx.strokeStyle = '#2346c8'; ctx.strokeRect(c.x, c.y, c.w, c.h);
+    }
+    return;
+  }
+  if (v === '3') {
+    ctx.strokeStyle = '#2346c8'; ctx.fillStyle = '#2346c8';
+    S.cal.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.5, 0, 7); ctx.fill(); });
+    if (S.cal.length === 2) { ctx.beginPath(); ctx.moveTo(...S.cal[0]); ctx.lineTo(...S.cal[1]); ctx.stroke(); }
+    return;
+  }
+  if (!S.A) return;
+  if (overlayDirty) buildOverlay();
+  ctx.drawImage(overlay, 0, 0);
+  if (drag && drag.rect) {
+    const r = drag.rect;
+    ctx.fillStyle = v === '4' ? (S.tool4 === 'add' ? 'rgba(230,40,40,.5)' : 'rgba(255,255,255,.75)') : 'rgba(30,120,240,.5)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const fs = Math.max(14, img.width / 70);
+  S.rooms.forEach(r => {
+    ctx.font = `800 ${fs}px "Noto Sans KR",sans-serif`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#2346c8';
+    ctx.strokeText(r.name, r.x, r.y); ctx.fillText(r.name, r.x, r.y);
+  });
+  if (S.pendingRoom) { ctx.fillStyle = '#2346c8'; ctx.beginPath(); ctx.arc(S.pendingRoom[0], S.pendingRoom[1], lw * 3, 0, 7); ctx.fill(); }
+}
+function pt(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+const norm = (a, b) => ({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]), h: Math.abs(a[1] - b[1]) });
+const drawable = () => ['2', '4', '5'].includes(S.view) && !S.busy;
+cv.addEventListener('pointerdown', e => { if (!cv.width || S.busy) return; cv.setPointerCapture(e.pointerId); drag = { a: pt(e), rect: null }; });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const b = pt(e);
+  if (drawable() && Math.hypot(b[0] - drag.a[0], b[1] - drag.a[1]) > 4) { drag.rect = norm(drag.a, b); draw(); }
+});
+cv.addEventListener('pointerup', e => {
+  if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
+  if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
+  else if (v === '3') {
+    // 숫자 근처를 한 번 누르면 그 치수선의 양 끝 눈금을 자동으로 찾아요. 못 찾으면 두 점을 직접 눌러요.
+    let snap = null;
+    if (S.cal.length !== 1) {
+      try {
+        if (!S.hiP) S.hiP = MirijipAuto.pixels(S.hi);
+        const k = S.hi.width / S.W, r = MirijipAuto.snapDim(S.hiP, b[0] * k, b[1] * k);
+        if (r) snap = r.map(q => [q[0] / k, q[1] / k]);
+      } catch (e) { console.warn(e); }
+    }
+    if (snap) { S.cal = snap; S.snapped = true; }
+    else { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); S.snapped = false; }
+    calUpdate(); if (snap) calMm.focus();
+  }
+  else if (v === '4' && d.rect) { paintRect(d.rect, S.tool4 === 'add' ? 1 : 0); draw(); }
+  else if (v === '5') {
+    if (S.tool5 === 'window' && d.rect) {
+      const r = d.rect, rect = [Math.round(r.x), Math.round(r.y), Math.round(r.x + r.w), Math.round(r.y + r.h)];
+      paintRect(r, 0);
+      S.opens.push({ rect, kind: 'window', lenMm: Math.max(r.w, r.h) * S.mmPerPx });
+      overlayDirty = true; renderMarks(); draw();
+    } else if (S.tool5 === 'room' && !d.rect) {
+      S.pendingRoom = b; $('roomForm').hidden = false; $('roomName').value = ''; $('roomName').focus(); draw();
+    }
+  }
+  else draw();
+});
+cv.addEventListener('pointercancel', () => { drag = null; draw(); });
+show(1);
+})();
