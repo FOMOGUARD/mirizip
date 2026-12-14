@@ -38,7 +38,9 @@ try {
   } else {
     const r = await fetch(base + '/house.json');
     if (!r.ok) throw new Error(r.status);
-    house = await r.json(); floorUrl = base + '/' + house.floor.image;
+    house = await r.json();
+    // 미리 등록한 집(floor.redraw)은 팸플릿 그림을 쓰지 않고 방 모양으로 바닥을 새로 그려요 (?draw=1로 시험 가능)
+    floorUrl = house.floor.redraw || params.get('draw') === '1' ? null : base + '/' + house.floor.image;
   }
 } catch (e) { return fail(localId ? '이 브라우저에서 저장된 집을 찾지 못했어요. 만든 브라우저에서 열어주세요.' : '집 정보를 찾지 못했어요. 주소를 확인해 주세요.'); }
 
@@ -53,6 +55,7 @@ if (house.exclusiveAreaM2) {
   $('pyeong').textContent = '주거전용, 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
   $('pkArea').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡ · 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
 }
+{ const c = params.get('c'); if (c && /^[\w-]+$/.test(c)) document.querySelector('.home').href = './?c=' + c + '#find'; }   // 단지에서 왔으면 처음으로 = 그 단지 목록
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
 // 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
@@ -214,7 +217,7 @@ img.onload = () => {
   t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true;
   floorMat.map = t; floorMat.alphaTest = .5; floorMat.color.set(0xffffff); floorMat.needsUpdate = true;
 };
-// 링크로 받은 집은 평면도 그림이 없어서, 방마다 나무 마루·타일 바닥을 새로 그려요
+// 링크로 받은 집·미리 등록한 집은 평면도 그림이 없어서, 방마다 나무 마루·타일 바닥을 새로 그려요
 if (!floorUrl) {
   const k = 10, c = document.createElement('canvas'); c.width = Math.ceil((fr[2] - fr[0]) / k); c.height = Math.ceil((fr[3] - fr[1]) / k);
   const g = c.getContext('2d'); g.fillStyle = '#f2e2cc'; g.fillRect(0, 0, c.width, c.height);
