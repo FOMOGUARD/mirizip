@@ -516,7 +516,10 @@ function buildDoors(pix) {
   doors.forEach(d => {
     const r = d.rectMm, horiz = (r[2] - r[0]) >= (r[3] - r[1]), L = horiz ? r[2] - r[0] : r[3] - r[1];
     if (L < 550 || L > 1150) return;                       // 너무 좁거나 넓은 곳은 문 없는 통로로 봐요
+    if (d.leaf === false) return;                          // 검수한 집: 문짝 없는 통로라고 정해 둔 곳
     const leafW = L - 80;
+    // 검수한 집은 평면도에서 확인한 경첩 위치(hinge)와 여는 쪽(nv)을 그대로 써요
+    if (d.hinge && d.nv && d.u) { const hinge = d.hinge, nv = d.nv, u = d.u; door3D(r, hinge, u, nv, leafW); return; }
     const cands = [];
     for (const n of [-1, 1]) for (const h of [0, 1]) {
       // 경첩점, 문이 닫혔을 때 방향 u, 열리는 쪽 n
@@ -548,8 +551,11 @@ function buildDoors(pix) {
       c = pool.find(k => isWall(k.hinge[0] - k.u[0] * 120 + k.nv[0] * 150, k.hinge[1] - k.u[1] * 120 + k.nv[1] * 150)) || pool[0];
     }
     const { hinge, u, nv } = c;
+    if (params.get('dbg')) console.log('door', JSON.stringify(r), 'hinge', JSON.stringify(hinge.map(Math.round)), 'u', JSON.stringify(u), 'n', JSON.stringify(nv), 'score', cands.map(k => k.arc.toFixed(2) + ':' + k.bar.toFixed(2)).join(' / '), c === cands[0] ? 'arc' : 'guess');
+    door3D(r, hinge, u, nv, leafW);
+  });
+  function door3D(r, hinge, u, nv, leafW) {
     swings.push({ hinge, u, nv, R: leafW });
-    if (params.get('dbg')) console.log('door', JSON.stringify(r), 'hinge', hinge.map(Math.round), 'n', nv, 'score', cands.map(k => k.arc.toFixed(2) + ':' + k.bar.toFixed(2)).join(' / '), c === cands[0] ? 'arc' : 'guess');
     // 열린 문짝 (90도로 활짝 연 모습, 두께 40mm)
     const a0 = [hinge[0] + u[0] * 5, hinge[1] + u[1] * 5], a1 = [hinge[0] + u[0] * 45 + nv[0] * leafW, hinge[1] + u[1] * 45 + nv[1] * leafW];
     const lr = [Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.max(a0[0], a1[0]), Math.max(a0[1], a1[1])];
@@ -565,7 +571,7 @@ function buildDoors(pix) {
     const g = new THREE.BufferGeometry().setFromPoints(pts); g.setIndex(idx); g.computeVertexNormals();
     const fan = new THREE.Mesh(g, M.swing); fan.position.y = .004; fan.renderOrder = 1; fan.userData.swing = true; doorG.add(fan);
     const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.slice(1)), M.swingLine); arc.computeLineDistances(); arc.position.y = .006; arc.userData.swing = true; doorG.add(arc);
-  });
+  }
 }
 
 // ---------- 붙박이 설비 ----------
