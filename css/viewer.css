@@ -238,3 +238,6 @@ details.fold[open]>summary{margin-bottom:4px}
 @media(max-width:760px),(max-height:500px){.stabs{display:flex}}
 @media(max-width:420px){.home .hl{display:none}.home{font-size:20px;padding:0 11px}}
 @media(max-width:380px){.stabs button{font-size:13px;gap:3px;padding:0 4px}.stabs b{font-size:15px}.seg button{padding:8px 7px}.bar{gap:5px}}
+.ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;flex:none}
+.vhist button{display:inline-flex;align-items:center;gap:4px}
+.fhist .go{display:inline-flex;align-items:center;gap:4px}

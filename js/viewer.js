@@ -855,15 +855,16 @@ let measuring = false, low = false, ovPos = null;
 const st = house.start || { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
 const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63, zoom: 1 };
 // 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
-const setZoom = z => { P.zoom = Math.max(.55, Math.min(2.5, z)); };
+const setZoom = z => { P.zoom = Math.max(.55, Math.min(Math.max(2.5, Math.max(FW, FD) * 1.8 / who.cam), z)); };   // 멀리 보기는 집 전체가 보일 만큼까지
 cv.addEventListener('wheel', e => { if (mode !== 'tp') return; e.preventDefault(); setZoom(P.zoom * Math.exp(e.deltaY * .0012)); }, { passive: false });
 // 1·3인칭: 두 손가락을 함께 좌우로 밀면 몸을 돌려요 (3인칭은 벌리고 오므리면 줌도 돼요)
 let pinch0 = null;
+const tcy = e => (e.touches[0].clientY + e.touches[1].clientY) / 2;
 const tc = e => [(e.touches[0].clientX + e.touches[1].clientX) / 2, Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)];
-cv.addEventListener('touchstart', e => { if (mode !== 'ov' && e.touches.length === 2) { const [cx, d] = tc(e); pinch0 = { d, cx, z: P.zoom }; } }, { passive: true });
+cv.addEventListener('touchstart', e => { if (mode !== 'ov' && e.touches.length === 2) { const [cx, d] = tc(e); pinch0 = { d, cx, cy: tcy(e), z: P.zoom }; } }, { passive: true });
 cv.addEventListener('touchmove', e => {
   if (!pinch0 || e.touches.length !== 2) return; const [cx, d] = tc(e);
-  P.yaw -= (cx - pinch0.cx) * .005; pinch0.cx = cx;
+  const cy = tcy(e); P.yaw -= (cx - pinch0.cx) * .005 - (cy - pinch0.cy) * .006; pinch0.cx = cx; pinch0.cy = cy;   // 두 손가락: 위로 밀면 오른쪽, 아래로 밀면 왼쪽으로 돌아요 (좌우로 밀어도 돌아요)
   if (mode === 'tp' && pinch0.d > 10) setZoom(pinch0.z * pinch0.d / d);
 }, { passive: true });
 cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });

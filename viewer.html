@@ -37,8 +37,8 @@
         </div>
       </div>
       <div class="seg vhist" id="vHist" hidden>
-        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기">↶<span class="lbl"> 되돌리기</span></button>
-        <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기">↷</button>
+        <button type="button" id="vUndo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="lbl">되돌리기</span></button>
+        <button type="button" id="vRedo" title="다시하기 (Ctrl+Y)" aria-label="다시하기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span class="lbl">다시하기</span></button>
       </div>
     </div>
     <div class="hint" id="hint"></div>
@@ -112,7 +112,7 @@
         <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
       </div>
       <p class="ftip">끌어서 옮기고, 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌려요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
-      <div class="fhist"><button class="go" id="fUndo" type="button" disabled>↶ 되돌리기</button><button class="go" id="fRedo" type="button" disabled>↷ 다시하기</button><span>Ctrl+Z로도 돼요</span></div>
+      <div class="fhist"><button class="go" id="fUndo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>되돌리기</button><button class="go" id="fRedo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>다시하기</button><span>Ctrl+Z로도 돼요</span></div>
       <ul class="flist" id="fList"></ul>
 
       <details class="fxbox" id="fxBox">
