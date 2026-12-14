@@ -166,7 +166,11 @@ async function runAuto() {
       let [x0, y0, x1, y1] = sc.region; const hw = S.hi.width, hh = S.hi.height;
       try {
         const hb = houseBox(), f = hw / S.W;
-        if (hb && hb[0] * f < x1 && hb[2] * f > x0 && hb[1] * f < y1 + hh * .2 && hb[3] * f > y0 - hh * .2) { x0 = Math.min(x0, hb[0] * f); y0 = Math.min(y0, hb[1] * f); x1 = Math.max(x1, hb[2] * f); y1 = Math.max(y1, hb[3] * f); }
+        if (hb && hb[0] * f < x1 && hb[2] * f > x0 && hb[1] * f < y1 + hh * .2 && hb[3] * f > y0 - hh * .2) {
+          // 숫자 영역은 집 둘레(집 크기의 25%) 안쪽만 믿고, 집 전체는 꼭 넣어요 (휴대폰 화면 캡처의 다른 글자·막대 때문에 넓어지지 않게)
+          const H0 = hb.map(v => v * f), e = .25 * Math.max(H0[2] - H0[0], H0[3] - H0[1]);
+          x0 = Math.min(H0[0], Math.max(x0, H0[0] - e)); y0 = Math.min(H0[1], Math.max(y0, H0[1] - e)); x1 = Math.max(H0[2], Math.min(x1, H0[2] + e)); y1 = Math.max(H0[3], Math.min(y1, H0[3] + e));
+        }
       } catch (e) { console.warn(e); }
       const rw = x1 - x0, rh = y1 - y0;
       if (rw > hw * .15 && rh > hh * .15 && rw * rh < hw * hh * .6) {
@@ -199,7 +203,12 @@ async function runAuto() {
 }
 // 평면도 그림에서 집(가장 큰 검은 벽 덩어리)이 있는 곳 [x0,y0,x1,y1] (S.plan 픽셀)
 function houseBox() {
-  const P = MirijipAuto.pixels(S.plan), m = MirijipAuto.walls(P, 80, 3, Math.round(S.W * .02));
+  const P = MirijipAuto.pixels(S.plan);
+  // 휴대폰 화면의 상태 막대·아래 바처럼 가로로 꽉 찬 어두운 줄·세로 줄은 미리 지워요 (가장 큰 벽 덩어리로 잡히지 않게)
+  { const g = P.gray, W = P.W, H = P.H;
+    for (let y = 0; y < H; y++) { let d = 0; for (let x = 0; x < W; x++) if (g[y * W + x] < 80) d++; if (d > W * .9) g.fill(255, y * W, y * W + W); }
+    for (let x = 0; x < W; x++) { let d = 0; for (let y = 0; y < H; y++) if (g[y * W + x] < 80) d++; if (d > H * .9) for (let y = 0; y < H; y++) g[y * W + x] = 255; } }
+  const m = MirijipAuto.walls(P, 80, 3, Math.round(S.W * .02));
   let x0 = P.W, y0 = P.H, x1 = 0, y1 = 0;
   for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) if (m[y * P.W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   const w = x1 - x0, h = y1 - y0;

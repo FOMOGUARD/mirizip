@@ -51,6 +51,7 @@ $('src').textContent = [house.complex, house.source].filter(Boolean).join(', ') 
 if (house.exclusiveAreaM2) {
   $('area').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡';
   $('pyeong').textContent = '주거전용, 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
+  $('pkArea').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡ · 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
 }
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
@@ -124,7 +125,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, .03, 120);
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
 let skyTex = null, mode = 'ov';
-const skyCol = () => { scene.background = mode !== 'ov' && skyTex && !darkQ.matches ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };
+const skyCol = () => { scene.background = mode !== 'ov' && skyTex ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };   // 1·3인칭에서는 다크 모드여도 창밖은 밝은 하늘
 skyCol();
 darkQ.addEventListener('change', skyCol);
 
@@ -856,9 +857,15 @@ const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .
 // 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
 const setZoom = z => { P.zoom = Math.max(.55, Math.min(2.5, z)); };
 cv.addEventListener('wheel', e => { if (mode !== 'tp') return; e.preventDefault(); setZoom(P.zoom * Math.exp(e.deltaY * .0012)); }, { passive: false });
+// 1·3인칭: 두 손가락을 함께 좌우로 밀면 몸을 돌려요 (3인칭은 벌리고 오므리면 줌도 돼요)
 let pinch0 = null;
-cv.addEventListener('touchstart', e => { if (mode === 'tp' && e.touches.length === 2) pinch0 = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: P.zoom }; }, { passive: true });
-cv.addEventListener('touchmove', e => { if (pinch0 && e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (d > 10) setZoom(pinch0.z * pinch0.d / d); } }, { passive: true });
+const tc = e => [(e.touches[0].clientX + e.touches[1].clientX) / 2, Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)];
+cv.addEventListener('touchstart', e => { if (mode !== 'ov' && e.touches.length === 2) { const [cx, d] = tc(e); pinch0 = { d, cx, z: P.zoom }; } }, { passive: true });
+cv.addEventListener('touchmove', e => {
+  if (!pinch0 || e.touches.length !== 2) return; const [cx, d] = tc(e);
+  P.yaw -= (cx - pinch0.cx) * .005; pinch0.cx = cx;
+  if (mode === 'tp' && pinch0.d > 10) setZoom(pinch0.z * pinch0.d / d);
+}, { passive: true });
 cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });
 P.yaw = Math.atan2(-(wx(st.lookAtMm[0]) - P.x), -(wz(st.lookAtMm[1]) - P.z));
 placeNear(P.x, P.z);
@@ -881,14 +888,22 @@ document.addEventListener('pointerdown', e => { if (!vMenu.hidden && !e.target.c
 function menuDot() { menuBtn.classList.toggle('on', [...vMenu.querySelectorAll('.vitem')].some(b => b.getAttribute('aria-pressed') === 'true') || who !== WHO.person); }
 new MutationObserver(menuDot).observe(vMenu, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
 // ---------- 휴대폰: 아래 시트 (눌러서 열고 닫기, 끌어서 올리고 내리기) ----------
-const MOB = matchMedia('(max-width:760px)'), sheet = $('sheet'), grip = $('grip');
+const MOB = matchMedia('(max-width:760px),(max-height:500px)'), LAND = matchMedia('(max-height:500px)'), sheet = $('sheet'), grip = $('grip'), sBody = $('sBody');
+// 휴대폰: 기능을 탭 3개(가구 놓기·면적·치수·저장·보내기)로 나눠요. 탭은 시트가 닫혀 있어도 보여서 바로 눌러 열어요
+let sTab = 'furn';
+function sheetTab(t) { sTab = t; sheet.dataset.tab = t; sheet.querySelectorAll('.stabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); sBody.scrollTop = 0; }
+sheetTab('furn'); if (MOB.matches) $('roomsBox').open = true;   // 휴대폰: 면적 탭에서 실별 표를 바로 보여줘요
+$('sTabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !MOB.matches) return;
+  if (sheet.classList.contains('open') && sTab === b.dataset.t) sheetSet(false); else { sheetTab(b.dataset.t); sheetSet(true); }
+});
 function sheetSet(open) {
   sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open);
-  $('gripTxt').textContent = open ? '3D 크게 보기 ▼' : '면적·가구 놓기 ▲'; if (!open) sheet.scrollTop = 0;
+  $('gripTxt').textContent = open ? '▼ 3D 크게 보기' : ''; if (!open) sBody.scrollTop = 0;
 }
 function sheetClose() { if (MOB.matches) sheetSet(false); }
 let gripD = null;
-grip.addEventListener('pointerdown', e => { if (!MOB.matches) return; gripD = { y: e.clientY, t: performance.now(), open: sheet.classList.contains('open'), h: sheet.offsetHeight, peek: view.parentElement.clientHeight - view.clientHeight, moved: false }; grip.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
+grip.addEventListener('pointerdown', e => { if (!MOB.matches || LAND.matches) return; gripD = { y: e.clientY, t: performance.now(), open: sheet.classList.contains('open'), h: sheet.offsetHeight, peek: view.parentElement.clientHeight - view.clientHeight, moved: false }; grip.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
 grip.addEventListener('pointermove', e => {
   if (!gripD) return; const dy = e.clientY - gripD.y; if (Math.abs(dy) > 6) gripD.moved = true;
   const closedY = gripD.h - gripD.peek, y = Math.max(0, Math.min(closedY, (gripD.open ? 0 : closedY) + dy)); sheet.style.transform = `translateY(${y}px)`;
@@ -982,7 +997,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let drag = null;
 cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId }; if (mode !== 'ov') cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
-  if (!drag || drag.id !== e.pointerId || mode === 'ov') return;
+  if (!drag || drag.id !== e.pointerId || mode === 'ov' || pinch0) return;   // 두 손가락일 땐 아래 두 손가락 처리로
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   P.yaw -= dx * .005;
   // 위아래로 끌면 1인칭은 고개를 들고 숙이고, 3인칭은 카메라가 위아래로 돌아요
@@ -1322,7 +1337,7 @@ function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); pl
 function startEdit(f) {
   editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
   fColor.value = f.color || hex(FTYPES[f.type].c); colorTouched = !!f.color;
-  $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; if (MOB.matches) sheetSet(true); $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; if (MOB.matches) { sheetTab('furn'); sheetSet(true); } $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기'; $('fCancel').hidden = true; fName.value = ''; fillDefaults(); }
 $('fCancel').onclick = endEdit;
