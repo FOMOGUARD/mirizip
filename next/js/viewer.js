@@ -88,12 +88,13 @@ rooms.forEach((r, i) => {
     else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
     tdA.appendChild(sp);
   }
-  const cells = [r.name];
+  // 표에는 공고 표의 이름(예: 거실·주방·식당·복도)을, 3D 이름표에는 평면도 이름(거실)을 써요
+  const cells = [r.areaName || r.name];
   if (extSum > 0) cells.push(r.extM2 && r.areaM2 ? r.areaM2.toFixed(2) : r.areaM2 ? '같음' : '');
   cells.push(m && m.wMm && m.sharedWith == null && !m.shared ? (m.rect ? '' : '최대 ') + m2(m.wMm) + '×' + m2(m.dMm) : '');
   cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 1) td.className = 'n pre'; if (k === cells.length - 1 && k) td.className = 'n dim'; td.textContent = t; tr.appendChild(td); if (k === 0) tr.appendChild(tdA); });
   // 방 이름을 누르면 그 방으로 가요
-  const nm = tr.firstChild, b = document.createElement('button'); b.className = 'goname'; b.textContent = r.name; b.title = r.name + '(으)로 가기'; b.onclick = () => goRoom(i);
+  const nm = tr.firstChild, b = document.createElement('button'); b.className = 'goname'; b.textContent = r.areaName || r.name; b.title = r.name + '(으)로 가기'; b.onclick = () => goRoom(i);
   nm.textContent = ''; nm.appendChild(b); $('rooms').appendChild(tr);
 });
 if (nOk + nWarn) {
@@ -605,8 +606,9 @@ function wallSide(r) {
   const s = sides(r, 160), horiz = r[2] - r[0] >= r[3] - r[1];
   return { horiz, start: horiz ? (s.l || !s.r) : (s.t || !s.b) };
 }
-function toilet(r) {
-  const { horiz, start } = wallSide(r), L = horiz ? r[2] - r[0] : r[3] - r[1], D = Math.min(horiz ? r[3] - r[1] : r[2] - r[0], 420);
+function toilet(r, back) {
+  // back: 물탱크(벽) 쪽을 house.json에서 정해 줄 수 있어요 ('t','b','l','r')
+  const { horiz, start } = back ? { horiz: back === 'l' || back === 'r', start: back === 'l' || back === 't' } : wallSide(r), L = horiz ? r[2] - r[0] : r[3] - r[1], D = Math.min(horiz ? r[3] - r[1] : r[2] - r[0], 420);
   const tank = Math.min(190, L * .3), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, tw = D * .95;
   const tr = horiz ? (start ? [r[0], cy - tw / 2, r[0] + tank, cy + tw / 2] : [r[2] - tank, cy - tw / 2, r[2], cy + tw / 2])
                    : (start ? [cx - tw / 2, r[1], cx + tw / 2, r[1] + tank] : [cx - tw / 2, r[3] - tank, cx + tw / 2, r[3]]);
@@ -646,10 +648,10 @@ function wallGap(r, side, max = 450) {
   }
   return 1e9;
 }
-function basin(r0) {
+function basin(r0, back0) {
   // 세면대 뒤쪽 = 가장 가까운 벽. 평면도에서 벽과 살짝 떨어져 그려졌으면 벽까지 붙여요
   const gaps = { t: wallGap(r0, 't'), b: wallGap(r0, 'b'), l: wallGap(r0, 'l'), r: wallGap(r0, 'r') };
-  const back = Object.keys(gaps).reduce((a, b) => gaps[a] <= gaps[b] ? a : b), g = gaps[back] < 300 ? gaps[back] : 0;
+  const back = back0 || Object.keys(gaps).reduce((a, b) => gaps[a] <= gaps[b] ? a : b), g = gaps[back] < 300 ? gaps[back] : 0;
   const r = r0.slice(); if (back === 't') r[1] -= g; else if (back === 'b') r[3] += g; else if (back === 'l') r[0] -= g; else r[2] += g;
   const opp = { t: 'b', b: 't', l: 'r', r: 'l' }[back];
   box(r, .12, .8, M.cab); box([r[0] + 40, r[1] + 40, r[2] - 40, r[3] - 40], 0, .12, M.dark, struct, false);
@@ -714,10 +716,10 @@ allFx.forEach((f, i) => {
 function buildFx(f) {
   const parts = f.parts && f.parts.length ? f.parts : [f.rectMm];
   const kind = f.kind || (f.heightM >= 2.2 ? 'shaft' : null);
-  if (kind === 'shaft') return parts.forEach(r => box(r, 0, H, M.shaft, tallG));
-  if (kind === 'toilet') return toilet(f.rectMm);
+  if (kind === 'shaft') return parts.forEach(r => box(r, 0, H - .006, M.shaft, tallG));   // 벽 윗면과 같은 높이면 겹친 곳이 깜빡여서 살짝 낮춰요
+  if (kind === 'toilet') return toilet(f.rectMm, f.back);
   if (kind === 'tub') return tub(f.rectMm);
-  if (kind === 'basin') return basin(f.rectMm);
+  if (kind === 'basin') return basin(f.rectMm, f.back);
   if (kind === 'counter') return counter(f, parts);
   if (kind === 'tall') return cabinet(f, parts, 2.1, M.cabDoor);
   if (kind === 'cabinet') return cabinet(f, parts, f.heightM || 2.1, M.woodDoor);
@@ -763,10 +765,12 @@ const lamp = new THREE.PointLight(0xfff3e0, 0, 8, 2); scene.add(lamp);
 function label(lines, scale) {
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = lines[2] ? 250 : lines[1] ? 200 : 120;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(255,255,255,.92)';
-  x.font = '800 64px "Noto Sans KR",sans-serif'; x.fillStyle = '#1b1d1f';
+  // 긴 이름도 잘리지 않게 칸(490px)에 맞춰 글씨 크기를 줄여요
+  const fit = (t, w, px) => { let k = px; x.font = `${w} ${k}px "Noto Sans KR",sans-serif`; while (k > 18 && x.measureText(t).width > 470) { k -= 2; x.font = `${w} ${k}px "Noto Sans KR",sans-serif`; } };
+  fit(lines[0], 800, 64); x.fillStyle = '#1b1d1f';
   x.strokeText(lines[0], 256, 58); x.fillText(lines[0], 256, 58);
-  if (lines[1]) { x.font = '500 46px "Noto Sans KR",sans-serif'; x.strokeText(lines[1], 256, 140); x.fillStyle = '#2346c8'; x.fillText(lines[1], 256, 140); }
-  if (lines[2]) { x.font = '500 32px "Noto Sans KR",sans-serif'; x.strokeText(lines[2], 256, 212); x.fillStyle = '#5b6170'; x.fillText(lines[2], 256, 212); }
+  if (lines[1]) { fit(lines[1], 500, 46); x.strokeText(lines[1], 256, 140); x.fillStyle = '#2346c8'; x.fillText(lines[1], 256, 140); }
+  if (lines[2]) { fit(lines[2], 500, 32); x.strokeText(lines[2], 256, 212); x.fillStyle = '#5b6170'; x.fillText(lines[2], 256, 212); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
   s.scale.set(scale, scale * c.height / c.width, 1); return s;
@@ -775,7 +779,7 @@ const labels = new THREE.Group(); scene.add(labels);
 function makeLabels() {
   labels.clear();
   rooms.forEach(r => {
-    const now = nowArea(r), s = label([r.name, now ? now.toFixed(2) + '㎡' : '', r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
+    const now = nowArea(r), s = label([r.name, now ? now.toFixed(2) + '㎡' : '', r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
     s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); labels.add(s);
   });
 }
