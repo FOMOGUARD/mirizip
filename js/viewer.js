@@ -73,35 +73,51 @@ if (extSum > 0) {
     : '이 평면도에는 실별 면적 표가 없어서, 도면의 점선(확장 전 벽 자리)으로 잰 대략값이에요. 정확한 면적은 면적 표가 있는 PDF로 만들면 나와요.'; $('extTxt').title = '평면도의 점선은 확장 전 바깥벽 자리예요. 늘어난 넓이는 공고와 같은 규칙(바깥벽은 안쪽 면, 방 사이 벽은 가운데까지)으로 쟀어요.';
 }
 // 3D를 만든 벽 데이터로 방마다 바닥을 직접 재서(js/measure.js) 공고 면적과 대조하고, 가구 놓을 안쪽 치수를 보여줘요
-let meas = [];
-try { meas = MirijipMeasure.measure(house); } catch (e) { console.warn(e); }
+let meas = [], FACTS = { rooms: [], groups: [], lines: [] };
+// 방 숫자(넓이·안쪽 가로×세로·이어진 공간 묶음)는 한 곳(js/measure.js facts)에서 계산해서 표·3D 이름표·3D 치수가 같이 써요
+try { meas = MirijipMeasure.measure(house); FACTS = MirijipMeasure.facts(house, meas); } catch (e) { console.warn(e); }
 const m2 = v => (v / 1000).toFixed(2);
-let nOk = 0, nWarn = 0; const warns = [];
+const dimTxt = (x, y) => x && y ? m2(x.len) + '×' + m2(y.len) : '';
+let nOk = 0, nWarn = 0; const warns = [], whys = [], doneG = new Set();
 rooms.forEach((r, i) => {
+  const F = FACTS.rooms[i] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
+  if (g) { if (doneG.has(g.id)) return; doneG.add(g.id); }
   const tr = document.createElement('tr');
-  const now = nowArea(r), m = meas[i];
-  const tdA = document.createElement('td'); tdA.className = 'n'; tdA.textContent = now ? now.toFixed(2) + '㎡' : '-';
+  const now = g ? g.areaM2 : F.areaM2 != null ? F.areaM2 : null, m = meas[i];
+  const tdA = document.createElement('td'); tdA.className = 'n'; tdA.textContent = now ? now.toFixed(2) + '㎡' : F.inside != null ? (rooms[F.inside].areaName || rooms[F.inside].name) + '에 포함' : '재지 못함';
+  if (F.inside != null) { tdA.classList.add('why'); tdA.title = '벽 없이 이어져 있어 PDF 표에서 함께 적힌 넓이예요'; }
+  else if (!now) { tdA.classList.add('why'); tdA.title = F.why || ''; whys.push((r.areaName || r.name) + ': ' + (F.why || '잴 수 없었어요.')); }
+  else if (F.areaSrc === 'measured' || g) tdA.title = '3D 벽 안쪽 바닥을 직접 잰 넓이예요';
   // 공고 면적(표 값)이 있는 방만 대조해요. 거실+주방처럼 트인 공간은 나눌 수 없어 대조하지 않아요
-  if (m && m.legalM2 && now && r.src === 'pdf' && !m.shared && m.sharedWith == null) {
+  if (!g && m && m.legalM2 && now && r.src === 'pdf' && !m.shared && m.sharedWith == null) {
     const d = m.legalM2 / now - 1, sp = document.createElement('span');
     if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = r.extEst != null ? '확장 전 면적은 PDF 표 값, 늘어난 넓이(' + r.extM2.toFixed(2) + '㎡)는 3D 벽으로 직접 잰 값이에요' : '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
     else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
     tdA.appendChild(sp);
   }
-  // 표에는 공고 표의 이름(예: 거실·주방·식당·복도)을, 3D 이름표에는 평면도 이름(거실)을 써요
-  const cells = [r.areaName || r.name];
-  if (extSum > 0) cells.push(r.extM2 && r.areaM2 ? r.areaM2.toFixed(2) : r.areaM2 ? '같음' : '');
-  cells.push(m && m.wMm && m.sharedWith == null && !m.shared ? (m.rect ? '' : '최대 ') + m2(m.wMm) + '×' + m2(m.dMm) : '');
-  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 1) td.className = 'n pre'; if (k === cells.length - 1 && k) td.className = 'n dim'; td.textContent = t; tr.appendChild(td); if (k === 0) tr.appendChild(tdA); });
+  // 표에는 공고 표의 이름(예: 거실·주방·식당·복도)을, 3D 이름표에는 평면도 이름(거실)을 써요. 이어진 공간은 이름을 모아 한 줄로
+  const nmTxt = g ? g.names.join('·') : (r.areaName || r.name);
+  const cells = [nmTxt];
+  if (extSum > 0) cells.push(!g && r.extM2 && r.areaM2 ? r.areaM2.toFixed(2) : !g && r.areaM2 ? '같음' : '');
+  const dt = g ? dimTxt(g.x, g.y) : dimTxt(F.x, F.y);
+  cells.push(dt ? (g ? '가장 긴 곳 ' : F.open ? '이어진 곳까지 ' : '') + dt : '재지 못함');
+  cells.forEach((t, k) => { const td = document.createElement('td'); if (k) td.className = 'n'; if (extSum > 0 && k === 1) td.className = 'n pre'; if (k === cells.length - 1 && k) td.className = 'n dim' + (dt ? '' : ' why'); td.textContent = t; tr.appendChild(td); if (k === 0) tr.appendChild(tdA); });
+  if (!dt && !g) whys.push(nmTxt + ': ' + (F.dimWhy || '가로·세로를 잴 수 없었어요.'));
   // 방 이름을 누르면 그 방으로 가요
-  const nm = tr.firstChild, b = document.createElement('button'); b.className = 'goname'; b.textContent = r.areaName || r.name; b.title = r.name + '(으)로 가기'; b.onclick = () => goRoom(i);
-  nm.textContent = ''; nm.appendChild(b); $('rooms').appendChild(tr);
+  const gi = g ? g.tagOn : i, nm = tr.firstChild, b = document.createElement('button'); b.className = 'goname'; b.textContent = nmTxt; b.title = (rooms[gi].name) + '(으)로 가기'; b.onclick = () => goRoom(gi);
+  nm.textContent = ''; nm.appendChild(b);
+  if (g) { const sm = document.createElement('small'); sm.className = 'gnote'; sm.textContent = '벽 없이 이어진 공간'; nm.appendChild(sm); }
+  $('rooms').appendChild(tr);
 });
+// 숫자 기준 안내: 이용자가 가구 크기를 판단하는 숫자라 무엇을 잰 값인지 분명히 적어요
+const KIJUN = '안쪽 치수는 벽 안쪽 면부터 맞은편 벽 안쪽 면까지 잰 가로×세로(m)예요(벽 두께를 뺀, 가구를 놓을 수 있는 크기). 방 이름 자리에서 재고, 3D 전체 치수 화살표와 같은 숫자예요. 넓이는 PDF 면적 표가 있는 방은 표 값(공고 면적: 방 사이 벽 두께의 절반까지 포함), 표가 없는 방은 3D 벽 안쪽 바닥을 잰 값이에요.'
+  + (FACTS.groups.length ? ' 벽 없이 이어진 곳(' + FACTS.groups.map(g => g.names.join('·')).join(' / ') + ')은 방마다 나눌 벽이 없어서 한 공간으로 쟀어요. 가로×세로는 그 공간에서 가장 긴 곳이에요.' : '')
+  + (whys.length ? ' 재지 못한 곳: ' + whys.join(' / ') : '') + ' 방 이름을 누르면 그 방으로 가요.';
 if (nOk + nWarn) {
   $('chkNote').hidden = false;
-  $('chkNote').textContent = '✓는 3D 벽으로 직접 잰 넓이가 공고 면적과 3% 안에서 맞는 방이에요(' + nOk + '곳). ' + (nWarn ? '⚠ 방은 차이가 커서 확인이 필요해요: ' + warns.join(', ') + '. ' : '') + '안쪽 치수는 가구를 놓을 수 있는 벽 안쪽 가로×세로(m)예요. 모양이 ㄱ자 같은 방은 가장 넓은 곳 기준이에요. 방 이름을 누르면 그 방으로 가요.';
-} else if (meas.some(m => m && m.wMm)) {
-  $('chkNote').hidden = false; $('chkNote').textContent = '안쪽 치수는 가구를 놓을 수 있는 벽 안쪽 가로×세로(m)예요. 방 이름을 누르면 그 방으로 가요.';
+  $('chkNote').textContent = '✓는 3D 벽으로 직접 잰 넓이가 공고 면적과 3% 안에서 맞는 방이에요(' + nOk + '곳). ' + (nWarn ? '⚠ 방은 차이가 커서 확인이 필요해요: ' + warns.join(', ') + '. ' : '') + KIJUN;
+} else if (FACTS.rooms.some(f => f.x || f.y)) {
+  $('chkNote').hidden = false; $('chkNote').textContent = KIJUN;
 }
 if (house.areas && house.areas.length) {
   house.areas.forEach(([k, v]) => {
@@ -430,19 +446,8 @@ function box(r, y0, y1, mat, group = struct, shadow = true) {
 }
 const overlap = (a, b, pad = 0) => a[0] < b[2] + pad && a[2] > b[0] - pad && a[1] < b[3] + pad && a[3] > b[1] - pad;
 // 아주 얇은 조각 벽(그림 테두리 찌꺼기)은 빼요
-const walls = (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20).map(r => r.slice());
-// 벽 조각 사이의 1~6cm 틈(그림을 사각형으로 나누다 생긴 것)을 메워서 벽이 갈라져 보이지 않게 해요
-{
-  const solid = walls.concat((house.windows || []).map(w => w.rectMm), (house.doors || []).map(d => d.rectMm), (house.entryDoors || []).map(d => d.rectMm));
-  const span = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
-  for (let pass = 0; pass < 2; pass++) for (const a of walls) for (const b of solid) {
-    if (a === b) continue;
-    const oy = span(a[1], a[3], b[1], b[3]), ox = span(a[0], a[2], b[0], b[2]);
-    const minY = Math.min(a[3] - a[1], b[3] - b[1]) * .5, minX = Math.min(a[2] - a[0], b[2] - b[0]) * .5;
-    if (oy > minY) { const g1 = b[0] - a[2], g2 = a[0] - b[2]; if (g1 > 0 && g1 <= 65) a[2] = b[0]; if (g2 > 0 && g2 <= 65) a[0] = b[2]; }
-    if (ox > minX) { const g1 = b[1] - a[3], g2 = a[1] - b[3]; if (g1 > 0 && g1 <= 65) a[3] = b[1]; if (g2 > 0 && g2 <= 65) a[1] = b[3]; }
-  }
-}
+// 아주 얇은 조각 벽은 빼고, 벽 조각 사이의 1~6cm 틈은 메워서 벽이 갈라져 보이지 않게 해요 (js/measure.js cleanWalls: 숫자 계산과 같은 벽)
+const walls = MirijipMeasure.cleanWalls(house);
 // 붙박이 비우기: 이용자가 '비우기'를 누른 붙박이장(키 큰 장·수납장 등)은 3D에서 빼요 (냉장고 자리 등으로 쓰기)
 const FXKEY = 'mirijip-fxoff:' + KEY, allFx = house.fixtures || [];
 let fxOff = []; try { fxOff = JSON.parse(localStorage.getItem(FXKEY) || (shared ? JSON.stringify(shared.fx || []) : '[]')) || []; } catch (e) { }
@@ -784,8 +789,11 @@ function label(lines, scale) {
 const labels = new THREE.Group(); scene.add(labels);
 function makeLabels() {
   labels.clear();
-  rooms.forEach(r => {
-    const now = nowArea(r), s = label([r.name, now ? now.toFixed(2) + '㎡' : '', r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
+  rooms.forEach((r, ri) => {
+    // 이름표 넓이도 표와 같은 값(FACTS)이에요. 벽 없이 이어진 공간은 대표 방(거실 등) 이름표에만 공간 전체 넓이를 적어요
+    const F = FACTS.rooms[ri] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
+    const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : nowArea(r);
+    const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
     s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); labels.add(s);
   });
 }
@@ -1721,13 +1729,11 @@ function dimLabel(txt) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, sizeAttenuation: false })); sp.renderOrder = 12; sp.scale.set(.1, .0375, 1); return sp;
 }
 function buildDims() {
-  dimG.clear(); const seen = new Set();
-  rooms.forEach(r => {
-    if (!r.posMm) return;
-    ['x', 'y'].forEach(ax => {
-      const sp = MirijipMeasure.roomSpan(SOLID(), fr, r.posMm, ax); if (!sp) return;
-      const sp0 = sp.sp0;
-      const k = ax + Math.round(sp0.from / 50) + ':' + Math.round(sp0.to / 50) + ':' + Math.round(sp0.at / 400); if (seen.has(k)) return; seen.add(k);
+  // 그릴 선은 FACTS.lines(js/measure.js facts): 표·요약과 같은 숫자이고, 같은 공간에서 같은 구간은 한 번만 들어 있어요
+  dimG.clear();
+  FACTS.lines.forEach(({ ax, sp, room }) => {
+    {
+      const r = rooms[room];
       sp.name = r.name;
       const len = sp.len / 1000, c = (sp.from + sp.to) / 2, mat = new THREE.MeshBasicMaterial({ color: ACC, depthTest: false });
       const at3 = (v, a) => ax === 'x' ? [wx(v), wz(a)] : [wx(a), wz(v)];
@@ -1740,7 +1746,7 @@ function buildDims() {
         tri.position.set(X, .05, Z); tri.rotation.set(ax === 'x' ? 0 : -dir * Math.PI / 2, 0, ax === 'x' ? dir * Math.PI / 2 : 0); dimG.add(tri);
       });
       const lb = dimLabel(sp.len.toLocaleString()); const [X, Z] = at3(c, sp.at); lb.position.set(X, .12, Z); lb.userData.span = { ax, sp }; lb.userData.len = sp.len; dimG.add(lb);
-    });
+    }
   });
 }
 // 숫자끼리 화면에서 겹치면 긴 치수를 남기고 짧은 쪽은 잠깐 숨겨요 (확대하면 다시 보여요)

@@ -92,8 +92,23 @@ const MirijipMeasure = (() => {
   // ---------- 방 안쪽 가로·세로 (3D '전체 치수' 숫자) ----------
   // 만들기 화면 요약과 3D 치수 숫자가 서로 다르지 않게, 둘 다 이 계산을 써요.
   // 방 이름 자리에서 가로(x)·세로(y)로 가다가 벽·창·문에 닿는 곳까지의 길이(mm)예요.
-  function solids(house) {
-    return (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20)
+  // 3D에 그리는 벽: 아주 얇은 조각(그림 테두리 찌꺼기)은 빼고, 벽 조각 사이 1~6.5cm 틈(그림을 사각형으로 나누다 생긴 것)은 메워요.
+  // 3D 뷰어도 이 벽을 그대로 그리고 재니, 만들기 요약·3D 표·3D 치수가 같은 벽으로 재요.
+  function cleanWalls(house) {
+    const walls = (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20).map(r => r.slice());
+    const solid = walls.concat((house.windows || []).map(w => w.rectMm), (house.doors || []).map(d => d.rectMm), (house.entryDoors || []).map(d => d.rectMm));
+    const span = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+    for (let pass = 0; pass < 2; pass++) for (const a of walls) for (const b of solid) {
+      if (a === b) continue;
+      const oy = span(a[1], a[3], b[1], b[3]), ox = span(a[0], a[2], b[0], b[2]);
+      const minY = Math.min(a[3] - a[1], b[3] - b[1]) * .5, minX = Math.min(a[2] - a[0], b[2] - b[0]) * .5;
+      if (oy > minY) { const g1 = b[0] - a[2], g2 = a[0] - b[2]; if (g1 > 0 && g1 <= 65) a[2] = b[0]; if (g2 > 0 && g2 <= 65) a[0] = b[2]; }
+      if (ox > minX) { const g1 = b[1] - a[3], g2 = a[1] - b[3]; if (g1 > 0 && g1 <= 65) a[3] = b[1]; if (g2 > 0 && g2 <= 65) a[1] = b[3]; }
+    }
+    return walls;
+  }
+  function solids(house, walls) {
+    return (walls || cleanWalls(house))
       .concat((house.windows || []).map(w => w.rectMm), (house.doors || []).map(d => d.rectMm), (house.entryDoors || []).map(d => d.rectMm));
   }
   function spanAt(sol, fr, ax, x, y) {
@@ -115,6 +130,63 @@ const MirijipMeasure = (() => {
     }
     return { ...sp0, sp0 };
   }
-  return { measure, solids, spanAt, roomSpan };
+  // ---------- 방 숫자 한 곳에서 계산 ----------
+  // 만들기 요약, 3D 표, 3D 이름표, 3D 전체 치수가 모두 이 결과를 써요 (같은 방이 화면마다 다른 숫자로 나오지 않게).
+  // - 넓이: PDF 표 값(공고 면적)이 있으면 그 값, 없으면 3D 벽 안쪽 바닥을 직접 잰 값
+  // - 가로×세로: 방 이름 자리에서 벽 안쪽 면부터 맞은편 벽 안쪽 면까지 (3D 치수 화살표와 같은 선)
+  // - 벽 없이 이어진 방들(현관·주방·거실 등)은 '이어진 공간' 하나로 묶어요. 넓이를 나눌 벽이 없어서 방마다 따로 잴 수 없어요.
+  function facts(house, ms) {
+    ms = ms || measure(house);
+    // 벽 없는 방 경계(house.splits: 트인 드레스룸·현관 등)도 치수의 끝으로 봐요. 넓이를 나눈 경계와 같은 곳에서 재요
+    const rooms = house.rooms || [], fr = house.floor.rectMm, sol = solids(house).concat(house.splits || []);
+    const lead = rooms.map((r, i) => ms[i] && ms[i].sharedWith != null ? ms[i].sharedWith : i);
+    const span = (r, ax) => r.posMm ? roomSpan(sol, fr, r.posMm, ax) : null;
+    const out = rooms.map((r, i) => {
+      const m = ms[i], x = span(r, 'x'), y = span(r, 'y');
+      // PDF 면적 표에서 온 값만 '표 값'이에요 (그림에서 짐작한 넓이는 쓰지 않고 3D 벽으로 잰 값을 써요)
+      const table = r.areaM2 && r.src === 'pdf' ? Math.round((r.areaM2 + (r.extM2 || 0)) * 100) / 100 : null;
+      return { i, name: r.areaName || r.name, x, y, table, measured: m && m.innerM2 != null ? Math.round(m.innerM2 * 100) / 100 : null, lead: lead[i], group: null };
+    });
+    // 묶음: 같은 바닥을 쓰는 방들이 모두 PDF 표 넓이가 없으면 한 공간으로 묶어요.
+    // 표 넓이가 있는 방이 섞여 있으면(예: 표의 '거실·주방·식당·복도') 표 없는 방은 그 방에 '포함'으로 보여줘요
+    const groups = [];
+    const byLead = {}; out.forEach(f => { (byLead[f.lead] = byLead[f.lead] || []).push(f); });
+    Object.values(byLead).forEach(mem => {
+      if (mem.length < 2) return;
+      mem.forEach(f => { f.open = true; });   // 벽 없이 이어진 곳까지 잰 치수예요
+      const tb = mem.filter(f => f.table != null);
+      if (tb.length) {
+        // 표의 이름에 이 방 이름이 들어 있을 때만 '포함'이라고 해요 (예: 표 '거실·주방·식당·복도' ⊃ 주방/식당)
+        mem.forEach(f => { if (f.table != null) return; const tok = n => n.split(/[\/·,\s]+/).filter(Boolean), ws = tok(f.name), t = tb.find(t => tok(t.name).some(w => ws.includes(w))); if (t) f.inside = t.i; else f.apart = true; });
+        return;
+      }
+      const L = ms[mem[0].lead], g = { id: groups.length, members: mem.map(f => f.i), names: mem.map(f => f.name), areaM2: L && L.innerM2 != null ? Math.round(L.innerM2 * 100) / 100 : null };
+      const best = ax => mem.map(f => f[ax]).filter(Boolean).sort((a, b) => b.len - a.len)[0] || null;
+      g.x = best('x'); g.y = best('y');
+      // 3D 이름표에 묶음 넓이를 붙일 방: 거실이 있으면 거실, 없으면 첫 방
+      g.tagOn = (mem.find(f => /거실/.test(f.name)) || mem[0]).i;
+      mem.forEach(f => { f.group = g.id; }); groups.push(g);
+    });
+    out.forEach(f => {
+      f.areaM2 = f.table != null ? f.table : f.group == null ? f.measured : null;
+      f.areaSrc = f.table != null ? 'table' : f.areaM2 != null ? 'measured' : null;
+      // 넓이를 못 냈을 때 이유 (쉬운 말)
+      f.why = f.areaM2 != null || f.group != null || f.inside != null ? null
+        : !rooms[f.i].posMm ? '방 위치를 몰라서 잴 수 없어요.'
+        : f.apart ? '옆 공간과 벽 없이 이어져 있어 따로 잴 수 없고, PDF 면적 표에도 없어요.'
+        : !ms[f.i] ? '벽으로 둘러싸인 바닥을 찾지 못했어요. 벽이나 문을 놓쳤을 수 있어요.'
+        : '잴 수 없었어요.';
+      f.dimWhy = f.x && f.y ? null : '방 이름 자리에서 벽까지 닿지 않아 가로·세로를 잴 수 없어요.';
+    });
+    // 3D 전체 치수에 그릴 선: 같은 바닥(벽 없이 이어진 곳)에서 같은 구간(시작·끝이 같은 선)은 한 번만
+    const lines = [], seen = new Set();
+    out.forEach(f => ['x', 'y'].forEach(ax => {
+      const sp = f[ax]; if (!sp) return;
+      const k = ax + ':' + f.lead + ':' + Math.round(sp.from / 50) + ':' + Math.round(sp.to / 50);
+      if (seen.has(k)) return; seen.add(k); lines.push({ ax, sp, room: f.i });
+    }));
+    return { rooms: out, groups, lines };
+  }
+  return { measure, cleanWalls, solids, spanAt, roomSpan, facts };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipMeasure;

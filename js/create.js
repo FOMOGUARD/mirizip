@@ -432,16 +432,22 @@ function summarize() {
   ];
   const ul = $('sumList'); ul.innerHTML = '';
   rows.forEach(([a, b]) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); s.textContent = a; t.textContent = b; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); });
-  // 방마다 안쪽 가로×세로: 3D의 '전체 치수' 숫자와 같은 계산(js/measure.js roomSpan)이에요
+  // 방마다 넓이와 안쪽 가로×세로: 3D 표·이름표·전체 치수와 같은 계산(js/measure.js facts)이에요
   if (house) {
-    const sol = MirijipMeasure.solids(house), fr = house.floor.rectMm, m2 = v => (v / 1000).toFixed(2);
-    house.rooms.forEach(r => {
-      if (!r.posMm) return;
-      const a = MirijipMeasure.roomSpan(sol, fr, r.posMm, 'x'), b = MirijipMeasure.roomSpan(sol, fr, r.posMm, 'y');
-      const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span');
-      li.className = 'sub'; s.textContent = r.name; t.textContent = a && b ? `안쪽 ${m2(a.len)} × ${m2(b.len)}m` : '크기를 재지 못했어요'; t.style.textAlign = 'right';
-      li.append(s, t); ul.appendChild(li);
-    });
+    let F = null; try { F = MirijipMeasure.facts(house, ms.length ? ms : undefined); } catch (e) { console.warn(e); }
+    const m2 = v => (v / 1000).toFixed(2), done = new Set();
+    const add = (name, txt, cls) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); li.className = 'sub' + (cls ? ' ' + cls : ''); s.textContent = name; t.textContent = txt; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); };
+    if (F) {
+      add('방 숫자 기준', '벽 안쪽(가구 놓는 크기)', 'kijun');
+      F.rooms.forEach(f => {
+        const g = f.group != null ? F.groups[f.group] : null;
+        if (g) { if (done.has(g.id)) return; done.add(g.id); }
+        const x = g ? g.x : f.x, y = g ? g.y : f.y, a = g ? g.areaM2 : f.areaM2;
+        const dim = x && y ? `${g ? '가장 긴 곳 ' : f.open ? '이어진 곳까지 ' : '안쪽 '}${m2(x.len)} × ${m2(y.len)}m` : '가로·세로를 재지 못했어요';
+        const ar = a != null ? ` · ${a.toFixed(2)}㎡` : g ? '' : f.inside != null ? ` · 넓이는 ${F.rooms[f.inside].name}에 포함` : ' · 넓이를 재지 못했어요';
+        add(g ? g.names.join('·') + ' (벽 없이 이어진 공간)' : f.name, dim + ar);
+      });
+    }
   }
 }
 

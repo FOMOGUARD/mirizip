@@ -261,3 +261,6 @@ details.fold[open]>summary{margin-bottom:4px}
 .finfo .st{display:block;font-weight:700}
 .finfo.ok .st{color:light-dark(#15803d,#6fdd8b)}
 .finfo.bad .st{color:light-dark(#b42318,#ff8a80)}
+/* 면적 표: 재지 못한 칸(이유는 아래 안내), 벽 없이 이어진 공간 표시 */
+#rooms td.why{color:var(--mute);font-size:12px}
+#rooms .gnote{display:block;font-size:11px;color:var(--mute);font-weight:400}
