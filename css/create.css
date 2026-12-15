@@ -109,4 +109,8 @@ html,body{overscroll-behavior-y:none}
 .escape .btn{min-height:44px;width:100%}
 .s3img[hidden]{display:none}
 .s3img .whole{min-height:44px;margin:-4px 0 10px}
+.s3pick{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 12px}
+.s3pick[hidden]{display:none}
+.s3pick .btn{min-height:44px}
+.s3pick .btn[aria-pressed=true]{border-color:var(--acc);font-weight:700}
 .escape[hidden],.risk[hidden]{display:none}

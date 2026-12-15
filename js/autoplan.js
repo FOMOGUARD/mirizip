@@ -152,6 +152,90 @@ const MirijipAuto = (() => {
     const v = tryOn(P.T, y, x);
     return v ? [[x, v.L], [x, v.R]] : null;
   }
+  // ---------- 이미지 전용: 누른 숫자의 방향에 맞는 구간 고르기 ----------
+  // 2026-12-15 QA: 페이지 전체 JPG에서 아래 치수 3720을 누르면 가로 구간 대신 세로 구간이 잡히는 일이 있었어요.
+  // snapDim은 '누른 점'에서 가로를 먼저 보고, 못 찾으면 그냥 세로를 봐요. 숫자보다 조금 위(벽과 숫자 사이)를 누르면
+  // 가로 눈금 높이에서 벗어나 가로를 못 찾고, 벽 아래 끝~숫자 윗부분을 세로 구간으로 잡았어요.
+  // 그래서 이미지는 먼저 누른 곳 가까이의 숫자 글자 덩어리를 찾아 그 '모양'으로 방향을 정해요:
+  // 가로로 긴 덩어리(아래·위에 가로로 적힌 숫자) → 가로 구간만, 세로로 긴 덩어리(옆에 세로로 적힌 숫자) → 세로 구간만.
+  // 눈금은 누른 점이 아니라 숫자 덩어리의 가운데 높이에서 찾아요. 방향이 확실하지 않으면 후보만 돌려주고 확정하지 않아요.
+  // 누른 곳(qx,qy) 가까이의 글자 덩어리 [x0,y0,x1,y1] (Q 좌표, 끝 포함). 없으면 null.
+  function textBlob(Q, qx, qy, base, dark) {
+    const { W, H, gray } = Q, win = Math.round(90 * base) + 30, reach = Math.round(35 * base) + 12, gmax = Math.round(40 * base) + 10;
+    const X0 = Math.max(0, Math.round(qx - win)), Y0 = Math.max(0, Math.round(qy - win)), X1 = Math.min(W - 1, Math.round(qx + win)), Y1 = Math.min(H - 1, Math.round(qy + win));
+    const w = X1 - X0 + 1, h = Y1 - Y0 + 1; if (w < 3 || h < 3) return null;
+    const lab = new Int32Array(w * h), st = new Int32Array(w * h), comps = [];
+    for (let s0 = 0; s0 < w * h; s0++) {
+      if (lab[s0] || gray[(Y0 + ((s0 / w) | 0)) * W + X0 + (s0 % w)] >= dark) continue;
+      let sp = 0, n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, edge = false; const id = comps.length + 1;
+      lab[s0] = id; st[sp++] = s0;
+      while (sp) {
+        const p = st[--sp], x = p % w, y = (p - x) / w; n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx; if (!lab[j] && gray[(Y0 + yy) * W + X0 + xx] < dark) { lab[j] = id; st[sp++] = j; }
+        }
+      }
+      // 글자 한 자 크기만 남겨요: 벽·치수선·눈금처럼 길거나 큰 것, 창 밖으로 이어진 것, 점 같은 티끌은 빼요
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      comps.push({ x0: X0 + x0, y0: Y0 + y0, x1: X0 + x1, y1: Y0 + y1, n, glyph: !edge && n >= 4 && bw <= gmax && bh <= gmax && Math.max(bw, bh) >= 3 && Math.max(bw, bh) <= Math.min(bw, bh) * 6 });
+    }
+    const gs = comps.filter(c => c.glyph); if (!gs.length) return null;
+    const dist = c => Math.hypot(Math.max(0, c.x0 - qx, qx - c.x1), Math.max(0, c.y0 - qy, qy - c.y1));
+    const seed = gs.reduce((a, b) => dist(a) <= dist(b) ? a : b);
+    if (dist(seed) > reach) return null;
+    // 이웃한 글자를 이어요: 글자 사이 틈이 글자 크기보다 작고, 같은 줄(가로든 세로든)에 놓인 것만
+    const B = [seed.x0, seed.y0, seed.x1, seed.y1], inB = new Set([seed]); let n = 1;
+    const ch = Math.max(seed.x1 - seed.x0, seed.y1 - seed.y0) + 1;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const c of gs) {
+        if (inB.has(c)) continue;
+        const gx = Math.max(0, c.x0 - B[2], B[0] - c.x1), gy = Math.max(0, c.y0 - B[3], B[1] - c.y1);
+        const ox = Math.min(c.x1, B[2]) - Math.max(c.x0, B[0]), oy = Math.min(c.y1, B[3]) - Math.max(c.y0, B[1]);
+        const sameRow = gy === 0 && oy >= Math.min(c.y1 - c.y0, B[3] - B[1]) * .4, sameCol = gx === 0 && ox >= Math.min(c.x1 - c.x0, B[2] - B[0]) * .4;
+        if (!((sameRow && gx <= ch * .8) || (sameCol && gy <= ch * .8))) continue;
+        if (Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 > ch * 2.2) continue;
+        inB.add(c); n++; grew = true;
+        B[0] = Math.min(B[0], c.x0); B[1] = Math.min(B[1], c.y0); B[2] = Math.max(B[2], c.x1); B[3] = Math.max(B[3], c.y1);
+      }
+    }
+    return { box: B, n };
+  }
+  // 이미지에서 숫자를 눌렀을 때 고를 구간 후보. 돌려주는 값:
+  // { dir: 'h'|'v'|null (숫자 모양으로 본 방향), text: 숫자 덩어리 상자, cands: [{dir, pts:[[x,y],[x,y]], len}] (방향이 맞는 것 먼저), sure }
+  // sure가 false면 구간을 확정하지 말고 이용자에게 후보를 보여 주며 다시 골라 달라고 해요.
+  function snapPick(P, x, y, opt = {}) {
+    const base = Math.max(P.W, P.H) / 2000, dark = opt.dark || 160, tdark = Math.min(230, dark + 40);
+    if (!P.T) {
+      const T = new Uint8Array(P.W * P.H);
+      for (let yy = 0; yy < P.H; yy++) for (let xx = 0; xx < P.W; xx++) T[xx * P.H + yy] = P.gray[yy * P.W + xx];
+      P.T = { W: P.H, H: P.W, gray: T };
+    }
+    const t = textBlob(P, x, y, base, tdark);
+    if (!t) return { dir: null, text: null, cands: [], sure: false };
+    const [bx0, by0, bx1, by1] = t.box, tw = bx1 - bx0 + 1, th0 = by1 - by0 + 1, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+    const dir = tw >= th0 * 1.4 ? 'h' : th0 >= tw * 1.4 ? 'v' : null;
+    // Q에서 (qy 줄의) 글자 [s0,s1] 바깥 양쪽 눈금. 숫자는 두 눈금 가운데쯤에 있고, 글자보다 구간이 길어야 해요.
+    const along = (Q, s0, s1, qy, tlen) => {
+      const lim = Math.round(Math.max(Q.W, Q.H) * .45), mid = (s0 + s1) / 2;
+      for (const k of [30, 22, 16, 12, 9, 7, 5]) {
+        const th = Math.max(3, k * base);
+        const L = findTick(Q, s0 - 1, qy, th, -1, lim, dark), R = findTick(Q, s1 + 1, qy, th, 1, lim, dark);
+        if (L == null || R == null || !(R - L > th * 3 && R - L < Q.W * .8)) continue;
+        if (R - L < tlen * 1.3 || Math.abs(mid - (L + R) / 2) > (R - L) * .12) continue;
+        return { L, R };
+      }
+      return null;
+    };
+    const cands = [];
+    const h = along(P, bx0, bx1, cy, tw); if (h) cands.push({ dir: 'h', pts: [[h.L, cy], [h.R, cy]], len: h.R - h.L });
+    const v = along(P.T, by0, by1, cx, th0); if (v) cands.push({ dir: 'v', pts: [[cx, v.L], [cx, v.R]], len: v.R - v.L });
+    if (dir === 'v') cands.reverse();
+    return { dir, text: t.box, cands, sure: !!dir && cands.length > 0 && cands[0].dir === dir };
+  }
   async function readScale(hi, onStep, opt = {}) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
     const w = await worker('eng');
@@ -882,5 +966,5 @@ const MirijipAuto = (() => {
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     })));
   }
-  return { readScale, snapDim, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { readScale, snapDim, snapPick, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

@@ -66,5 +66,66 @@ for (const c of cases) {
     }
   }
 }
+
+// ---------- 2. 숫자 방향에 맞는 구간 고르기 (snapPick, 이미지 숫자 확인 화면이 쓰는 것) ----------
+// 2026-12-15 QA: 44A 페이지 전체 JPG에서 아래 치수 3720을 첫 번째로 누르면 가로 구간이 아니라 세로 구간이 잡혀
+// 집이 엉뚱한 크기가 됐어요. snapDim은 누른 점 높이에서 가로 눈금을 못 찾으면 방향을 따지지 않고 세로를 썼어요.
+// (숫자보다 조금 위, 벽과 숫자 사이를 누르면 '발코니 벽 아래 끝 ~ 숫자 윗부분'을 세로 구간으로 잡음)
+// 이 시험은 실제 그림(장항 44A 72dpi 페이지 JPG를 만들기 화면이 늘린 1960×2205 그림의 아래쪽)을 써요.
+const zlib = require('zlib');
+function loadFixture(name, W, H) {
+  const d = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', name)));
+  let i = 0; const tok = [];
+  while (tok.length < 4) { if (d[i] === 35) { while (d[i] !== 10) i++; i++; continue; } let t = ''; while (d[i] > 32) t += String.fromCharCode(d[i++]); i++; if (t) tok.push(t); }
+  const w = +tok[1], h = +tok[2], gray = new Uint8Array(W * H).fill(250);
+  gray.set(d.subarray(i, i + w * h), (H - h) * W);   // 위쪽(평면도 대부분)은 빼고 아래쪽만 담았어요
+  return { W, H, gray };
+}
+{
+  const P = loadFixture('jh44a-page72-bottom.pgm.gz', 1960, 2205);
+  // 원래 JPG(1361×936) 좌표 → 늘린 그림 좌표 (만들기 화면이 고른 집 부분: x 81.66, y 61.245, 폭 653.28, 높이 734.94)
+  const hi = (x, y) => [(x - 81.66) * 1960 / 653.28, (y - 61.245) * 2205 / 734.94];
+  const houseHi = (548 - 279) * 1960 / 653.28;   // 집 전체 폭 6740mm(3020+3720)의 그림 길이
+  const pickCases = [
+    // [이름, 누른 곳(원래 JPG 좌표), 숫자(mm), 기대: 'h'|'v' 확정 또는 'none'(확정하지 않음)]
+    ['아래 3720 가운데', 471, 678, 3720, 'h'],
+    ['아래 3720 왼쪽 끝', 464, 678, 3720, 'h'],
+    ['아래 3720 오른쪽 끝', 478, 678, 3720, 'h'],
+    ['아래 3720 조금 위', 470, 660, 3720, 'h'],
+    ['아래 3020 가운데', 341, 678, 3020, 'h'],
+    ['3720 위 벽과 숫자 사이(예전엔 세로 140px → 집 20m)', 470, 652, 3720, 'none'],
+    ['오른쪽 세로 1500', 590, 600, 1500, 'v'],
+    ['왼쪽 세로 1500', 232, 600, 1500, 'v'],
+    ['숫자 아닌 눈금', 399, 678, 0, 'none'],
+  ];
+  for (const [name, x, y, mm, want] of pickCases) {
+    const [hx, hy] = hi(x, y), r = A.snapPick(P, hx, hy, IMG), c = r.sure ? r.cands[0] : null;
+    let ok, note;
+    if (want === 'none') { ok = !r.sure; note = r.sure ? `${c.dir} 구간을 확정해 버림` : `확정 안 함(후보 ${r.cands.length}개)`; }
+    else {
+      ok = !!c && c.dir === want;
+      // 가로 치수면 그 구간으로 맞춘 축척으로 집 전체 폭(6740mm)을 재요. 완료 기준: 6.40~7.08m
+      if (ok && want === 'h') { const m = houseHi * mm / c.len / 1000; ok = m >= 6.40 && m <= 7.08; note = `가로 ${c.len.toFixed(0)}px → 집 폭 ${m.toFixed(2)}m`; }
+      else if (ok) { const m = c.len * 3720 / (147 * 1960 / 653.28) / 1000; ok = Math.abs(m - mm / 1000) < .15; note = `세로 ${c.len.toFixed(0)}px → ${m.toFixed(2)}m(도면 ${mm / 1000}m)`; }
+      else note = c ? `${c.dir} 구간으로 잡음` : `확정 못 함(숫자 ${r.text ? '찾음' : '못 찾음'}, 후보 ${r.cands.length}개)`;
+    }
+    if (!ok) fail++;
+    console.log(`${ok ? 'OK  ' : 'FAIL'} 실제 그림 · ${name} → ${note}`);
+  }
+}
+// 합성 그림: 옆에 세로로 적힌 숫자(그림을 돌린 것)는 세로 구간으로만 잡혀야 해요
+for (const c of cases) {
+  const { P, nums } = scene(c), T = new Uint8Array(P.W * P.H);
+  for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) T[x * P.H + y] = P.gray[y * P.W + x];
+  const R = { W: P.H, H: P.W, gray: T };
+  for (const n of nums) {
+    const h = A.snapPick(P, n.x, n.y, IMG), v = A.snapPick(R, n.y, n.x, IMG), want = n.v * c.pxPerMm;
+    const okH = h.sure && h.cands[0].dir === 'h' && Math.abs(h.cands[0].len / want - 1) < .05;
+    const okV = v.sure && v.cands[0].dir === 'v' && Math.abs(v.cands[0].len / want - 1) < .05;
+    if (!okH) fail++; if (!okV) fail++;
+    console.log(`${okH ? 'OK  ' : 'FAIL'} 합성 ${c.name} · 가로 숫자 ${n.v} → ${h.sure ? h.cands[0].dir + ' ' + h.cands[0].len.toFixed(1) + 'px' : '확정 못 함'} (정답 가로 ${want.toFixed(1)}px)`);
+    console.log(`${okV ? 'OK  ' : 'FAIL'} 합성 ${c.name} · 세로 숫자 ${n.v} → ${v.sure ? v.cands[0].dir + ' ' + v.cands[0].len.toFixed(1) + 'px' : '확정 못 함'} (정답 세로 ${want.toFixed(1)}px)`);
+  }
+}
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

@@ -112,10 +112,11 @@
         <circle cx="150" cy="28" r="16" fill="none" stroke="#2346c8" stroke-width="3"/><text x="150" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#2346c8">여기 누르기</text>
       </svg>
       <p>① 평면도 바깥의 <b>치수 숫자</b>(예: 3,800) 하나를 누르세요. 양 끝 눈금을 자동으로 찾아 파란 선으로 보여줘요.<br>② 그 숫자를 아래에 입력하세요.</p>
-      <p class="tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
+      <p class="tip" id="s3tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
       <div class="s3img" id="s3img" hidden><p class="tip" id="s3imgTip"></p><button class="btn whole" type="button" id="s3whole">페이지 전체 보기</button></div>
       <label class="field">그 구간의 길이 (mm)<input type="number" id="calMm" inputmode="numeric" placeholder="예: 3800" min="100" step="1"></label>
       <p class="msg" id="s3msg">두 점을 눌러주세요.</p>
+      <div class="s3pick" id="s3pick" hidden></div>
       <div class="nav"><button class="btn" data-go="2">이전</button><button class="btn primary" id="s3next" disabled>계속 만들기</button></div>
     </section>
 

@@ -157,12 +157,12 @@ async function makeImages(hiMax = HI_MAX) {
   const s = Math.min(1, PLAN_MAX / Math.max(hi.width, hi.height));
   const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
   const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
-  Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null });
+  Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null, planP: null, hb: null });
 }
 
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
-  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false });
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, pick: null, manual: false, hb: null, planP: null, calBad: '' });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -303,8 +303,13 @@ function s3Whole(on) {
   draw();
 }
 $('s3whole').onclick = () => s3Whole(!S.s3whole);
+let S3TIP = '';
 function failWhy(sc) {
   const el = $('s3why'); $('s3img').hidden = !!S.page; if (!S.page) s3Whole(false); else S.s3whole = false;
+  // 이미지: 누른 구간으로 잰 집 크기를 미리 보여 주고, 말이 안 되는 크기는 막는 데 써요 (S.plan 좌표의 벽 상자)
+  S.pick = null; S.manual = false; S.calBad = ''; S.hb = null; S.planP = null; renderPick();
+  if (!S3TIP) S3TIP = $('s3tip').innerHTML;
+  $('s3tip').innerHTML = S.page ? S3TIP : '파란 선이 엉뚱하면 아래 <b>두 점 직접 찍기</b>를 누르고, 숫자 구간의 <b>한쪽 끝 눈금</b>과 <b>반대쪽 끝 눈금</b>을 차례로 누르세요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.';
   if (S.page) { el.textContent = WHY_DEFAULT; return; }
   const n = (sc && sc.nums) || 0, size = `${S.src.width}×${S.src.height}`;
   el.textContent = n === 0
@@ -338,6 +343,17 @@ async function finishAuto() {
   S.busy = true; show('A');
   prog(2, 'run'); await tick();
   const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
+  // 이미지에서 직접 맞춘 축척으로 찾은 벽이 말이 안 되는 크기면(예: 0.8m × 0.9m) 결과를 만들지 않고 숫자 화면으로 돌아가요
+  if (!S.page && !S.scaleAuto) {
+    const d = wallSizeMm(A.wall, S.mmPerPx);
+    if (!d || !sizeOk(d)) {
+      prog(2, 'bad', '크기가 이상해요');
+      S.busy = false; S.A = null; S.mmPerPx = 0; S.cal = []; S.snapped = false; if (S.pick) S.pick.cands = [];
+      S.calBad = d ? `${RETRY} 고른 구간으로 재 보니 집이 약 ${m1(d[0])}m × ${m1(d[1])}m예요(보통 집은 가로·세로 3~20m). 치수 숫자를 다시 눌러 주세요.` : '고른 구간으로는 벽을 찾지 못했어요. 치수 숫자를 다시 눌러 주세요.';
+      show(3); calUpdate();
+      return;
+    }
+  }
   S.A = A; S.wall = A.wall.slice(); S.opens = A.opens.map(o => ({ ...o, rect: o.rect.slice() })); S.undo = [];
   const n = k => S.opens.filter(o => o.kind === k).length;
   prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
@@ -357,6 +373,12 @@ async function finishAuto() {
   summarize(); overlayDirty = true; draw();
 }
 
+// 벽 덩어리의 바깥 가로·세로(mm)
+function wallSizeMm(wall, mmPerPx) {
+  let x0 = S.W, y0 = S.H, x1 = -1, y1 = -1;
+  for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) if (wall[y * S.W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : [(x1 - x0 + 1) * mmPerPx, (y1 - y0 + 1) * mmPerPx];
+}
 const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)', misc: '기타 붙박이' };
 // 저장할 집 데이터 만들기 (요약과 저장이 같은 계산을 써요)
 function buildHouse(meta) {
@@ -458,6 +480,7 @@ function summarize() {
 const calMm = $('calMm');
 calMm.addEventListener('input', calUpdate);
 function calUpdate() {
+  if (!S.page) return calUpdateImg();
   const mm = +calMm.value, m = $('s3msg');
   S.mmPerPx = 0;
   if (S.cal.length < 2) { m.className = 'msg'; m.textContent = S.cal.length ? '두 번째 끝 눈금을 눌러주세요.' : '치수 숫자 하나를 눌러주세요.'; }
@@ -473,6 +496,88 @@ function calUpdate() {
   draw();
 }
 $('s3next').onclick = () => { S.scaleAuto = false; prog(1, 'ok', '직접 맞춤'); finishAuto(); };
+
+// ---------- 이미지: 숫자를 눌러 고른 구간을 확인받고, 말이 안 되는 크기는 막아요 ----------
+// (PDF는 위 calUpdate 그대로예요)
+const HOUSE_MIN = 3000, HOUSE_MAX = 20000;   // 집 가로·세로가 이 범위(mm) 밖이면 구간을 잘못 고른 것으로 봐요 (assess와 같은 기준)
+const DIR_KO = { h: '가로', v: '세로' };
+const RETRY = '구간을 잘못 골랐을 수 있어요. 파란 선이 숫자 구간과 맞는지 확인해 주세요.';
+// 이 축척이면 집(벽 덩어리)이 몇 mm × 몇 mm가 되는지: '벽 찾기'(analyze)와 같은 방법·같은 값으로 미리 재요
+function houseSizeMm(mmPerPx) {
+  if (!mmPerPx || !S.plan) return null;
+  const key = mmPerPx.toFixed(5);
+  if (S.hb && S.hb.key === key) return S.hb.d;
+  let d = null;
+  try {
+    if (!S.planP) S.planP = MirijipAuto.pixels(S.plan);
+    d = wallSizeMm(MirijipAuto.walls(S.planP, 60, 7, Math.round(2500 / mmPerPx), Math.round(600 / mmPerPx)), mmPerPx);
+  } catch (e) { console.warn(e); }
+  S.hb = { key, d }; return d;
+}
+const sizeOk = d => d[0] >= HOUSE_MIN && d[0] <= HOUSE_MAX && d[1] >= HOUSE_MIN && d[1] <= HOUSE_MAX;
+function calUpdateImg() {
+  const mm = +calMm.value, m = $('s3msg'), P = S.pick;
+  S.mmPerPx = 0;
+  const say = (cls, html) => { m.className = 'msg' + (cls ? ' ' + cls : ''); m.innerHTML = html; };
+  if (S.calBad && S.cal.length < 2) say('bad', S.calBad);
+  else if (S.manual && S.cal.length < 2) say('', S.cal.length ? '이제 <b>반대쪽 끝 눈금</b>을 눌러 주세요.' : '숫자 구간의 <b>한쪽 끝 눈금</b>을 눌러 주세요. (두 점 직접 찍기)');
+  else if (!S.manual && S.cal.length < 2) {
+    if (!P) say('', '치수 숫자 하나를 눌러 주세요.');
+    else if (!P.text) say('bad', '누른 곳에서 치수 숫자를 찾지 못했어요. 숫자 글자 <b>한가운데</b>를 다시 눌러 주세요. 숫자가 작아 잘 안 눌리면 <b>두 점 직접 찍기</b>로 양 끝 눈금을 차례로 누르세요.');
+    else if (!P.cands.length) say('bad', `숫자는 찾았지만 그 숫자 양옆의 끝 눈금을 찾지 못했어요. 다른 치수 숫자를 누르거나 <b>두 점 직접 찍기</b>를 써 주세요.`);
+    else say('warn', `어느 구간인지 확실하지 않아서 정하지 않았어요. 점선 후보 중 <b>누른 숫자의 양 끝 눈금을 잇는 것</b>을 아래에서 골라 주세요. 맞는 것이 없으면 다른 숫자를 눌러 주세요.`);
+  } else {
+    const px = Math.hypot(S.cal[1][0] - S.cal[0][0], S.cal[1][1] - S.cal[0][1]);
+    const what = S.snapped && P && P.cands[P.i] ? `파란 선으로 표시한 ${DIR_KO[P.cands[P.i].dir]} 구간` : '파란 선으로 이은 구간';
+    if (!(mm >= 100) || px <= 5) say('', `${what}이 누른 숫자 양옆의 끝 눈금까지인지 확인하고, 그 숫자(mm)를 입력해 주세요.`);
+    else {
+      const k = mm / px, d = houseSizeMm(k);
+      if (d && !sizeOk(d)) {
+        say('bad', `${RETRY} 이대로면 집이 약 ${m1(d[0])}m × ${m1(d[1])}m가 돼요(보통 집은 가로·세로 3~20m). 입력한 ${fmt(mm)}mm가 도면 숫자와 같은지도 봐 주세요. 숫자를 다시 누르거나 <b>두 점 직접 찍기</b>를 써 주세요.`);
+      } else {
+        S.mmPerPx = k;
+        say('ok', `${what}이 ${fmt(mm)}mm인가요? 맞으면 <b>계속 만들기</b>를 눌러 주세요.` + (d ? ` 집 크기는 약 ${m1(d[0])}m × ${m1(d[1])}m가 돼요.` : ''));
+      }
+    }
+  }
+  renderPick();
+  $('s3next').disabled = !S.mmPerPx;
+  draw();
+}
+// 구간 고르기 버튼: 후보가 여러 개면 후보마다, 고른 뒤에는 '구간 바꾸기'. 언제나 '두 점 직접 찍기'.
+function renderPick() {
+  const box = $('s3pick'), P = S.pick; box.innerHTML = '';
+  if (S.page) { box.hidden = true; return; }
+  const add = (text, on, pressed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = text; if (pressed != null) b.setAttribute('aria-pressed', pressed); b.onclick = on; box.appendChild(b); };
+  if (P && P.cands.length && !S.manual) {
+    if (S.cal.length < 2) P.cands.forEach((c, i) => add(`${'①②'[i]} ${DIR_KO[c.dir]} 구간 쓰기`, () => usePick(i)));
+    else if (P.cands.length > 1) add('구간 바꾸기', () => usePick((P.i + 1) % P.cands.length));
+  }
+  add(S.manual ? '숫자 눌러 자동으로 찾기' : '두 점 직접 찍기', () => { S.manual = !S.manual; S.cal = []; S.snapped = false; S.calBad = ''; if (S.manual) S.pick = null; calUpdate(); }, S.manual);
+  box.hidden = false;
+}
+function usePick(i) {
+  const P = S.pick; if (!P || !P.cands[i]) return;
+  P.i = i; S.cal = P.cands[i].pts.map(q => q.slice()); S.snapped = true; S.calBad = '';
+  calUpdate(); calMm.focus();
+}
+// 숫자 확인 화면에서 그림을 눌렀을 때 (이미지)
+function s3TapImg(b) {
+  S.calBad = '';
+  if (S.manual) { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); S.snapped = false; calUpdate(); return; }
+  let r = { cands: [], text: null, sure: false, dir: null };
+  try {
+    if (!S.hiP) S.hiP = MirijipAuto.pixels(S.hi);
+    const k = S.hi.width / S.W;
+    r = MirijipAuto.snapPick(S.hiP, b[0] * k, b[1] * k, IMG_TICK);
+    r.cands = r.cands.map(c => ({ dir: c.dir, pts: c.pts.map(q => [q[0] / k, q[1] / k]) }));
+    if (r.text) r.text = r.text.map(v => v / k);
+  } catch (e) { console.warn(e); }
+  S.pick = { ...r, i: 0 };
+  if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.pick = S.pick;
+  if (r.sure) usePick(0);
+  else { S.cal = []; S.snapped = false; calUpdate(); }
+}
 
 // ---------- PDF 글자 층에서 면적 표 읽기 ----------
 // 분양 팸플릿 PDF에는 '실별면적' 표가 글자로 들어 있는 경우가 많아요. 그림을 읽는 것보다 정확해요.
@@ -664,6 +769,18 @@ function draw() {
     return;
   }
   if (v === '3') {
+    const P = S.pick;
+    if (P && !S.page) {
+      // 찾은 숫자 덩어리(옅은 상자)와, 확정 전 후보(점선 + 번호)
+      if (P.text) { ctx.strokeStyle = 'rgba(35,70,200,.55)'; ctx.setLineDash([]); const t = P.text, pad = lw * 2; ctx.strokeRect(t[0] - pad, t[1] - pad, t[2] - t[0] + pad * 2, t[3] - t[1] + pad * 2); }
+      if (S.cal.length < 2) P.cands.forEach((c, i) => {
+        ctx.strokeStyle = '#e8590c'; ctx.setLineDash([lw * 4, lw * 3]); ctx.beginPath(); ctx.moveTo(...c.pts[0]); ctx.lineTo(...c.pts[1]); ctx.stroke(); ctx.setLineDash([]);
+        const mx = (c.pts[0][0] + c.pts[1][0]) / 2, my = (c.pts[0][1] + c.pts[1][1]) / 2, fs = Math.max(14, img.width / 60);
+        ctx.font = `800 ${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#e8590c';
+        const lx = c.dir === 'h' ? mx : mx + fs, ly = c.dir === 'h' ? my - fs : my;
+        ctx.strokeText('①②'[i], lx, ly); ctx.fillText('①②'[i], lx, ly); ctx.lineWidth = lw;
+      });
+    }
     ctx.strokeStyle = '#2346c8'; ctx.fillStyle = '#2346c8';
     S.cal.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.5, 0, 7); ctx.fill(); });
     if (S.cal.length === 2) { ctx.beginPath(); ctx.moveTo(...S.cal[0]); ctx.lineTo(...S.cal[1]); ctx.stroke(); }
@@ -703,6 +820,7 @@ cv.addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
   if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
   else if (v === '3' && S.s3whole) { s3Whole(false); }   // 전체 보기에서 누르면 집 부분 화면으로 돌아가요
+  else if (v === '3' && !S.page) s3TapImg(b);
   else if (v === '3') {
     // 숫자 근처를 한 번 누르면 그 치수선의 양 끝 눈금을 자동으로 찾아요. 못 찾으면 두 점을 직접 눌러요.
     let snap = null;
