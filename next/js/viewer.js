@@ -1613,16 +1613,8 @@ function closeWallEdit() { wallPop.hidden = true; wpG.clear(); wpCur = null; $('
 // 처음 만든 직후에는 자동으로 켜져서 도면과 맞는지 확인하게 하고, '확인 끝'을 누르면 그 뒤로는 저절로 안 켜져요.
 const dimG = new THREE.Group(); dimG.visible = false; scene.add(dimG);
 let dimOn = false;
-function spanAt(ax, x, y) {
-  const sol = SOLID(), at = ax === 'x' ? y : x, v0 = ax === 'x' ? x : y;
-  const solidAt = v => sol.some(q => ax === 'x' ? (v > q[0] && v < q[2] && at >= q[1] && at <= q[3]) : (v > q[1] && v < q[3] && at >= q[0] && at <= q[2]));
-  if (solidAt(v0)) return null;
-  const lo = ax === 'x' ? fr[0] : fr[1], hi = ax === 'x' ? fr[2] : fr[3];
-  const edge = (u, dir) => { const qs = sol.filter(q => ax === 'x' ? (u > q[0] && u < q[2] && at >= q[1] && at <= q[3]) : (u > q[1] && u < q[3] && at >= q[0] && at <= q[2])); if (!qs.length) return u; const i = ax === 'x' ? 0 : 1; return dir > 0 ? Math.min(...qs.map(q => q[i])) : Math.max(...qs.map(q => q[i + 2])); };
-  const m = dir => { for (let v = v0; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return edge(u, dir); } return null; };
-  const a = m(-1), b = m(1);
-  return a != null && b != null && b - a > 400 ? { from: a, to: b, len: Math.round(b - a), line: b, at } : null;
-}
+// 계산은 js/measure.js에 있어요 (만들기 화면 요약도 같은 값을 써요)
+const spanAt = (ax, x, y) => MirijipMeasure.spanAt(SOLID(), fr, ax, x, y);
 function dimLabel(txt) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 96;
   g.fillStyle = 'rgba(35,70,200,.95)'; g.beginPath(); g.roundRect(8, 16, 240, 64, 32); g.fill();
@@ -1635,14 +1627,9 @@ function buildDims() {
   rooms.forEach(r => {
     if (!r.posMm) return;
     ['x', 'y'].forEach(ax => {
-      const sp0 = spanAt(ax, r.posMm[0], r.posMm[1]); if (!sp0 || sp0.len > 15000) return;
+      const sp = MirijipMeasure.roomSpan(SOLID(), fr, r.posMm, ax); if (!sp) return;
+      const sp0 = sp.sp0;
       const k = ax + Math.round(sp0.from / 50) + ':' + Math.round(sp0.to / 50) + ':' + Math.round(sp0.at / 400); if (seen.has(k)) return; seen.add(k);
-      // 방 이름 글자와 겹치지 않게 치수선은 방 가운데에서 조금 비켜 그려요 (같은 길이를 재는 자리로만)
-      let sp = sp0;
-      for (const off of [650, -650, 450, -450]) {
-        const q = ax === 'x' ? spanAt('x', r.posMm[0], r.posMm[1] + off) : spanAt('y', r.posMm[0] - off, r.posMm[1]);
-        if (q && Math.abs(q.from - sp0.from) < 25 && Math.abs(q.to - sp0.to) < 25) { sp = q; break; }
-      }
       sp.name = r.name;
       const len = sp.len / 1000, c = (sp.from + sp.to) / 2, mat = new THREE.MeshBasicMaterial({ color: ACC, depthTest: false });
       const at3 = (v, a) => ax === 'x' ? [wx(v), wz(a)] : [wx(a), wz(v)];
