@@ -657,7 +657,8 @@ const MirijipAuto = (() => {
       const dy = (b.y - a.y) * mmPerPx, dx = Math.abs(b.x - a.x) * mmPerPx, both = a.name + b.name;
       if (dy > 80 && dy < 650 && dx < 450 && ROOM_WORDS.includes(both)) { a.name = both; a.y = (a.y + b.y) / 2; b.gone = true; }
     }
-    ocr = ocr.filter(r => !r.gone).map(r => r.name === '실외기실' ? { ...r, name: '실외기' } : r);
+    // 읽은 이름은 줄이지 않고 도면 표기 그대로 써요(예전에는 '실외기실'을 '실외기'로 줄였는데, 3D에서 잘린 이름처럼 보였어요)
+    ocr = ocr.filter(r => !r.gone);
     for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) bar.fill(1, y * W + o.rect[0], y * W + o.rect[2]);
     // 벽 사이 머리카락만 한 틈으로 방이 이어지지 않게 벽을 살짝 두껍게 봐요
     const rr = Math.max(1, Math.round(40 / mmPerPx));
