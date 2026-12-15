@@ -17,6 +17,7 @@ const S = {
   tool4: 'add', tool5: 'window', pendingRoom: null, busy: false
 };
 const SECTIONS = ['1', '2', 'A', '3', '4', '5'];
+S.cmp = 'mix'; S.cmpA = .8;
 const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
 const fmt = v => Math.round(v).toLocaleString('ko-KR');
 const m1 = v => (v / 1000).toFixed(1);
@@ -161,7 +162,7 @@ async function makeImages(hiMax = HI_MAX) {
 
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
-  Object.assign(S, { A: null, mmPerPx: 0, cal: [] });
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -204,6 +205,7 @@ async function runAuto(userCrop) {
       }
     }
     if (sc.ok) {
+      S.scaleAuto = true;
       S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
       prog(1, 'ok', `숫자 ${sc.used}개 확인`);
     } else {
@@ -345,21 +347,91 @@ async function finishAuto() {
 }
 
 const KIND = { tub: '욕조', toilet: '변기', basin: '세면대', counter: '주방 조리대', tall: '키 큰 장', cabinet: '수납장', shaft: '설비 공간(PS·AD)', misc: '기타 붙박이' };
+// 저장할 집 데이터 만들기 (요약과 저장이 같은 계산을 써요)
+function buildHouse(meta) {
+  const house = MirijipAuto.toHouse({ ...S.A, wall: S.wall, opens: S.opens }, S.mmPerPx, S.rooms, meta);
+  applyAreaTable(house, S.table);
+  let ms = [];
+  // 확장한 방: 늘어난 넓이 = 3D 벽으로 잰 방 넓이(공고 규칙) − PDF 표의 확장 전 면적.
+  // 점선만 보고 깊이를 짐작하는 것보다 정확해서, 둘이 크게 다르지 않으면 이 값을 써요.
+  try {
+    ms = MirijipMeasure.measure(house);
+    house.rooms.forEach((r, i) => {
+      const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
+      const e = m.legalM2 - r.areaM2;
+      if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .35) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
+    });
+  } catch (e) { console.warn(e); }
+  return { house, ms };
+}
+const formMeta = () => ({ name: $('hName').value.trim(), complex: $('hComplex').value.trim(), ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null });
+
+// ---------- 결과 믿을 만한지 솔직하게 알려주기 ----------
+// 틀린 결과로 가구를 놓지 않게, 의심스러운 점을 모아 보여줘요. 하나라도 있으면 '불안' 판정이에요.
+function assess(house, ms) {
+  const out = [], rooms = house.rooms || [];
+  if (!S.scaleAuto) out.push('도면 치수를 자동으로 읽지 못해서, 직접 알려 주신 숫자로 크기를 맞췄어요. 누른 치수선과 숫자가 맞는지 확인해 주세요.');
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  (house.walls || []).forEach(w => { x0 = Math.min(x0, w[0]); y0 = Math.min(y0, w[1]); x1 = Math.max(x1, w[2]); y1 = Math.max(y1, w[3]); });
+  const W = (x1 - x0) / 1000, H = (y1 - y0) / 1000;
+  if (!(W > 0 && H > 0)) out.push('벽을 거의 찾지 못했어요.');
+  else if (W < 3 || W > 20 || H < 3 || H > 20) out.push(`집 크기가 ${W.toFixed(1)}m × ${H.toFixed(1)}m로, 보통 집 크기(가로·세로 3~20m)를 벗어나요. 집 부분이나 크기 맞춤이 잘못됐을 수 있어요.`);
+  else if (W * H > 200 || W * H < 15) out.push(`집 바깥 크기가 약 ${Math.round(W * H)}㎡로 보통 집보다 너무 ${W * H > 200 ? '넓어요' : '좁아요'}. 크기 맞춤이 잘못됐을 수 있어요.`);
+  if (!rooms.length) out.push('방 이름을 하나도 읽지 못했어요.');
+  else {
+    const noName = rooms.filter(r => /^방\s*\d*$/.test(r.name));
+    if (noName.length) out.push(`이름을 읽지 못한 방이 ${noName.length}곳 있어요('방'으로 표시). 어느 방인지 확인해 주세요.`);
+    const cnt = {}; rooms.forEach(r => { if (!/^방\s*\d*$/.test(r.name)) cnt[r.name] = (cnt[r.name] || 0) + 1; });
+    const dup = Object.keys(cnt).filter(k => cnt[k] > 1);
+    if (dup.length) out.push(`같은 이름의 방이 두 번 이상 나왔어요: ${dup.join(', ')}. 방 사이 벽이나 이름을 잘못 읽었을 수 있어요.`);
+    if (!rooms.some(r => /욕실|화장실/.test(r.name))) out.push('욕실을 찾지 못했어요.');
+    if (!rooms.some(r => /거실|침실|안방/.test(r.name))) out.push('거실이나 침실을 찾지 못했어요.');
+    // 실외기실·발코니는 도면에서 바깥으로 트여 그려지는 일이 많아서(환기 창살) 빼고 봐요
+    const open = rooms.filter((r, i) => ms.length && !ms[i] && !/실외기|발코니/.test(r.name));
+    if (open.length) out.push(`벽으로 닫히지 않은 것 같은 곳이 있어요: ${open.map(r => r.name).join(', ')}. 벽이나 창문을 놓쳤을 수 있어요.`);
+  }
+  return { W, H, issues: out };
+}
+
 function summarize() {
   if (!S.A) return;
-  const bb = S.A.bb, k = S.mmPerPx;
-  $('sumHead').textContent = `다 만들었어요! 집 크기는 약 ${m1((bb[2] - bb[0]) * k)}m × ${m1((bb[3] - bb[1]) * k)}m예요.`;
+  let built; try { built = buildHouse(formMeta()); } catch (e) { console.warn(e); }
+  const house = built && built.house, ms = (built && built.ms) || [];
+  const A = house ? assess(house, ms) : { W: 0, H: 0, issues: ['결과를 확인하지 못했어요.'] };
+  S.risky = A.issues.length > 0;
+  const head = $('sumHead');
+  if (S.risky) {
+    head.className = 'msg warn'; head.textContent = '인식이 불안한 부분이 있어요. 평면도와 맞는지 꼭 확인해 주세요.';
+  } else {
+    head.className = 'msg ok'; head.textContent = `다 만들었어요! 집 크기는 약 ${A.W.toFixed(1)}m × ${A.H.toFixed(1)}m예요.`;
+  }
+  const rl = $('riskList'); rl.innerHTML = '';
+  A.issues.forEach(t => { const li = document.createElement('li'); li.textContent = t; rl.appendChild(li); });
+  $('sumRisk').hidden = !S.risky;
+  $('goBtn').hidden = S.risky; $('escape').hidden = !S.risky;
   const n = kd => S.opens.filter(o => o.kind === kd).length;
   const cnt = {}; S.A.fx.forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });
   const fx = Object.keys(KIND).filter(kd => cnt[kd]).map(kd => KIND[kd] + (cnt[kd] > 1 ? ' ' + cnt[kd] : '')).join(', ');
   const rows = [
+    ...(S.risky && A.W > 0 ? [['집 크기', `약 ${A.W.toFixed(1)}m × ${A.H.toFixed(1)}m`]] : []),
     ['창문', n('window') + '개'], ['문', n('door') + n('entry') + '개'],
     ['붙박이 설비', fx || '찾지 못했어요'],
     ...(S.table ? [['PDF 면적 표', `방 ${S.rooms.filter(r => r.fromPdf).length}곳 면적을 표에서 가져왔어요`]] : []),
-    ['방', S.rooms.length ? S.rooms.length + '곳 · ' + S.rooms.map(r => r.name).join(', ') + ' (면적은 3D 화면 표에서 확인해요)' : '이름을 읽지 못했어요']
+    ['방', S.rooms.length ? S.rooms.length + '곳' : '이름을 읽지 못했어요']
   ];
   const ul = $('sumList'); ul.innerHTML = '';
   rows.forEach(([a, b]) => { const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span'); s.textContent = a; t.textContent = b; t.style.textAlign = 'right'; li.append(s, t); ul.appendChild(li); });
+  // 방마다 안쪽 가로×세로: 3D의 '전체 치수' 숫자와 같은 계산(js/measure.js roomSpan)이에요
+  if (house) {
+    const sol = MirijipMeasure.solids(house), fr = house.floor.rectMm, m2 = v => (v / 1000).toFixed(2);
+    house.rooms.forEach(r => {
+      if (!r.posMm) return;
+      const a = MirijipMeasure.roomSpan(sol, fr, r.posMm, 'x'), b = MirijipMeasure.roomSpan(sol, fr, r.posMm, 'y');
+      const li = document.createElement('li'), s = document.createElement('span'), t = document.createElement('span');
+      li.className = 'sub'; s.textContent = r.name; t.textContent = a && b ? `안쪽 ${m2(a.len)} × ${m2(b.len)}m` : '크기를 재지 못했어요'; t.style.textAlign = 'right';
+      li.append(s, t); ul.appendChild(li);
+    });
+  }
 }
 
 // ---------- 숫자를 못 읽었을 때: 직접 축척 ----------
@@ -380,7 +452,7 @@ function calUpdate() {
   $('s3next').disabled = !S.mmPerPx;
   draw();
 }
-$('s3next').onclick = () => { prog(1, 'ok', '직접 맞춤'); finishAuto(); };
+$('s3next').onclick = () => { S.scaleAuto = false; prog(1, 'ok', '직접 맞춤'); finishAuto(); };
 
 // ---------- PDF 글자 층에서 면적 표 읽기 ----------
 // 분양 팸플릿 PDF에는 '실별면적' 표가 글자로 들어 있는 경우가 많아요. 그림을 읽는 것보다 정확해요.
@@ -462,21 +534,7 @@ $('saveForm').onsubmit = async e => {
   const m = $('saveMsg');
   try {
     m.className = 'msg'; m.textContent = '저장하는 중이에요…';
-    const house = MirijipAuto.toHouse({ ...S.A, wall: S.wall, opens: S.opens }, S.mmPerPx, S.rooms, {
-      name: $('hName').value.trim(), complex: $('hComplex').value.trim(),
-      ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null
-    });
-    applyAreaTable(house, S.table);
-    // 확장한 방: 늘어난 넓이 = 3D 벽으로 잰 방 넓이(공고 규칙) − PDF 표의 확장 전 면적.
-    // 점선만 보고 깊이를 짐작하는 것보다 정확해서, 둘이 크게 다르지 않으면 이 값을 써요.
-    try {
-      const ms = MirijipMeasure.measure(house);
-      house.rooms.forEach((r, i) => {
-        const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
-        const e = m.legalM2 - r.areaM2;
-        if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .35) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
-      });
-    } catch (e) { console.warn(e); }
+    const { house } = buildHouse(formMeta());
     const [x0, y0, x1, y1] = house.floor.cropPx;
     const fl = document.createElement('canvas'); fl.width = x1 - x0; fl.height = y1 - y0;
     fl.getContext('2d').drawImage(S.plan, x0, y0, fl.width, fl.height, 0, 0, fl.width, fl.height);
@@ -490,6 +548,24 @@ $('saveForm').onsubmit = async e => {
     m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.';
   }
 };
+
+// ---------- 결과 확인: 원본과 겹쳐 보기 · 불안할 때 고르는 길 ----------
+let flipT = null;
+function setCmp(m) {
+  S.cmp = m;
+  document.querySelectorAll('#cmpBar [data-cmp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cmp === m));
+  $('cmpA').disabled = m !== 'mix'; draw();
+}
+function stopFlip() { if (flipT) { clearInterval(flipT); flipT = null; $('cmpFlip').setAttribute('aria-pressed', false); $('cmpFlip').textContent = '▶ 번갈아 보기'; } }
+document.querySelectorAll('#cmpBar [data-cmp]').forEach(b => b.onclick = () => { stopFlip(); setCmp(b.dataset.cmp); });
+$('cmpA').oninput = e => { S.cmpA = +e.target.value / 100; if (S.cmp !== 'mix') setCmp('mix'); else draw(); };
+$('cmpFlip').onclick = () => {
+  if (flipT) { stopFlip(); setCmp('mix'); return; }
+  $('cmpFlip').setAttribute('aria-pressed', true); $('cmpFlip').textContent = '■ 멈추기';
+  setCmp('orig'); flipT = setInterval(() => { if (S.view !== 'A') return stopFlip(); setCmp(S.cmp === 'orig' ? 'res' : 'orig'); }, 900);
+};
+$('escPdf').onclick = () => { stopFlip(); show(1); $('file').click(); };
+$('escArea').onclick = () => { stopFlip(); show(2); };
 
 // ---------- 직접 고치기: 벽 ----------
 function paintRect(r, v) {
@@ -574,7 +650,13 @@ function draw() {
   }
   if (!S.A) return;
   if (overlayDirty) buildOverlay();
+  // 결과 확인 화면: 원본만 / 겹쳐 보기(진하기 조절) / 결과만
+  const cmp = v === 'A' ? S.cmp : 'mix';
+  if (cmp === 'orig') return;
+  if (cmp === 'res') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, img.width, img.height); }
+  ctx.globalAlpha = cmp === 'res' ? 1 : (v === 'A' ? S.cmpA : 1);
   ctx.drawImage(overlay, 0, 0);
+  ctx.globalAlpha = 1;
   if (drag && drag.rect) {
     const r = drag.rect;
     ctx.fillStyle = v === '4' ? (S.tool4 === 'add' ? 'rgba(230,40,40,.5)' : 'rgba(255,255,255,.75)') : 'rgba(30,120,240,.5)';

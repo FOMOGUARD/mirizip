@@ -89,6 +89,32 @@ const MirijipMeasure = (() => {
     if (typeof window !== 'undefined' && window.MIRIJIP_DEBUG || typeof process !== 'undefined' && process.env.MDBG) measure.dbg = { W, H, bar, cut, out, lab };
     return res;
   }
-  return { measure };
+  // ---------- 방 안쪽 가로·세로 (3D '전체 치수' 숫자) ----------
+  // 만들기 화면 요약과 3D 치수 숫자가 서로 다르지 않게, 둘 다 이 계산을 써요.
+  // 방 이름 자리에서 가로(x)·세로(y)로 가다가 벽·창·문에 닿는 곳까지의 길이(mm)예요.
+  function solids(house) {
+    return (house.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20)
+      .concat((house.windows || []).map(w => w.rectMm), (house.doors || []).map(d => d.rectMm), (house.entryDoors || []).map(d => d.rectMm));
+  }
+  function spanAt(sol, fr, ax, x, y) {
+    const at = ax === 'x' ? y : x, v0 = ax === 'x' ? x : y;
+    const solidAt = v => sol.some(q => ax === 'x' ? (v > q[0] && v < q[2] && at >= q[1] && at <= q[3]) : (v > q[1] && v < q[3] && at >= q[0] && at <= q[2]));
+    if (solidAt(v0)) return null;
+    const lo = ax === 'x' ? fr[0] : fr[1], hi = ax === 'x' ? fr[2] : fr[3];
+    const edge = (u, dir) => { const qs = sol.filter(q => ax === 'x' ? (u > q[0] && u < q[2] && at >= q[1] && at <= q[3]) : (u > q[1] && u < q[3] && at >= q[0] && at <= q[2])); if (!qs.length) return u; const i = ax === 'x' ? 0 : 1; return dir > 0 ? Math.min(...qs.map(q => q[i])) : Math.max(...qs.map(q => q[i + 2])); };
+    const m = dir => { for (let v = v0; v > lo && v < hi; v += dir * 5) if (solidAt(v)) { let u = v; while (solidAt(u - dir)) u -= dir; return edge(u, dir); } return null; };
+    const a = m(-1), b = m(1);
+    return a != null && b != null && b - a > 400 ? { from: a, to: b, len: Math.round(b - a), line: b, at } : null;
+  }
+  // 방 하나의 한 방향 치수: 이름 글자와 겹치지 않게 조금 비켜서 재되, 같은 길이를 재는 자리로만 비켜요
+  function roomSpan(sol, fr, pos, ax) {
+    const sp0 = spanAt(sol, fr, ax, pos[0], pos[1]); if (!sp0 || sp0.len > 15000) return null;
+    for (const off of [650, -650, 450, -450]) {
+      const q = ax === 'x' ? spanAt(sol, fr, 'x', pos[0], pos[1] + off) : spanAt(sol, fr, 'y', pos[0] - off, pos[1]);
+      if (q && Math.abs(q.from - sp0.from) < 25 && Math.abs(q.to - sp0.to) < 25) return { ...q, sp0 };
+    }
+    return { ...sp0, sp0 };
+  }
+  return { measure, solids, spanAt, roomSpan };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipMeasure;
