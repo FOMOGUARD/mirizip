@@ -773,18 +773,23 @@ ceil.rotation.x = Math.PI / 2; ceil.position.y = H; ceil.visible = false; scene.
 const lamp = new THREE.PointLight(0xfff3e0, 0, 8, 2); scene.add(lamp);
 
 // 방 이름표
+// 둘째 줄(넓이)도 읽기 쉽게 이름과 비슷한 크기·굵기로 써요
+const LBL_NAME = 64, LBL_AREA = 54, LBL_NOTE = 40;
 function label(lines, scale) {
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 512; c.height = lines[2] ? 250 : lines[1] ? 200 : 120;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(255,255,255,.92)';
   // 긴 이름도 잘리지 않게 칸(490px)에 맞춰 글씨 크기를 줄여요
   const fit = (t, w, px) => { let k = px; x.font = `${w} ${k}px "Noto Sans KR",sans-serif`; while (k > 18 && x.measureText(t).width > 470) { k -= 2; x.font = `${w} ${k}px "Noto Sans KR",sans-serif`; } };
-  fit(lines[0], 800, 64); x.fillStyle = '#1b1d1f';
+  // 글자가 실제로 차지하는 가로 길이(화면에서 이름표끼리 겹치는지 볼 때 써요)
+  let tw = 0; const wid = t => { tw = Math.max(tw, x.measureText(t).width + 16); };
+  fit(lines[0], 800, LBL_NAME); x.fillStyle = '#1b1d1f'; wid(lines[0]);
   x.strokeText(lines[0], 256, 58); x.fillText(lines[0], 256, 58);
-  if (lines[1]) { fit(lines[1], 500, 46); x.strokeText(lines[1], 256, 140); x.fillStyle = '#2346c8'; x.fillText(lines[1], 256, 140); }
-  if (lines[2]) { fit(lines[2], 500, 32); x.strokeText(lines[2], 256, 212); x.fillStyle = '#5b6170'; x.fillText(lines[2], 256, 212); }
+  if (lines[1]) { fit(lines[1], 700, LBL_AREA); wid(lines[1]); x.strokeText(lines[1], 256, 140); x.fillStyle = '#2346c8'; x.fillText(lines[1], 256, 140); }
+  if (lines[2]) { fit(lines[2], 500, LBL_NOTE); wid(lines[2]); x.strokeText(lines[2], 256, 212); x.fillStyle = '#5b6170'; x.fillText(lines[2], 256, 212); }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
-  s.scale.set(scale, scale * c.height / c.width, 1); return s;
+  s.scale.set(scale, scale * c.height / c.width, 1);
+  s.userData.main = { map: t, fill: Math.min(1, tw / c.width), ratio: c.height / c.width }; return s;
 }
 const labels = new THREE.Group(); scene.add(labels);
 function makeLabels() {
@@ -794,8 +799,58 @@ function makeLabels() {
     const F = FACTS.rooms[ri] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
     const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : nowArea(r);
     const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
-    s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); labels.add(s);
+    s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); s.userData.big = now || 0; s.userData.name = r.name;
+    // 좁은 곳에서 이웃 이름표와 겹칠 때 쓰는 이름만 있는 작은 이름표
+    const m = label([r.name], s.scale.x); s.userData.mini = m.userData.main; m.material.dispose();
+    s.userData.base = s.scale.x; labels.add(s);
   });
+  try { labelDepth(); } catch (e) { }   // 처음 만들 때는 아직 보기 모드가 정해지기 전이라 건너뛰어요
+}
+// 전체 보기에서 이름표가 벽·붙박이장에 가려 '발코니'가 '코니'로 잘려 보이지 않게, 이름표를 늘 맨 앞에 그려요.
+// 1·3인칭에서는 벽 너머 방 이름이 비쳐 보이면 헷갈리니 예전처럼 벽에 가려지게 둬요.
+function labelDepth() { labels.children.forEach(s => { s.material.depthTest = mode !== 'ov'; s.renderOrder = mode === 'ov' ? 10 : 0; s.center.set(.5, .5); if (s.userData.main) { useLabel(s, s.userData.main); s.scale.set(s.userData.base, s.userData.base * s.userData.main.ratio, 1); } }); }
+// 전체 보기 이름표 크기: 멀리서도 이름이 최소 lblMin()(글자 높이), 가까이 당겨도 LBL_MAX_PX를 넘지 않게 맞추고,
+// 이름표끼리 겹치면 작은 방 이름표를 위·아래로 비켜 놓고, 화면 가장자리에 걸리면 안쪽으로 당겨요.
+const LBL_MAX_PX = 26, LBL_TIGHT_PX = 12;   // TIGHT: 좁은 곳에서 이웃과 겹칠 때만 쓰는 가장 작은 글자
+const lblMin = () => MOB.matches ? 16 : 18;   // 이름 글자 최소 높이(px): 휴대폰 16, 큰 화면 18
+const lv = new THREE.Vector3();
+function useLabel(sp, v) { if (sp.material.map !== v.map) { sp.material.map = v.map; sp.material.needsUpdate = true; } sp.userData.cur = v; }
+function sizeLabels() {
+  if (mode !== 'ov' || !labels.visible) return;
+  const W = view.clientWidth, Hh = view.clientHeight, f = camera.projectionMatrix.elements[5] * Hh / 2, placed = [], lmin = lblMin();
+  const list = labels.children.map(sp => {
+    sp.getWorldPosition(lv); const p = lv.clone().project(camera); lv.applyMatrix4(camera.matrixWorldInverse);
+    // 이름 글자 높이 = 이름표 너비 × 64/512. 이 높이가 lblMin()~LBL_MAX_PX 안에 들게 키우거나 줄여요
+    const ppm = f / Math.max(.1, -lv.z), nat = sp.userData.base * ppm * LBL_NAME / 512;
+    const wpx = sp.userData.base * ppm * Math.max(lmin, Math.min(LBL_MAX_PX, nat)) / nat;   // 이름표 전체 너비(px)
+    return { sp, wpx, x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * Hh, off: p.z > 1, ppm };
+  }).sort((a, b) => b.sp.userData.big - a.sp.userData.big);
+  const setL = (L, v, x, y, s1) => { const sp = L.sp, wp = L.wpx * s1, w = wp / L.ppm; useLabel(sp, v); sp.scale.set(w, w * v.ratio, 1); sp.center.set(.5 - (x - L.x) / wp, .5 + (y - L.y) / (wp * v.ratio)); };
+  const hit = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 3 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 1;
+  const OFFS = [[0, 0], [0, -.7], [0, .7], [-.5, 0], [.5, 0], [-.5, -.7], [.5, -.7], [-.5, .7], [.5, .7], [0, -1.4], [0, 1.4]];
+  // 이름표 하나를 v(넓이까지/이름만) 모양, s1 배율로 (x,y) 둘레에서 안 겹치는 자리에 둬 봐요. 화면 가장자리(위 버튼 줄 62px 포함) 안으로 당겨요
+  const tryAt = (L, v, s1, others) => {
+    const w = L.wpx * s1 * v.fill, h = L.wpx * s1 * v.ratio, cx = x => Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x)), cy = y => Math.max(62 + h / 2, Math.min(Hh - h / 2 - 4, y));
+    for (const [dx, dy] of OFFS) { const c = { x: cx(L.x + dx * w), y: cy(L.y + dy * h), w, h, v, s1, L }; if (!others.some(q => hit(c, q))) return c; }
+    return null;
+  };
+  const shown = list.filter(L => !(L.off || L.x < 0 || L.x > W || L.y < 0 || L.y > Hh));
+  list.forEach(L => { if (!shown.includes(L)) setL(L, L.sp.userData.main, L.x, L.y, 1); });   // 방이 화면 밖이면 그대로
+  // 1) 먼저 방 이름만: 넓은 방부터 이름만 있는 이름표를 겹치지 않게 놓고, 자리가 없으면 글자를 LBL_TIGHT_PX까지 줄여요
+  for (const L of shown) {
+    const tight = Math.min(1, LBL_TIGHT_PX / (L.wpx * LBL_NAME / 512)), v = L.sp.userData.mini;
+    let c = tryAt(L, v, 1, placed) || tryAt(L, v, tight, placed);
+    if (!c) { c = tryAt(L, v, tight, []); c.crowded = true; }
+    c.name = L.sp.userData.name; placed.push(c);
+  }
+  // 2) 이름이 다 놓인 뒤, 넓이 줄까지 들어갈 자리가 있는 방만 넓이까지 적힌 이름표로 바꿔요(이름이 넓이에 가려지지 않게)
+  placed.forEach((c, i) => {
+    if (c.crowded || c.s1 < 1) return;
+    const others = placed.filter((q, j) => j !== i), m = tryAt(c.L, c.L.sp.userData.main, 1, others);
+    if (m) { m.name = c.name; placed[i] = m; }
+  });
+  placed.forEach(c => setL(c.L, c.v, c.x, c.y, c.s1));
+  labels.userData.rects = placed;
 }
 makeLabels();
 if (document.fonts) document.fonts.ready.then(makeLabels);
@@ -971,7 +1026,7 @@ function setMode(m) {
   orbit.enabled = m === 'ov'; camera.fov = m === 'fp' ? who.fov : 60; camera.updateProjectionMatrix();
   ceil.visible = m === 'fp' && !low; showAvatar(); showAll(); lamp.intensity = m === 'ov' ? 0 : .75; sun.intensity = m === 'ov' ? .7 : .3; hemi.intensity = m === 'ov' ? .65 : .6;
   joy.hidden = !(coarse && m !== 'ov');
-  labels.children.forEach(s => s.material.opacity = m === 'fp' ? .85 : 1); placeLabels(); labels.children.forEach(sp => { if (!sp.userData.s) sp.userData.s = sp.scale.clone(); sp.scale.copy(sp.userData.s).multiplyScalar(m === 'fp' ? .5 : 1); });
+  labels.children.forEach(s => s.material.opacity = m === 'fp' ? .85 : 1); labelDepth(); placeLabels(); labels.children.forEach(sp => sp.scale.multiplyScalar(m === 'fp' ? .5 : 1));   // labelDepth가 원래 크기로 되돌린 뒤 1인칭은 반으로
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[m]) + (m !== 'ov' && who.hint ? ' · ' + who.hint : '');
   cv.focus();
 }
@@ -989,6 +1044,11 @@ function placeLabels() { labels.position.y = mode === 'fp' ? .6 : mode === 'tp' 
 let doorsOn_ = true;
 function setDoors(on) { showAll(); doorsOn_ = on; tDoor.setAttribute('aria-pressed', !on); doorG.visible = on; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = on && !low; }); try { refreshF(); } catch (e) { } }
 const tDoor = $('t-door'); tDoor.onclick = () => setDoors(!doorsOn_);
+// 방 이름 숨기기: 가구를 놓을 때 이름표가 방해되면 끌 수 있어요(이 기기에 기억해요)
+const tLbl = $('t-lbl'), LBLKEY = 'mirijip-labels-off';
+function setLabels(on) { labels.visible = on; tLbl.setAttribute('aria-pressed', !on); try { on ? localStorage.removeItem(LBLKEY) : localStorage.setItem(LBLKEY, '1'); } catch (e) { } }
+tLbl.onclick = () => setLabels(!labels.visible);
+try { if (localStorage.getItem(LBLKEY)) setLabels(false); } catch (e) { }
 // 발코니 확장 부분: 기본은 확장된 집 그대로 보여주고, 누르면 늘어난 바닥을 색칠하고 확장 전 경계(점선)를 보여줘요
 const extG = new THREE.Group(); extG.visible = false; scene.add(extG);
 (house.extZones || []).forEach(z => {
@@ -1008,6 +1068,7 @@ const extG = new THREE.Group(); extG.visible = false; scene.add(extG);
 const tExt = $('t-ext');
 if (house.extZones && house.extZones.length) { tExt.hidden = false; tExt.onclick = () => { extG.visible = !extG.visible; tExt.setAttribute('aria-pressed', extG.visible); }; }
 if (params.get('ext') === '1' && house.extZones && house.extZones.length) { extG.visible = true; tExt.setAttribute('aria-pressed', true); }
+labelDepth();
 btn.ov.onclick = () => setMode('ov'); btn.fp.onclick = () => setMode('fp'); btn.tp.onclick = () => setMode('tp');
 tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => setLow(!low);
 hintEl.innerHTML = HINTS.ov;
@@ -1798,7 +1859,7 @@ function declutterDims() {
   if (!dimOn) return;
   const W = cv.clientWidth, Hh = cv.clientHeight, boxes = [];
   const sps = dimG.children.filter(o => o.isSprite).sort((a, b) => b.userData.len - a.userData.len);
-  const lb = labels.children.filter(o => o.visible).map(o => { o.getWorldPosition(dimTmp).project(camera); return [(dimTmp.x + 1) / 2 * W, (1 - dimTmp.y) / 2 * Hh]; });
+  const lb = labels.children.filter(o => o.visible && labels.visible).map(o => { o.getWorldPosition(dimTmp).project(camera); return [(dimTmp.x + 1) / 2 * W, (1 - dimTmp.y) / 2 * Hh]; });
   sps.forEach(s => {
     s.getWorldPosition(dimTmp); const d = dimTmp.distanceTo(camera.position); dimTmp.project(camera);
     const x = (dimTmp.x + 1) / 2 * W, y = (1 - dimTmp.y) / 2 * Hh, hh = Hh * .0375 / 2 * .7, hw = hh * 2.7;
@@ -2034,6 +2095,6 @@ function clearView() {
 (function tick() {
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') orbit.update(); else step(dt);
-  placeTool(); declutterDims(); renderer.render(scene, camera); requestAnimationFrame(tick);
+  sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); requestAnimationFrame(tick);
 })();
 })();
