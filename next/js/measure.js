@@ -187,6 +187,68 @@ const MirijipMeasure = (() => {
     }));
     return { rooms: out, groups, lines };
   }
-  return { measure, cleanWalls, solids, spanAt, roomSpan, facts };
+  // ---------- 방 하나가 틀어진 결과 찾기 (만들기 결과의 '불안한 부분' 목록) ----------
+  // 집 전체 크기는 맞아도 방 하나만 크게 잘못 잡히는 경우(벽·문을 놓쳐 옆 공간이 섞이는 등)를 잡아요.
+  // 기준값은 국내 아파트·LH 평면(전용 30~135㎡)에서 흔한 크기에 넉넉한 여유를 둔 값이에요.
+  // 정상 샘플(창릉 55A·B·C, 성남금토 55A~F, 장항 44A PDF·이미지)에서는 하나도 걸리지 않는 것을 확인했어요.
+  const ROOM_RULES = [
+    // re: 방 이름, max: 방 하나로 이보다 크면 이상(㎡, 벽 안쪽), small: 거실보다 훨씬 작아야 하는 방
+    { re: /현관창고|신발|팬트리|창고/, label: '창고', max: 4, small: true },     // 보통 0.5~2.5㎡. 4㎡ 넘으면 옆 공간이 섞인 것
+    { re: /현관/, label: '현관', max: 6, small: true },                          // 보통 1.5~4㎡ (대형 평형도 5㎡ 안팎)
+    { re: /욕실|화장실/, label: '욕실', max: 8, small: true },                    // 보통 2~5㎡ (큰 안방 욕실도 6㎡ 안팎)
+    { re: /실외기/, label: '실외기실', max: 4, small: true },                    // 보통 1~2.5㎡
+    { re: /다용도|세탁/, label: '다용도실', max: 8, small: true },               // 보통 2~5㎡
+    { re: /드레스|옷방/, label: '드레스룸', max: 12 },                           // 보통 2~8㎡
+    { re: /알파/, label: '알파룸', max: 15 },                                   // 보통 4~8㎡
+    { re: /침실|안방|^방/, label: '침실', max: 40, closed: true },             // 큰 안방도 25㎡ 안팎
+    { re: /발코니/, label: '발코니', max: 30 },
+  ];
+  const SMALL_VS_LIVING = .6;   // 작은 방(현관·욕실 등)이 거실의 60% 이상이면 이상 (정상 샘플은 25% 이하)
+  const SMALL_SIDE = .5, SMALL_SIDE_MIN = 3000;   // 작은 방의 한 변이 집 전체 변의 절반 넘고 3m 넘으면 이상 (정상은 35% 이하)
+  const ROOM_SIDE = .85;        // 다른 방(침실 등)의 한 변이 집 전체 변의 85% 넘으면 이상 (정상은 50% 이하, 거실·주방은 집을 가로지를 수 있어 제외)
+  // 받침 있으면 a(이·은·과), 없으면 b(가·는·와). 숫자로 끝나면 읽는 소리로 (1 일, 2 이, …)
+  const josa = (w, a, b) => {
+    const ch = w[w.length - 1];
+    if (/\d/.test(ch)) return w + ('013678'.includes(ch) ? a : b);
+    const c = ch.charCodeAt(0); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b);
+  };
+  function roomIssues(house, F) {
+    F = F || facts(house);
+    const ws = house.walls || []; if (!ws.length) return [];
+    const W = Math.max(...ws.map(w => w[2])) - Math.min(...ws.map(w => w[0])), H = Math.max(...ws.map(w => w[3])) - Math.min(...ws.map(w => w[1]));
+    const rule = n => ROOM_RULES.find(r => r.re.test(n));
+    const out = [];
+    // 거실 넓이(거실이 묶음에 있으면 묶음 넓이)
+    const lv = F.rooms.find(f => /거실/.test(f.name));
+    const living = lv ? (lv.group != null ? F.groups[lv.group].areaM2 : lv.areaM2) : null;
+    F.rooms.forEach(f => {
+      const R = rule(f.name); if (!R || f.group != null) return;   // 묶인 방(넓이를 따로 못 잰 방)은 아래 묶음 검사로 봐요
+      const a = f.areaM2;
+      if (a != null && a > R.max) out.push(`${josa(f.name, '이', '가')} ${a.toFixed(1)}㎡로 너무 크게 잡혔어요(보통 ${josa(R.label, '은', '는')} ${R.max}㎡ 아래). 옆 공간이 섞였을 수 있어요. 원본과 겹쳐서 확인해 주세요.`);
+      else if (R.small && a != null && living && a >= living * SMALL_VS_LIVING) out.push(`${josa(f.name, '이', '가')} 거실만큼 크게 잡혔어요(${a.toFixed(1)}㎡, 거실 ${living.toFixed(1)}㎡). 원본과 겹쳐서 확인해 주세요.`);
+      // 벽 없이 이어진 방의 가로·세로는 옆 공간까지 잰 길이라 길 수 있어요: 한 변 검사는 벽으로 닫힌 방만 해요
+      if (!f.open) for (const [ax, full, word] of [['x', W, '가로'], ['y', H, '세로']]) {
+        const sp = f[ax]; if (!sp) continue;
+        const lim = R.small ? Math.max(full * SMALL_SIDE, SMALL_SIDE_MIN) : full * ROOM_SIDE;
+        if (sp.len > lim) { out.push(`${f.name}의 ${word}가 ${(sp.len / 1000).toFixed(2)}m로 집 전체 ${word}(${(full / 1000).toFixed(1)}m)의 대부분을 차지해요. 벽을 놓쳤을 수 있어요.`); break; }
+      }
+    });
+    // 같은 바닥(같은 영역)을 여러 방이 나눠 가진 경우: 침실·욕실처럼 문으로 닫히는 방이 섞였거나, 같은 종류 방이 둘이면 이상
+    const floors = {}; F.rooms.forEach(f => { (floors[f.lead] = floors[f.lead] || []).push(f); });
+    Object.values(floors).forEach(mem => {
+      if (mem.length < 2) return;
+      const names = mem.map(f => f.name), closed = mem.filter(f => /침실|안방|^방|욕실|화장실/.test(f.name));
+      const kinds = mem.map(f => (rule(f.name) || { label: f.name }).label), dupKind = kinds.find((k, i) => kinds.indexOf(k) !== i && /침실|욕실/.test(k));
+      if (closed.length || dupKind) out.push(`${josa(names.join('·'), '이', '가')} 같은 바닥 하나로 잡혔어요. ${closed.length > 1 ? closed.map(f => f.name).join('·') + ' 사이의 벽이나 문을 놓쳤을 수 있어요.' : closed.length ? josa(closed[0].name, '과', '와') + ' 옆 공간 사이의 벽이나 문을 놓쳤을 수 있어요.' : '같은 영역이 두 방에 겹쳐 들어갔을 수 있어요.'} 원본과 겹쳐서 확인해 주세요.`);
+      else if (!mem.some(f => /거실|주방|식당|복도/.test(f.name))) {
+        // 거실·주방이 없는 묶음(예: 현관+현관창고)이 각 방 기준을 다 더한 것보다 크면 이상
+        const g = mem[0].group != null ? F.groups[mem[0].group] : null, a = g ? g.areaM2 : null;
+        const cap = mem.reduce((t, f) => t + ((rule(f.name) || { max: Infinity }).max), 0);
+        if (a != null && a > cap) out.push(`${josa(names.join('·'), '이', '가')} 합쳐서 ${a.toFixed(1)}㎡로 너무 크게 잡혔어요. 옆 공간이 섞였을 수 있어요. 원본과 겹쳐서 확인해 주세요.`);
+      }
+    });
+    return out;
+  }
+  return { measure, cleanWalls, solids, spanAt, roomSpan, facts, roomIssues, ROOM_RULES };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipMeasure;
