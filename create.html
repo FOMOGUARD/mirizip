@@ -85,7 +85,7 @@
     </section>
 
     <section class="step" id="s3" hidden>
-      <p class="msg bad">그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.</p>
+      <p class="msg bad" id="s3why">그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.</p>
       <svg class="howto" viewBox="0 0 300 70" role="img" aria-label="치수선 예시: 3,800이라고 적힌 숫자를 한 번 누르기">
         <line x1="45" y1="40" x2="255" y2="40" stroke="currentColor" stroke-width="1.5"/>
         <line x1="45" y1="22" x2="45" y2="58" stroke="currentColor" stroke-width="3"/>
@@ -95,6 +95,7 @@
       </svg>
       <p>① 평면도 바깥의 <b>치수 숫자</b>(예: 3,800) 하나를 누르세요. 양 끝 눈금을 자동으로 찾아 파란 선으로 보여줘요.<br>② 그 숫자를 아래에 입력하세요.</p>
       <p class="tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
+      <p class="tip" id="s3img" hidden>평면도 그림은 전체가 화면에 들어오게 줄여서 보여 줘요. 숫자가 작아서 누르기 어려우면 아래 <b>이전</b>을 누르고, 평면도 부분만 좁게 감싸면 크게 보여요.</p>
       <label class="field">그 구간의 길이 (mm)<input type="number" id="calMm" inputmode="numeric" placeholder="예: 3800" min="100" step="1"></label>
       <p class="msg" id="s3msg">두 점을 눌러주세요.</p>
       <div class="nav"><button class="btn" data-go="2">이전</button><button class="btn primary" id="s3next" disabled>계속 만들기</button></div>

@@ -86,23 +86,24 @@ const MirijipAuto = (() => {
     const w = await Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
     tessWorker = { lang, w }; return w;
   }
-  function findTick(P, x, cy, th, dir, limit) {
+  function findTick(P, x, cy, th, dir, limit, dark = 120, tick = 1.4) {
     // x에서 dir 방향으로 가며, 세로로 길게(글자 키의 2배 이상) 이어진 어두운 선을 찾아요
-    const { W, H, gray } = P, need = Math.max(6, th * 1.4), y0 = Math.max(0, Math.round(cy - th * 4)), y1 = Math.min(H - 1, Math.round(cy + th * 4));
+    // (dark·tick은 이미지용 조절값: 흐린 그림은 눈금이 회색이고 짧아 보여요. PDF는 기본값 그대로예요)
+    const { W, H, gray } = P, need = Math.max(6, th * tick), y0 = Math.max(0, Math.round(cy - th * 4)), y1 = Math.min(H - 1, Math.round(cy + th * 4));
     for (let k = 0; k < limit; k++) {
       const xx = Math.round(x + dir * k); if (xx < 0 || xx >= W) return null;
       let run = 0, best = 0;
-      for (let y = y0; y <= y1; y++) { if (gray[y * W + xx] < 120) { run++; if (run > best) best = run; } else run = 0; }
+      for (let y = y0; y <= y1; y++) { if (gray[y * W + xx] < dark) { run++; if (run > best) best = run; } else run = 0; }
       if (best >= need) {
-        let e = xx; while (e + dir >= 0 && e + dir < W && colDark(P, e + dir, y0, y1) >= need) e += dir;
+        let e = xx; while (e + dir >= 0 && e + dir < W && colDark(P, e + dir, y0, y1, dark) >= need) e += dir;
         return (xx + e) / 2;
       }
     }
     return null;
   }
-  function colDark(P, x, y0, y1) {
+  function colDark(P, x, y0, y1, dark = 120) {
     let run = 0, best = 0;
-    for (let y = y0; y <= y1; y++) { if (P.gray[y * P.W + x] < 120) { run++; if (run > best) best = run; } else run = 0; }
+    for (let y = y0; y <= y1; y++) { if (P.gray[y * P.W + x] < dark) { run++; if (run > best) best = run; } else run = 0; }
     return best;
   }
   // 숫자를 못 읽었을 때: 이용자가 치수 숫자 근처를 누르면 그 치수선의 양 끝 눈금을 찾아요.
@@ -127,30 +128,32 @@ const MirijipAuto = (() => {
     const v = tryOn(P.T, y, x);
     return v ? [[x, v.L], [x, v.R]] : null;
   }
-  async function readScale(hi, onStep) {
+  async function readScale(hi, onStep, opt = {}) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
     const w = await worker('eng');
     await w.setParameters({ tessedit_char_whitelist: '0123456789,()', tessedit_pageseg_mode: '11' });
     const { data } = await w.recognize(hi);
     const P = pixels(hi), cands = [];
+    let nums = 0;   // 읽은 치수 숫자 개수 (눈금을 찾았든 못 찾았든) — 실패 이유 안내에 써요
     for (const wd of data.words || []) {
       const t = wd.text.replace(/[()]/g, ''); if (!/^\d{1,2},\d{3}$|^\d{3,5}$/.test(t)) continue;
       const v = +t.replace(',', ''); if (v < 500 || v > 20000 || wd.confidence < 55) continue;
+      nums++;
       const b = wd.bbox, bw = b.x1 - b.x0, th = b.y1 - b.y0; if (bw < th) continue;
       const cy = (b.y0 + b.y1) / 2, lim = Math.max(200, th * 60);
-      const L = findTick(P, b.x0 - 2, cy, th, -1, lim), R = findTick(P, b.x1 + 2, cy, th, 1, lim);
+      const L = findTick(P, b.x0 - 2, cy, th, -1, lim, opt.dark, opt.tick), R = findTick(P, b.x1 + 2, cy, th, 1, lim, opt.dark, opt.tick);
       if (L == null || R == null) continue;
       const px = R - L; if (px < th * 4) continue;
       cands.push({ v, px, k: v / px, paren: wd.text.includes('('), L, R, cy });
     }
-    if (cands.length < 2) return { ok: false, cands };
+    if (cands.length < 2) return { ok: false, cands, nums };
     const ks = cands.map(c => c.k).sort((a, b) => a - b), med = ks[ks.length >> 1];
     const good = cands.filter(c => Math.abs(c.k / med - 1) < .03);
-    if (good.length < 2) return { ok: false, cands };
+    if (good.length < 2) return { ok: false, cands, nums };
     const sumV = good.reduce((s, c) => s + c.v, 0), sumP = good.reduce((s, c) => s + c.px, 0);
     // 치수선이 있는 범위 = 평면도가 있는 곳
     const region = [Math.min(...good.map(c => c.L)), Math.min(...good.map(c => c.cy)), Math.max(...good.map(c => c.R)), Math.max(...good.map(c => c.cy))];
-    return { ok: true, mmPerPx: sumV / sumP, used: good.length, cands, region };
+    return { ok: true, mmPerPx: sumV / sumP, used: good.length, cands, region, nums };
   }
 
   // ---------- 2. 벽 ----------
