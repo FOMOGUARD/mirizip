@@ -107,4 +107,6 @@ html,body{overscroll-behavior-y:none}
 .escape{display:grid;gap:8px;margin-top:8px}
 .escape p{margin:0;font-weight:700}
 .escape .btn{min-height:44px;width:100%}
+.s3img[hidden]{display:none}
+.s3img .whole{min-height:44px;margin:-4px 0 10px}
 .escape[hidden],.risk[hidden]{display:none}
