@@ -1008,5 +1008,7 @@ const MirijipAuto = (() => {
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     })));
   }
-  return { readScale, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
+  // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.
+  const newWorker = lang => Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
+  return { newWorker, readScale, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

@@ -11,7 +11,7 @@ const PLAN_MAX = 1400;   // 분석용 평면도의 긴 변(px)
 const HI_MAX = 3000;     // 숫자 읽기용 고해상도 그림의 긴 변(px)
 const WIDE_MAX = 6500;   // 넓게 골랐을 때 숫자를 찾기 위한 크기
 const S = {
-  view: '1', src: null, page: null, srcScale: 1, fileName: '', crop: null,
+  view: '1', scanId: 0, src: null, page: null, srcScale: 1, fileName: '', crop: null,
   plan: null, hi: null, W: 0, H: 0, mmPerPx: 0, cal: [],
   A: null, wall: null, opens: [], rooms: [], undo: [],
   tool4: 'add', tool5: 'window', pendingRoom: null, busy: false
@@ -49,7 +49,7 @@ $('file2').addEventListener('change', e => { if (e.target.files[0]) load(e.targe
 
 async function load(file) {
   if (typeof mjT === 'function') mjT('upload_plan', { kind: /pdf/i.test(file.type) ? 'pdf' : 'image' });
-  $('thumbs').innerHTML = ''; msg1.className = 'msg';
+  $('thumbs').innerHTML = ''; msg1.className = 'msg'; S.scanId++; document.querySelectorAll('.tnote').forEach(n => n.remove());
   // 파일 종류에 따라 안내만 다르게 보여요 (읽는 방식은 그대로)
   const kind = $('s1kind'), isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   kind.hidden = false;
@@ -63,14 +63,29 @@ async function load(file) {
       if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침해 주세요.');
       msg1.textContent = 'PDF를 읽는 중이에요…';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDF_CMAPS, cMapPacked: true }).promise;
-      msg1.textContent = pdf.numPages > 1 ? `${pdf.numPages}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.` : '아래 쪽을 눌러주세요.';
-      for (let i = 1; i <= pdf.numPages; i++) {
+      const N = pdf.numPages, scan = ++S.scanId;
+      // 쪽마다 주택형(44A 등)·평면도 여부를 글자층에서 먼저 읽어요(빠름). 평면도로 보이는 쪽은 앞에 모아 보여줘요.
+      const info = [];
+      if (N > 1) { msg1.textContent = 'PDF 쪽을 살펴보는 중이에요…'; for (let i = 1; i <= N; i++) { try { info[i] = await MirijipPages.textInfo(await pdf.getPage(i)); } catch (e) { info[i] = null; } } }
+      const all = Array.from({ length: N }, (_, k) => k + 1), plans = all.filter(i => info[i] && info[i].plan);
+      const front = plans.length && plans.length < N;
+      const order = front ? [...plans, ...all.filter(i => !plans.includes(i))] : all;
+      msg1.textContent = N === 1 ? '아래 쪽을 눌러주세요.' : front ? `${N}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.` : `${N}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.`;
+      const head = t => { const h = document.createElement('p'); h.className = 'thead'; h.textContent = t; $('thumbs').appendChild(h); };
+      const btns = [];
+      if (front) head('평면도로 보이는 쪽');
+      for (const i of order) {
+        if (front && i === order[plans.length]) head('다른 쪽');
         const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 });
         const c = document.createElement('canvas'), sc = 200 / vp.width;
         c.width = 200; c.height = Math.round(vp.height * sc);
         await page.render({ canvasContext: c.getContext('2d'), viewport: page.getViewport({ scale: sc }) }).promise;
-        const b = document.createElement('button'); b.type = 'button'; b.append(c, document.createTextNode(i + '쪽'));
+        const b = document.createElement('button'); b.type = 'button';
+        const cap = document.createElement('span'); cap.className = 'cap'; cap.append(i + '쪽');
+        // 주택형은 평면도 쪽이 있으면 그 쪽에만 붙여요(마감재 표 등 다른 쪽엔 안 붙여요)
+        b.append(c, cap); thumbTag(b, info[i] && (!plans.length || info[i].plan) ? info[i].label : ''); btns[i] = b;
         b.onclick = async () => {
+          S.scanId++;   // 쪽을 골랐으면 주택형 찾기는 멈춰요
           msg1.textContent = i + '쪽을 크게 불러오는 중이에요…';
           const s2 = Math.min(2400 / Math.max(vp.width, vp.height), 4);
           const big = await renderPage(page, s2, 0, 0, Math.round(vp.width * s2), Math.round(vp.height * s2));
@@ -79,6 +94,8 @@ async function load(file) {
         };
         $('thumbs').appendChild(b);
       }
+      // 그림으로만 된 PDF: 썸네일을 다 보여준 뒤, 뒤에서 쪽마다 색 배지의 주택형 글자를 읽어 표시해요(자리는 옮기지 않아요)
+      if (N > 1 && !info.some(Boolean)) scanBadges(pdf, btns, scan);
       if (pdf.numPages === 1) $('thumbs').querySelector('button').click();
     } else if (file.type.startsWith('image/')) {
       const img = await createImageBitmap(file);
@@ -93,6 +110,32 @@ async function load(file) {
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
   } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.'; }
+}
+// 썸네일 아래 쪽 번호 옆에 주택형 표시(읽은 게 확실할 때만)
+function thumbTag(b, label) {
+  if (!label) return;
+  const t = document.createElement('b'); t.className = 'ty'; t.textContent = label;
+  b.querySelector('.cap').appendChild(t); b.classList.add('typed'); b.setAttribute('aria-label', b.querySelector('.cap').textContent.replace(/쪽/, '쪽 ') + ' 주택형');
+}
+async function scanBadges(pdf, btns, scan) {
+  const note = document.createElement('p'); note.className = 'tnote'; note.textContent = '주택형 글자를 찾는 중이에요… 그냥 골라도 돼요.';
+  $('thumbs').before(note);
+  let w = null, hit = 0;
+  try {
+    for (let i = 1; i <= pdf.numPages && S.scanId === scan; i++) {
+      note.textContent = `주택형 글자를 찾는 중이에요(${i}/${pdf.numPages}쪽)… 그냥 골라도 돼요.`;
+      const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 }), sc = 1400 / vp.width;
+      const c = await renderPage(page, sc, 0, 0, 1400, Math.round(vp.height * sc));
+      const cans = MirijipPages.badges(c); if (!cans.length) continue;
+      if (!w) w = await MirijipAuto.newWorker('eng');
+      const types = [];
+      for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
+      const lb = MirijipPages.label(types);
+      if (lb && S.scanId === scan && btns[i]) { thumbTag(btns[i], lb); hit++; }
+    }
+    if (S.scanId === scan) note.textContent = hit ? '주택형을 읽은 쪽에 표시했어요.' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
+  } catch (e) { note.textContent = ''; }
+  finally { if (w) w.terminate(); if (S.scanId !== scan) note.remove(); }
 }
 // 사진·캡처는 종이가 회색이거나 벽이 덜 검을 수 있어요: 가장 밝은 바탕은 흰색, 가장 어두운 선은 검은색이 되게 펴요
 function levels(c) {

@@ -3,6 +3,8 @@
 (async () => {
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+// 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
+const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
 const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
 function fail(msg) { const l = $('loading'); if (l) l.textContent = msg; }
@@ -2096,13 +2098,39 @@ $('sendBtn').onclick = async () => {
     else url += '?house=' + encodeURIComponent(base).replace(/%2F/g, '/');
     url += '#d=' + await packLink(payload);
     let done = false;
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리집', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
+    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리집', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
-    lMsg((done ? '보내기 창을 열었어요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
+    lMsg((done ? '보내기 창을 열었어요.' : kakaoOn ? '링크를 복사했어요. 카카오톡 대화방이나 문자에 붙여넣어 보내세요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
     $('linkOut').value = url; $('linkOut').hidden = false;
   } catch (e) { lMsg('링크를 만들지 못했어요. 최신 크롬·사파리에서 다시 해 주세요.'); }
   btn.disabled = false;
 };
+
+// ---------- 카카오톡 공유 자리 (설정값 kakaoShare, js/config.js) ----------
+// 켜면 버튼을 한국 메신저 공유 화면에 익숙한 순서로 둥근 아이콘 줄로 바꿔요: 카카오톡 → 링크 복사 → 사진 저장.
+// 링크(카카오톡·링크 복사)는 받은 사람이 3D로 바로 열고, 사진은 지금 화면 그림 한 장이라는 걸 줄 아래에 적어요.
+// 꺼져 있으면 아무것도 바꾸지 않아요(예전 화면 그대로).
+function kakaoSlot() {
+  const send = $('sendBtn'), shot = $('shotBtn'), row = send.parentElement, tip = row.previousElementSibling;
+  const bar = document.createElement('div'); bar.className = 'sharebar'; bar.id = 'shareBar';
+  const kk = document.createElement('button'); kk.type = 'button'; kk.id = 'kakaoBtn';
+  const ico = (cls, svg) => `<span class="si ${cls}" aria-hidden="true">${svg}</span>`;
+  kk.innerHTML = ico('kakao', '<svg viewBox="0 0 24 24" width="26" height="26"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.4 0 .8.1 1.3.1 5 0 9-3.1 9-7s-4-7.2-9-7.2z"/></svg>') + '<span class="sl">카카오톡</span>';
+  send.className = shot.className = '';
+  send.innerHTML = ico('link', '🔗') + '<span class="sl">링크 복사</span>';
+  shot.innerHTML = ico('photo', '📷') + '<span class="sl">사진 저장</span>';
+  bar.append(kk, send, shot);
+  const h = document.createElement('p'); h.className = 'sharehead'; h.textContent = '친구·가족에게 보내기';
+  const sub = document.createElement('p'); sub.className = 'ftip sharesub';
+  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>사진 저장</b>: 지금 보이는 화면을 그림 한 장으로 저장해요(3D로는 안 열려요).</span>';
+  if (tip && tip.classList.contains('ftip')) tip.remove();
+  row.replaceWith(h, bar, sub);
+  kk.onclick = () => {
+    if (typeof mjT === 'function') mjT('share_kakao_slot');   // 실제 연동 전, 얼마나 누르는지 보려고 남겨요
+    lMsg('카카오톡으로 바로 보내기는 준비 중이에요. 지금은 링크 복사를 누른 뒤 카카오톡 대화방에 붙여넣어 보내 주세요.');
+  };
+}
+if (kakaoOn) kakaoSlot();
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);

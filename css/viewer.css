@@ -290,3 +290,15 @@ details.fold[open]>summary{margin-bottom:4px}
 .fdragtip[hidden]{display:none}
 .fdragtip.bad{background:#d92d20;color:#fff}
 .fdragtip.ok{color:#15803d;border:1px solid #16a34a}
+
+/* 카카오톡 공유 자리(설정값 kakaoShare가 켜졌을 때만 쓰여요) */
+.sharehead{margin:14px 0 6px;font-weight:700;font-size:14px}
+.sharebar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sharebar button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:6px 0;min-height:44px;border-radius:12px}
+.sharebar button:hover{background:var(--chip)}
+.sharebar button:disabled{opacity:.4;cursor:default}
+.sharebar .si{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:var(--chip);border:1px solid var(--line)}
+.sharebar .si.kakao{background:#fee500;border-color:#fee500}
+.sharesub{margin-top:6px}
+.sharesub span{display:block}
+.sharesub span+span{margin-top:2px}
