@@ -129,7 +129,7 @@ function cropChanged() {
   $('s2msg').className = ok ? 'msg ok' : 'msg';
   draw();
 }
-$('s2next').onclick = () => runAuto();
+$('s2next').onclick = () => runAuto(true);
 
 // ---------- 3. 자동으로 만들기 ----------
 const STEPS = ['평면도를 크게 읽기', '도면 숫자로 실제 크기 맞추기', '벽·창문·문 찾기', '욕조·세면대·주방 같은 설비 찾기', '방 이름 읽기'];
@@ -159,24 +159,32 @@ async function makeImages(hiMax = HI_MAX) {
   Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null });
 }
 
-async function runAuto() {
+async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
   Object.assign(S, { A: null, mmPerPx: 0, cal: [] });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
     // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
-    const wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
-    await makeImages(wide ? WIDE_MAX : HI_MAX); prog(0, 'ok'); draw();
+    let wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
+    await makeImages(wide ? WIDE_MAX : HI_MAX);
+    if (!S.page && !userCrop) {
+      // 이미지: 그림 안에서 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요. 입체 그림(조감도)·사진은 고르지 않아요.
+      // 확실하지 않으면 자동으로 고르지 않고 이용자에게 영역을 골라 달라고 해요.
+      const pk = planPick();
+      if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; askCrop(pk.why); return; }
+      if (cropTo(pk.box, .25)) { wide = false; await makeImages(HI_MAX); }
+    }
+    prog(0, 'ok'); draw();
     prog(1, 'run'); await tick();
     let sc = { ok: false };
-    try { sc = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+    try { sc = await scaleRead(); } catch (e) { console.warn(e); }
     if (sc.ok && sc.region) {
       // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
       // 숫자를 일부만 읽어도 집이 잘리지 않게, 집 벽 덩어리가 있는 곳까지 꼭 포함해요
       let [x0, y0, x1, y1] = sc.region; const hw = S.hi.width, hh = S.hi.height;
       try {
-        const hb = houseBox(), f = hw / S.W;
+        const hb = S.page ? houseBox() : planPick().box, f = hw / S.W;
         if (hb && hb[0] * f < x1 && hb[2] * f > x0 && hb[1] * f < y1 + hh * .2 && hb[3] * f > y0 - hh * .2) {
           // 숫자 영역은 집 둘레(집 크기의 25%) 안쪽만 믿고, 집 전체는 꼭 넣어요 (휴대폰 화면 캡처의 다른 글자·막대 때문에 넓어지지 않게)
           const H0 = hb.map(v => v * f), e = .25 * Math.max(H0[2] - H0[0], H0[3] - H0[1]);
@@ -191,7 +199,7 @@ async function runAuto() {
         S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
         await makeImages(HI_MAX); draw();
         let sc2 = { ok: false };
-        try { sc2 = await MirijipAuto.readScale(S.hi); } catch (e) { console.warn(e); }
+        try { sc2 = await scaleRead(); } catch (e) { console.warn(e); }
         sc = sc2.ok ? sc2 : { ...sc, mmPerPx: sc.mmPerPx * (S.crop.w / S.hi.width) / k };
       }
     }
@@ -202,6 +210,7 @@ async function runAuto() {
       prog(1, 'bad', '숫자를 못 읽었어요');
       // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
       if (wide) { try { await zoomToHouse(); } catch (e) { console.warn(e); } }
+      failWhy(sc);
       S.busy = false; $('calMm').value = ''; calUpdate(); show(3);
       return;
     }
@@ -211,6 +220,83 @@ async function runAuto() {
     $('sum').hidden = true;
     const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
   }
+}
+// ---------- 이미지 전용: 평면도 영역 찾기 · 숫자 두 번 읽기 · 실패 이유 ----------
+// 검은 덩어리들을 가까운 것끼리 묶고, 묶음마다 '가로·세로 벽 비율'을 재요.
+// 평면도는 벽이 거의 다 가로·세로라 비율이 높고(0.8 이상), 비스듬히 본 입체 그림(조감도)은 낮아요(0.3 이하).
+function planPick() {
+  const A = MirijipAuto, P = A.pixels(S.plan), W = P.W, H = P.H, g = P.gray, m = new Uint8Array(W * H);
+  for (let i = 0; i < m.length; i++) m[i] = g[i] < 80 ? 1 : 0;
+  for (let y = 0; y < H; y++) { let d = 0; for (let x = 0; x < W; x++) d += m[y * W + x]; if (d > W * .9) m.fill(0, y * W, y * W + W); }
+  for (let x = 0; x < W; x++) { let d = 0; for (let y = 0; y < H; y++) d += m[y * W + x]; if (d > H * .9) for (let y = 0; y < H; y++) m[y * W + x] = 0; }
+  const cs = Math.max(2, Math.round(Math.max(W, H) * .015)), GW = Math.ceil(W / cs), GH = Math.ceil(H / cs);
+  const cnt = new Uint16Array(GW * GH), gd = new Uint8Array(GW * GH);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) cnt[((y / cs) | 0) * GW + ((x / cs) | 0)]++;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (cnt[y * GW + x] >= 2)
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < GH && xx >= 0 && xx < GW) gd[yy * GW + xx] = 1; }
+  const lab = new Int32Array(GW * GH), cl = [];
+  for (let s0 = 0; s0 < gd.length; s0++) {
+    if (!gd[s0] || lab[s0]) continue;
+    const id = cl.length + 1, st = [s0]; lab[s0] = id; let x0 = GW, y0 = GH, x1 = 0, y1 = 0;
+    while (st.length) {
+      const q = st.pop(), x = q % GW, y = (q - x) / GW;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; const j = yy * GW + xx; if (gd[j] && !lab[j]) { lab[j] = id; st.push(j); } }
+    }
+    cl.push({ box: [x0 * cs, y0 * cs, Math.min(W, (x1 + 1) * cs), Math.min(H, (y1 + 1) * cs)], n: 0, ax: 0 });
+  }
+  // 검은 부분을 직사각형으로 나눠요: 가로·세로 벽은 굵은 직사각형, 비스듬한 벽은 한 줄짜리 가는 조각이 돼요
+  for (const r of A.rects(m, W, H, 1)) {
+    const id = lab[(((r[1] + r[3]) / 2 / cs) | 0) * GW + (((r[0] + r[2]) / 2 / cs) | 0)]; if (!id) continue;
+    const C = cl[id - 1], a = (r[2] - r[0]) * (r[3] - r[1]); C.n += a; if (r[2] - r[0] >= 3 && r[3] - r[1] >= 3) C.ax += a;
+  }
+  const all = cl.filter(c => c.n > W * H * .002).map(c => ({ ...c, ax: c.ax / c.n })).sort((a, b) => b.n - a.n);
+  if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.planPick = all.map(c => ({ box: c.box, n: c.n, ax: +c.ax.toFixed(2) }));
+  const ASK = ' 그림에서 <b>집 평면도를 치수 숫자까지 포함해서</b> 드래그로 감싸 주세요.';
+  if (!all.length) return { box: null, why: '그림에서 평면도의 검은 벽을 찾지 못했어요.' + ASK };
+  const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .6);
+  if (!plans.length) return { box: null, why: '그림에서 위에서 내려다본 평면도를 찾지 못했어요. 입체 그림(조감도)이나 사진만 있는 것 같아요. 평면도가 있는 그림을 올려 주시거나, 이 그림 안에 평면도가 있다면' + ASK.replace(' 그림에서', '') };
+  if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, why: '그림에 평면도로 보이는 그림이 여러 개 있어서, 어느 것이 우리 집인지 확실하지 않아요.' + ASK };
+  return { box: plans[0].box };
+}
+// S.plan 좌표의 상자로 S.crop을 좁혀요 (mgF: 상자 큰 변에 대한 여유 비율, 치수 숫자까지 들어오게)
+function cropTo(b, mgF) {
+  const [x0, y0, x1, y1] = b, w = x1 - x0, h = y1 - y0;
+  if (w * h > S.W * S.H * .7) return false;
+  const k = S.crop.w / S.W, mg = mgF * Math.max(w, h);
+  const nx0 = Math.max(0, S.crop.x + (x0 - mg) * k), ny0 = Math.max(0, S.crop.y + (y0 - mg) * k);
+  const nx1 = Math.min(S.src.width, S.crop.x + (x1 + mg) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + mg) * k);
+  S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+  return true;
+}
+function askCrop(why) {
+  S.crop = null; show(2);
+  $('s2next').disabled = true; $('s2msg').className = 'msg bad'; $('s2msg').innerHTML = why;
+}
+// 숫자 읽기. PDF는 그대로예요. 이미지는 늘린 그림이 흐려서 가는 눈금을 놓칠 수 있어,
+// 원래 크기로도 한 번 더 읽어 보고 숫자가 더 많이 맞는 쪽을 써요.
+const IMG_TICK = { dark: 160 };   // 이미지의 치수 눈금은 흐려서 회색으로 보여요: 조금 더 밝은 선까지 눈금으로 봐요
+async function scaleRead() {
+  if (S.page) return MirijipAuto.readScale(S.hi);
+  const a = await MirijipAuto.readScale(S.hi, null, IMG_TICK);
+  const c = S.crop, kk = S.hi.width / c.w;
+  if (kk <= 1.05) return a;
+  const o = document.createElement('canvas'); o.width = Math.round(c.w); o.height = Math.round(c.h);
+  const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, o.width, o.height);
+  let b; try { b = await MirijipAuto.readScale(o, null, IMG_TICK); } catch (e) { console.warn(e); return a; }
+  const nums = Math.max(a.nums || 0, b.nums || 0), k2 = S.hi.width / o.width;
+  if (b.ok && (!a.ok || b.used > a.used)) return { ...b, nums, mmPerPx: b.mmPerPx / k2, region: b.region && b.region.map(v => v * k2) };
+  return { ...a, nums };
+}
+// 숫자를 못 읽었을 때 이유를 알려줘요 (이미지일 때만 자세히)
+const WHY_DEFAULT = '그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.';
+function failWhy(sc) {
+  const el = $('s3why'); $('s3img').hidden = !!S.page;
+  if (S.page) { el.textContent = WHY_DEFAULT; return; }
+  const n = (sc && sc.nums) || 0, size = `${S.src.width}×${S.src.height}`;
+  el.textContent = n === 0
+    ? `도면 숫자를 하나도 읽지 못했어요. 그림(${size})이 작거나 흐려서 숫자가 잘 안 보여요. 팸플릿 PDF가 있으면 PDF로 올리면 자동으로 돼요. 아니면 숫자 하나만 알려 주시면 이어서 만들어요.`
+    : `도면 숫자를 ${n}개 읽었지만, 치수선 양 끝 눈금을 정확히 찾지 못했어요. 숫자 하나만 알려 주시면 이어서 만들어요.`;
 }
 // 평면도 그림에서 집(가장 큰 검은 벽 덩어리)이 있는 곳 [x0,y0,x1,y1] (S.plan 픽셀)
 function houseBox() {
@@ -226,7 +312,7 @@ function houseBox() {
   return w < P.W * .08 || h < P.H * .08 ? null : [x0, y0, x1, y1];
 }
 async function zoomToHouse() {
-  const hb = houseBox(); if (!hb) return;
+  const hb = S.page ? houseBox() : planPick().box; if (!hb) return;
   const [x0, y0, x1, y1] = hb, w = x1 - x0, h = y1 - y0, P = { W: S.W, H: S.H };
   if (w * h > P.W * P.H * .7) return;
   const k = S.crop.w / S.W, mg = .2 * Math.max(w, h);   // 치수 숫자까지 들어오게 여유를 둬요
