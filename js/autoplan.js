@@ -106,15 +106,39 @@ const MirijipAuto = (() => {
     for (let y = y0; y <= y1; y++) { if (P.gray[y * P.W + x] < dark) { run++; if (run > best) best = run; } else run = 0; }
     return best;
   }
+  // 누른 곳(qx,qy) 둘레의 글자(숫자) 묶음의 좌우 끝 [x0,x1]. 글자가 없으면 null. (흐린 그림의 글자는 회색이라 dark를 눈금보다 밝게 써요)
+  // 치수선처럼 가로로 길게 이어진 줄은 글자로 보지 않아요(줄이 글자를 지나가도 글자 끝에서 멈춰요).
+  function textSpan(Q, qx, qy, base, dark) {
+    const { W, H, gray } = Q, hb = Math.max(6, Math.round(16 * base) + 4), G = Math.max(3, Math.round(6 * base)), win = Math.round(60 * base) + 20;
+    const y0 = Math.max(0, Math.round(qy - hb)), y1 = Math.min(H - 1, Math.round(qy + hb)), cx = Math.round(qx);
+    if (cx < 0 || cx >= W) return null;
+    const line = new Uint8Array(y1 - y0 + 1);
+    for (let y = y0; y <= y1; y++) { let d = 0, n = 0; for (let xx = Math.max(0, cx - win); xx <= Math.min(W - 1, cx + win); xx++) { n++; if (gray[y * W + xx] < dark) d++; } line[y - y0] = d > n * .5 ? 1 : 0; }
+    const texty = xx => { if (xx < 0 || xx >= W) return false; for (let y = y0; y <= y1; y++) if (!line[y - y0] && gray[y * W + xx] < dark) return true; return false; };
+    let s = -1; for (let d = 0; d <= G * 2 && s < 0; d++) { if (texty(cx - d)) s = cx - d; else if (texty(cx + d)) s = cx + d; }
+    if (s < 0) return null;
+    let a = s, b = s;
+    for (;;) { let k = 1; while (k <= G && !texty(a - k)) k++; if (k > G) break; a -= k; if (s - a > win * 2) return null; }
+    for (;;) { let k = 1; while (k <= G && !texty(b + k)) k++; if (k > G) break; b += k; if (b - s > win * 2) return null; }
+    return [a, b];
+  }
   // 숫자를 못 읽었을 때: 이용자가 치수 숫자 근처를 누르면 그 치수선의 양 끝 눈금을 찾아요.
   // 가로 치수를 먼저 보고, 없으면 세로 치수(그림을 돌려서)를 봐요. 돌려준 값은 P 좌표의 두 점이에요.
-  function snapDim(P, x, y) {
+  // opt.skipText(이미지용): 누른 곳의 숫자 글자를 먼저 건너뛰고 그 바깥에서 눈금을 찾아요.
+  // 작은 그림에서는 숫자 획(예: 3720의 0)이 눈금처럼 보여서 구간을 절반으로 잡는 일이 있었어요.
+  // 또 숫자는 구간 가운데에 쓰이니, 찾은 두 눈금의 가운데에서 숫자가 많이 벗어나면 믿지 않아요(직접 두 점을 누르게 해요).
+  function snapDim(P, x, y, opt = {}) {
     const base = Math.max(P.W, P.H) / 2000;
     const tryOn = (Q, qx, qy) => {
+      const lim = Math.round(Math.max(Q.W, Q.H) * .45);
+      let sx0 = qx, sx1 = qx, tc = null;
+      if (opt.skipText) { const t = textSpan(Q, qx, qy, base, Math.min(230, (opt.dark || 120) + 40)); if (t) { sx0 = t[0] - 1; sx1 = t[1] + 1; tc = (t[0] + t[1]) / 2; } }
       for (const t of [30, 22, 16, 12, 9, 7, 5]) {
-        const th = Math.max(3, t * base), lim = Math.round(Math.max(Q.W, Q.H) * .45);
-        const L = findTick(Q, qx, qy, th, -1, lim), R = findTick(Q, qx, qy, th, 1, lim);
-        if (L != null && R != null && R - L > th * 3 && R - L < Q.W * .8) return { L, R, th };
+        const th = Math.max(3, t * base);
+        const L = findTick(Q, sx0, qy, th, -1, lim, opt.dark), R = findTick(Q, sx1, qy, th, 1, lim, opt.dark);
+        if (L == null || R == null || !(R - L > th * 3 && R - L < Q.W * .8)) continue;
+        if (opt.skipText && Math.abs((tc == null ? qx : tc) - (L + R) / 2) > (R - L) * .12) continue;
+        return { L, R, th };
       }
       return null;
     };

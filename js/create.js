@@ -292,8 +292,19 @@ async function scaleRead() {
 }
 // 숫자를 못 읽었을 때 이유를 알려줘요 (이미지일 때만 자세히)
 const WHY_DEFAULT = '그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.';
+// 이미지: 숫자 확인 화면은 숫자를 누르기 쉽게 집 부분만 크게 보여 줘요. 버튼으로 페이지 전체를 볼 수 있어요.
+function s3Whole(on) {
+  S.s3whole = on; const part = S.crop && (S.crop.w < S.src.width - 2 || S.crop.h < S.src.height - 2);
+  $('s3whole').hidden = !part; $('s3whole').textContent = on ? '집 부분 크게 보기' : '페이지 전체 보기';
+  $('s3imgTip').innerHTML = !part
+    ? '그림 전체를 화면에 맞춰 보여 줘요. 숫자가 작아서 누르기 어려우면 아래 <b>이전</b>을 누르고, 평면도 부분만 좁게 감싸면 크게 보여요.'
+    : on ? '페이지 전체예요. 파란 상자가 숫자를 누르는 화면에 크게 보이는 부분이에요. 그림을 한 번 누르거나 <b>집 부분 크게 보기</b>를 누르면 돌아가요. 필요한 숫자가 상자 밖에 있으면 아래 <b>이전</b>을 눌러 직접 감싸 주세요.'
+      : '숫자를 누르기 쉽게 <b>집 부분만 크게</b> 보여 줘요(페이지의 나머지는 화면에서 빠져 있어요). 전체를 보려면 아래 버튼을 누르세요.';
+  draw();
+}
+$('s3whole').onclick = () => s3Whole(!S.s3whole);
 function failWhy(sc) {
-  const el = $('s3why'); $('s3img').hidden = !!S.page;
+  const el = $('s3why'); $('s3img').hidden = !!S.page; if (!S.page) s3Whole(false); else S.s3whole = false;
   if (S.page) { el.textContent = WHY_DEFAULT; return; }
   const n = (sc && sc.nums) || 0, size = `${S.src.width}×${S.src.height}`;
   el.textContent = n === 0
@@ -617,7 +628,7 @@ function buildOverlay() {
   overlayDirty = false;
 }
 let drag = null;
-const shownImage = () => S.view === '2' ? S.src : (S.view === '1' ? null : S.plan);
+const shownImage = () => S.view === '2' || (S.view === '3' && S.s3whole) ? S.src : (S.view === '1' ? null : S.plan);
 function fit() {
   const img = shownImage(); if (!img) return;
   const bw = stage.clientWidth - 32, bh = stage.clientHeight - 32, s = Math.min(bw / img.width, bh / img.height);
@@ -633,8 +644,9 @@ function draw() {
   const lw = Math.max(2, img.width / 500);
   ctx.lineWidth = lw;
   const v = S.view;
-  if (v === '2') {
-    const c = drag && drag.rect || S.crop;
+  if (v === '2' || (v === '3' && S.s3whole)) {
+    // 숫자 확인 화면의 '페이지 전체 보기'도 같은 모양: 지금 크게 보여 주는 집 부분을 파란 상자로 표시해요
+    const c = v === '2' ? (drag && drag.rect || S.crop) : S.crop;
     if (c) {
       ctx.fillStyle = 'rgba(20,30,60,.45)';
       ctx.beginPath(); ctx.rect(0, 0, img.width, img.height); ctx.rect(c.x, c.y + c.h, c.w, -c.h); ctx.fill('evenodd');
@@ -681,13 +693,14 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
   if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
+  else if (v === '3' && S.s3whole) { s3Whole(false); }   // 전체 보기에서 누르면 집 부분 화면으로 돌아가요
   else if (v === '3') {
     // 숫자 근처를 한 번 누르면 그 치수선의 양 끝 눈금을 자동으로 찾아요. 못 찾으면 두 점을 직접 눌러요.
     let snap = null;
     if (S.cal.length !== 1) {
       try {
         if (!S.hiP) S.hiP = MirijipAuto.pixels(S.hi);
-        const k = S.hi.width / S.W, r = MirijipAuto.snapDim(S.hiP, b[0] * k, b[1] * k);
+        const k = S.hi.width / S.W, r = MirijipAuto.snapDim(S.hiP, b[0] * k, b[1] * k, S.page ? undefined : { skipText: true, dark: IMG_TICK.dark });   // 이미지: 숫자 글자를 건너뛰고 눈금을 찾아요
         if (r) snap = r.map(q => [q[0] / k, q[1] / k]);
       } catch (e) { console.warn(e); }
     }
