@@ -15,8 +15,8 @@
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>미리집 | 입주 전에 우리 집을 3D로 걸어보기</title>
-<meta name="description" content="분양 팸플릿의 평면도로 새 집을 3D로 만들어 걸어보고, 방 크기를 재보세요.">
+<title>미리집 | 모델하우스에 못 가도, 우리 집에 가구를 미리 놓아보기</title>
+<meta name="description" content="청약 당첨 후 받은 평면도로 3D 집을 만들어 방 크기를 재고, 가구 사이즈를 넣어 미리 배치해 보세요. 무료, 로그인 없이.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="미리집">
 <meta property="og:title" content="미리집 | 입주 전에 우리 집을 3D로 걸어보기">
@@ -34,38 +34,59 @@
 <div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>
 <header class="band top">
   <a class="logo" href="./">미리집</a>
-  <nav><a href="#find">단지 찾기</a><a href="#how">사용 방법</a><a href="about.html">이용 안내</a></nav>
+  <nav><a href="#how">사용 방법</a><a href="#find">단지 찾기</a><a href="about.html">이용 안내</a></nav>
 </header>
 
 <section class="band hero">
   <div class="hero-text">
-    <h1>입주 전에,<br>우리 집을<br>먼저 걸어보세요</h1>
-    <p class="lead">분양 팸플릿의 평면도를 3D 집으로 바꿔 드려요. 모델하우스에 못 가도 방 구조와 크기를 직접 걸어다니며 확인할 수 있어요.</p>
-    <div class="ctas">
-      <a class="btn primary" href="#find">우리 단지 찾기</a>
-      <a class="btn ghost" href="create.html" onclick="mjT('start_create')">내 평면도로 만들기</a>
+    <p class="eyebrow">LH·SH·민간 청약 당첨자를 위한 3D 평면도</p>
+    <h1 id="heroH">모델하우스에 못 가도,<br>우리 집에 가구를<br>미리 놓아보세요</h1>
+    <p class="lead" id="heroP">받은 평면도만 올리면 3D 집이 만들어져요. 방마다 크기를 재고, 쓰던 가구나 사려는 가구의 가로·깊이·높이를 넣어 들어가는지 확인해 보세요.</p>
+    <!-- 첫 화면 주 동선. 나중에 미리 만든 단지가 많아지면 아래 LEAD를 'complex'로 바꾸면 단지 찾기가 앞에 와요 -->
+    <div class="start" id="start">
+      <a class="btn primary big" id="ctaUpload" href="create.html" onclick="mjT('start_create',{from:'hero'})">내 평면도 올리고 시작하기</a>
+      <p class="startnote">팸플릿 PDF·평면도 캡처 이미지 · 무료 · 로그인 없이<br>평면도는 이 기기 안에서만 처리돼요.</p>
+      <p class="startsub"><a href="viewer.html?house=samples/goyang-55a" onclick="mjT('open_example',{from:'hero'})">예시 집 먼저 둘러보기 →</a><a id="ctaFind" href="#find">미리 만들어 둔 단지 보기</a></p>
     </div>
   </div>
-  <a class="hero-pic" href="viewer.html?house=samples/goyang-55a" aria-label="예시 집 3D로 열기">
-    <img src="images/hero.jpg" alt="55A형 평면도를 3D로 만든 집을 위에서 내려다본 모습" width="1280" height="616">
+  <a class="hero-pic" href="viewer.html?house=samples/goyang-55a" aria-label="예시 집 3D로 열기" onclick="mjT('open_example',{from:'hero_pic'})">
+    <img src="images/hero-furn.jpg" alt="평면도로 만든 3D 집에 소파·침대·식탁을 놓아본 모습" width="1180" height="567">
+    <span class="tag t1">3인 소파 210×92cm <b>✓ 잘 들어가요</b></span>
+    <span class="tag t2">침실1 14.84㎡</span>
   </a>
 </section>
 
-<section class="band samples" id="find">
-  <div id="cxHead"><h2>우리 단지 찾기</h2>
-  <p class="sub">미리 3D로 만들어 둔 단지예요. 단지를 고르고 주택형을 누르면 바로 3D로 걸어볼 수 있어요.</p>
-  <input class="cxq" id="cxQ" type="search" placeholder="단지 이름이나 지역으로 찾기 (예: 창릉, 고양)" aria-label="단지 찾기"></div>
-  <div class="cxgrid" id="cxList"></div>
-  <p class="cxnone" id="cxNone" hidden>찾는 단지가 아직 없어요. 팸플릿 PDF나 평면도 캡처가 있으면 <a href="create.html">내 평면도로 직접 만들 수 있어요</a>.</p>
+<section class="band why">
+  <h2>입주 전에 가장 궁금한 것, 미리 확인해요</h2>
+  <ul class="qs">
+    <li><b>📐</b><h3>방 크기가 어느 정도일까?</h3><p>방마다 벽 안쪽 가로·세로와 넓이를 보여줘요. 두 곳을 찍어 길이를 잴 수도 있어요.</p></li>
+    <li><b>🛋</b><h3>우리 소파가 들어갈까?</h3><p>가구의 가로·깊이·높이를 cm로 넣으면 그 크기 그대로 놓여요. 벽이나 문에 걸리면 빨갛게 알려줘요.</p></li>
+    <li><b>🚶</b><h3>실제로 서 보면 어떨까?</h3><p>모델하우스에 못 가도 1인칭으로 집 안을 걸으며 방 구조를 둘러볼 수 있어요.</p></li>
+  </ul>
 </section>
 
 <section class="band how" id="how">
-  <h2>세 단계면 충분해요</h2>
+  <h2>1·2·3 순서로 끝나요</h2>
   <ol class="steps">
-    <li><b>1</b><h3>평면도 올리기</h3><p>LH나 분양 사무소에서 받은 팸플릿 PDF, 또는 평면도 사진을 올려요. <a href="create.html">지금 해보기</a></p></li>
-    <li><b>2</b><h3>자동으로 읽기</h3><p>페이지에서 집 평면도를 찾아 도면 치수와 면적 표를 읽고 실제 크기로 맞춰요. 따로 고를 것이 없어요.</p></li>
-    <li><b>3</b><h3>3D로 걸어보기</h3><p>1인칭, 3인칭으로 집 안을 걷고 측정 기능으로 방과 가구 자리 크기를 재요.</p></li>
+    <li><b>1</b><h3>평면도 올리기</h3><p>청약 공고나 분양 사무소에서 받은 팸플릿 PDF, 또는 평면도 캡처 이미지를 올려요.</p></li>
+    <li><b>2</b><h3>자동으로 크기 맞추기</h3><p>도면의 치수 숫자와 면적 표를 읽어 실제 크기로 맞춰요. 잘 안 읽히면 숫자 하나만 눌러 맞추면 돼요.</p></li>
+    <li><b>3</b><h3>걸어보고 가구 놓기</h3><p>3D로 둘러보고, 가구를 놓아 배치를 저장하거나 가족에게 링크로 보내요.</p></li>
   </ol>
+  <h3 class="whatq">무엇을 올리면 되나요?</h3>
+  <div class="kinds">
+    <div class="kind"><b>📄 팸플릿 PDF <small>가장 정확해요</small></b><p>입주자 모집 공고나 분양 홈페이지의 팸플릿(카탈로그) PDF. 평면도가 있는 쪽을 자동으로 찾아요.</p></div>
+    <div class="kind"><b>🖼 평면도 이미지</b><p>분양 홈페이지 평면도 화면 캡처나 스캔(PNG·JPG). 치수 숫자가 잘 보이게 크게 캡처할수록 좋아요.</p></div>
+  </div>
+  <a class="btn primary big" href="create.html" onclick="mjT('start_create',{from:'how'})">내 평면도 올리고 시작하기</a>
+  <p class="others">전세·매매·리모델링처럼 평면도가 있는 집이면 누구나 쓸 수 있어요.</p>
+</section>
+
+<section class="band samples" id="find">
+  <div id="cxHead"><h2>미리 만들어 둔 단지</h2>
+  <p class="sub">우리 단지가 있으면 평면도를 올리지 않고 바로 3D로 볼 수 있어요. 아직은 단지가 많지 않아요.</p>
+  <input class="cxq" id="cxQ" type="search" placeholder="단지 이름이나 지역으로 찾기 (예: 창릉, 고양)" aria-label="단지 찾기"></div>
+  <div class="cxgrid" id="cxList"></div>
+  <p class="cxnone" id="cxNone" hidden>찾는 단지가 아직 없어요. 팸플릿 PDF나 평면도 캡처가 있으면 <a href="create.html">내 평면도로 직접 만들 수 있어요</a>.</p>
 </section>
 
 <section class="band mine" id="mine">
@@ -81,6 +102,16 @@
   <p>미리집이 만든 3D 집은 공개된 분양 팸플릿 평면도를 바탕으로 다시 그린 근사 모델이에요. 실제 시공과 수 cm 차이가 날 수 있으니 계약이나 가구 주문 전에는 실측을 꼭 확인하세요. 미리집은 LH·건설사와 관계없는 개인 서비스예요.</p>
   <p class="flinks"><a href="about.html">이용 안내</a> · <a href="about.html#privacy">개인정보와 저장</a></p>
 </footer>
+<script>
+// 첫 화면 주 동선: 'upload'(지금) = 평면도 올리기가 큰 버튼. 미리 만든 단지가 많아지면 'complex'로 바꾸면
+// 단지 찾기가 큰 버튼이 되고 단지 목록이 첫 화면 바로 아래로 올라와요.
+const LEAD = 'upload';
+if (LEAD === 'complex') {
+  const up = document.getElementById('ctaUpload'), fd = document.getElementById('ctaFind');
+  up.className = ''; up.textContent = '내 평면도로 만들기 →'; fd.className = 'btn primary big'; fd.textContent = '우리 단지 찾기';
+  document.getElementById('start').prepend(fd); document.querySelector('.hero').after(document.getElementById('find'));
+}
+</script>
 <script>
 // 단지 고르기: samples/catalog.json 목록. ?c=단지 로 그 단지의 주택형을 바로 보여줘요 (단지별 주소). ?all=1이면 검수 전 주택형도 보여요
 (async () => {
