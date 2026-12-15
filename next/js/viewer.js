@@ -896,6 +896,7 @@ const menuBtn = $('t-menu'), vMenu = $('vMenu');
 function closeMenu() { vMenu.hidden = true; menuBtn.setAttribute('aria-expanded', false); }
 menuBtn.onclick = e => {
   e.stopPropagation(); vMenu.hidden = !vMenu.hidden; menuBtn.setAttribute('aria-expanded', !vMenu.hidden);
+  if (!vMenu.hidden && typeof sheetClose === 'function') sheetClose();   // 휴대폰: 설정 메뉴가 시트 뒤에 숨지 않게
   // 좁은 화면에서 메뉴가 화면 밖으로 나가지 않게 옆으로 당겨요
   vMenu.style.left = ''; if (!vMenu.hidden) { const r = vMenu.getBoundingClientRect(), W = view.clientWidth; if (r.right > W - 8) vMenu.style.left = (vMenu.offsetLeft - (r.right - W + 8)) + 'px'; }
 };
@@ -915,6 +916,14 @@ $('sTabs').addEventListener('click', e => {
 function sheetSet(open) {
   sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open);
   $('gripTxt').textContent = open ? '▼ 3D 크게 보기' : ''; if (!open) sBody.scrollTop = 0;
+  viewShift();
+}
+// 휴대폰 세로: 시트가 3D 아래쪽을 덮는 만큼 그림을 위로 옮겨, 집이 보이는 위쪽 가운데에 오게 해요.
+// 3D 크기는 그대로라 가구를 끄는 중에 시트가 접혀도 가구가 손가락 밑에서 튀지 않아요
+function viewShift() {
+  const w = view.clientWidth, h = view.clientHeight;
+  const dy = MOB.matches && !LAND.matches && sheet.classList.contains('open') ? Math.round((sheet.offsetHeight - (view.parentElement.clientHeight - h)) / 2) : 0;
+  if (dy > 0) camera.setViewOffset(w, h, 0, dy, w, h); else camera.clearViewOffset();
 }
 function sheetClose() { if (MOB.matches) sheetSet(false); }
 let gripD = null;
@@ -935,6 +944,17 @@ const measHome = $('measBox').parentElement, measNext = $('measBox').nextElement
 function placeMeas() { const mb = $('measBox'); if (MOB.matches) { if (mb.parentElement !== view) view.appendChild(mb); } else if (mb.parentElement !== measHome) measHome.insertBefore(mb, measNext); }
 MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(false); });
 placeMeas();
+// 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
+if (MOB.matches) try {
+  if (!localStorage.getItem('mirijip-mhint')) {
+    localStorage.setItem('mirijip-mhint', '1');
+    const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
+    mh.textContent = '끌어서 돌려보기 · 두 손가락 확대 · 가구는 눌러서 옮기기';
+    view.appendChild(mh);
+    const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
+    setTimeout(off, 7000); view.addEventListener('pointerdown', off);
+  }
+} catch (e) { }
 function setMode(m) {
   if (m !== mode) if (typeof mjT === 'function') mjT('view_mode', { mode: m });
   if (mode === 'ov' && m !== 'ov') ovPos = camera.position.clone();
@@ -1500,6 +1520,13 @@ cv.addEventListener('pointerdown', e => {
   const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
   if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
   const f = hit.object.userData.furn.userData.f; selectF(f);
+  // 휴대폰: 시트가 열린 채 가구를 누르면 끄는 동안은 시트를 흐리게 해 3D가 비쳐 보이게 하고, 손을 떼면 시트를 내려요
+  // (끄는 중에 3D 크기가 바뀌면 가구가 손가락 밑에서 튀어서, 내리는 건 손을 뗀 뒤에 해요)
+  if (MOB.matches && sheet.classList.contains('open')) {
+    sheet.classList.add('ghost');
+    const up = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); sheet.classList.remove('ghost'); sheetClose(); };
+    addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+  }
   if (f.lock) { tapAt = null; return; }   // 고정된 가구는 고르기만 되고, 화면은 평소처럼 돌아가요
   const p = new THREE.Vector3(); if (!fRay.ray.intersectPlane(plane, p)) return;
   fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY) };
@@ -1556,7 +1583,14 @@ function placeTool() {
   if (tv.z > 1 || Math.abs(tv.x) > 1.1 || Math.abs(tv.y) > 1.1) { fTool.hidden = true; return; }
   fTool.hidden = false; fAng.textContent = Math.round(selF.ang) + '°';
   const x = (tv.x + 1) / 2 * view.clientWidth, y = (1 - tv.y) / 2 * view.clientHeight;
-  fTool.style.transform = `translate(${Math.round(Math.max(90, Math.min(view.clientWidth - 90, x)))}px, ${Math.round(Math.max(70, y))}px) translate(-50%, -100%)`;
+  // 도구 상자가 화면 밖으로 나가지 않게: 실제 너비·높이로 좌우를 당기고, 위가 모자라면 가구 아래쪽에 띄워요
+  const tw = fTool.offsetWidth, th = fTool.offsetHeight, top = 62;
+  // 휴대폰 가로: 오른쪽 서랍이 열려 있으면 서랍 왼쪽까지만 써요
+  let W = view.clientWidth; if (MOB.matches && LAND.matches && sheet.classList.contains('open')) W = Math.max(tw + 12, Math.min(W, sheet.getBoundingClientRect().left - view.getBoundingClientRect().left));
+  const cx = Math.max(tw / 2 + 6, Math.min(W - tw / 2 - 6, x));
+  let ty = y - th; if (ty < top) { tv.set(wx(selF.x), 0, wz(selF.y)).project(camera); ty = Math.max(top, (1 - tv.y) / 2 * view.clientHeight + 16); }
+  ty = Math.min(ty, view.clientHeight - th - 6);
+  fTool.style.transform = `translate(${Math.round(cx - tw / 2)}px, ${Math.round(ty)}px)`;
 }
 
 // 붙박이 비우기 목록: 어느 방 옆인지, 크기는 얼마인지 보여주고 누르면 비우거나 되살려요
@@ -1872,9 +1906,9 @@ async function shareOrDownload(blob, fname, title) {
 $('shotBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('save_photo');
   // 지금 보이는 3D 화면에 집 이름과 배치 이름을 적어 사진으로 만들어요
-  renderer.render(scene, camera);
+  camera.clearViewOffset(); renderer.render(scene, camera);   // 사진은 시트와 상관없이 집이 가운데 오게
   const W = cv.width, H = cv.height, bar = Math.round(Math.max(44, H * .07)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0); viewShift();
   const cur = serF(), L = getL().find(o => o.items === cur);
   g.fillStyle = '#222'; g.font = `600 ${Math.round(bar * .4)}px system-ui, sans-serif`; g.textBaseline = 'middle';
   g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, Math.round(bar * .35), H + bar / 2);
@@ -1904,7 +1938,7 @@ $('sendBtn').onclick = async () => {
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift();
   if (!touched && mode === 'ov') { fitOverview(); const cam = (params.get('cam') || '').split(',').map(Number); if (cam.length === 6 && cam.every(isFinite)) { camera.position.set(cam[0], cam[1], cam[2]); orbit.target.set(cam[3], cam[4], cam[5]); orbit.update(); } }
 }).observe(view);
 

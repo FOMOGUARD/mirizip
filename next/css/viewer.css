@@ -59,6 +59,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .view{position:absolute;left:0;right:0;top:0;bottom:var(--peek)}
 .sheet{position:absolute;left:0;right:0;bottom:0;height:min(82%,calc(100% - 110px));display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgb(0 0 0/.14);transform:translateY(calc(100% - var(--peek)));transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow:hidden;padding:0 max(14px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(14px,env(safe-area-inset-left,0px));z-index:6}
 .sheet.open{transform:none}
+.sheet.ghost{opacity:.28;pointer-events:none;transition:opacity .15s}
 .sheet.drag{transition:none}
 .sheet>*{flex:none}
 .grip{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 -14px;padding:7px 0 3px;border:0;background:var(--bg);color:var(--mute);font:inherit;font-size:12px;cursor:pointer;touch-action:none;min-height:18px}
@@ -99,6 +100,17 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .view .meas{display:flex;align-items:center;flex-wrap:wrap}
 .view .meas[hidden]{display:none}
 .ftip br{display:none}
+/* 면적·치수 탭: 버튼과 글이 겹치지 않게 줄을 나누고, 빈 칸은 '–'로, 위 제목 줄 면적은 아래 큰 숫자와 겹치니 숨겨요 */
+.ftip.dimtip .dimbtn{display:block;margin:0 0 6px}
+#rooms td.n:empty::after{content:'–';color:var(--mute)}
+.sheet.open[data-tab=info] .pkarea{display:none}
+/* 처음 한 번 보여주는 3D 조작 안내(한 줄) */
+.mhint{position:absolute;left:50%;top:62px;transform:translateX(-50%);max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgb(20 24 32/.82);color:#fff;font-size:12.5px;padding:7px 12px;border-radius:999px;z-index:4;pointer-events:none;transition:opacity .4s}
+.mhint.off{opacity:0}
+}
+@media(max-width:760px) and (min-height:501px){
+/* 휴대폰 세로: 시트를 열어도 화면 절반까지만 올라와요. 3D는 위쪽 남은 곳 가운데로 옮겨 그려요(viewer.js viewShift) */
+.sheet{height:min(50%,calc(100% - 110px))}
 }
 @media(max-width:420px){
 .bar .lbl{display:none}
