@@ -55,10 +55,14 @@ const MirijipMeasure = (() => {
       }
     }
     const lab = new Int32Array(W * H), res = [];
+    res.why = [];   // 못 잰 방의 까닭: 'out' = 방 이름 자리가 집 바깥과 이어져 있어요(환기 창살 쪽이 벽 없이 트인 실외기실 등)
     const free = i => !isBar(i) && !cut[i] && !out[i];
     (house.rooms || []).forEach((r, ri) => {
       res[ri] = null;
       let sx = Math.round((r.posMm[0] - X0) / C), sy = Math.round((r.posMm[1] - Y0) / C), s0 = -1;
+      // 이름 자리가 집 바깥과 이어진 곳(벽 없이 트인 실외기실 등)이면 근처 다른 방 바닥을 대신 잡지 않아요.
+      // (예전에는 0.8m 안의 빈 바닥을 찾다가 옆 거실을 잡아 '거실·실외기실 이어진 공간'으로 묶였어요)
+      if (sx >= 0 && sy >= 0 && sx < W && sy < H && out[sy * W + sx]) { res.why[ri] = 'out'; return; }
       for (let d = 0; d < 80 && s0 < 0; d++) for (let dy = -d; dy <= d && s0 < 0; dy++) for (let dx = -d; dx <= d; dx++) {
         const x = sx + dx, y = sy + dy, i = y * W + x; if (x >= 0 && y >= 0 && x < W && y < H && free(i)) { s0 = i; break; }
       }
@@ -174,6 +178,7 @@ const MirijipMeasure = (() => {
       f.why = f.areaM2 != null || f.group != null || f.inside != null ? null
         : !rooms[f.i].posMm ? '방 위치를 몰라서 잴 수 없어요.'
         : f.apart ? '옆 공간과 벽 없이 이어져 있어 따로 잴 수 없고, PDF 면적 표에도 없어요.'
+        : !ms[f.i] && ms.why && ms.why[f.i] === 'out' ? '한쪽이 벽 없이 바깥으로 트여 있어서(환기 창살 등) 벽 안쪽 넓이를 잴 수 없어요.'
         : !ms[f.i] ? '벽으로 둘러싸인 바닥을 찾지 못했어요. 벽이나 문을 놓쳤을 수 있어요.'
         : '잴 수 없었어요.';
       f.dimWhy = f.x && f.y ? null : '방 이름 자리에서 벽까지 닿지 않아 가로·세로를 잴 수 없어요.';

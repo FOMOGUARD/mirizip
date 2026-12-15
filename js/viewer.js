@@ -60,7 +60,6 @@ if (house.exclusiveAreaM2) {
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
 // 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
-const nowArea = r => r.areaM2 ? Math.round((r.areaM2 + (r.extM2 || 0)) * 100) / 100 : null;
 const extSum = Math.round(rooms.reduce((a, r) => a + (r.areaM2 && r.extM2 ? r.extM2 : 0), 0) * 100) / 100;
 if (extSum > 0) {
   $('thNow').textContent = '확장 후'; $('thPre').hidden = false;
@@ -797,8 +796,11 @@ function makeLabels() {
   rooms.forEach((r, ri) => {
     // 이름표 넓이도 표와 같은 값(FACTS)이에요. 벽 없이 이어진 공간은 대표 방(거실 등) 이름표에만 공간 전체 넓이를 적어요
     const F = FACTS.rooms[ri] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
-    const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : nowArea(r);
-    const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
+    // 2026-12-15: 예전에는 FACTS에 넓이가 없으면 그림에서 짐작한 넓이(house.rooms[].areaM2)를 대신 적어서,
+    // 표·요약은 '재지 못함'인데 이름표만 숫자(실외기실 1.54㎡ 등)가 나왔어요. 이제 이름표도 FACTS 값만 쓰고, 없으면 표와 같은 말을 적어요.
+    const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : null;
+    const miss = !g && now == null ? (F.inside != null ? (rooms[F.inside].areaName || rooms[F.inside].name) + '에 포함' : '넓이 재지 못함') : '';
+    const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : miss || (r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : '')], now > 5 ? 1.5 : 1.1);
     s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); s.userData.big = now || 0; s.userData.name = r.name;
     // 좁은 곳에서 이웃 이름표와 겹칠 때 쓰는 이름만 있는 작은 이름표
     const m = label([r.name], s.scale.x); s.userData.mini = m.userData.main; m.material.dispose();
