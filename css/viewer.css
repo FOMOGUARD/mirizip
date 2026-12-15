@@ -241,3 +241,11 @@ details.fold[open]>summary{margin-bottom:4px}
 .ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;flex:none}
 .vhist button{display:inline-flex;align-items:center;gap:4px}
 .fhist .go{display:inline-flex;align-items:center;gap:4px}
+#fForm input[aria-invalid=true]{border-color:#d92d20;outline:2px solid rgb(217 45 32/.25)}
+/* 고른 가구 이름·크기·걸림 여부 (도구 상자 윗줄) */
+.ftool{flex-wrap:wrap;max-width:min(92vw,420px)}
+.finfo{flex-basis:100%;font-size:13px;padding:4px 8px 6px;border-bottom:1px solid var(--line);white-space:normal;line-height:1.4}
+.finfo span{color:var(--mute)}
+.finfo .st{display:block;font-weight:700}
+.finfo.ok .st{color:light-dark(#15803d,#6fdd8b)}
+.finfo.bad .st{color:light-dark(#b42318,#ff8a80)}

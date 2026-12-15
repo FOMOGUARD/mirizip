@@ -1130,6 +1130,10 @@ const FTYPES = {
   cshelf: { cat: 6, n: '칸 있는 선반 모양', m: 'shelf', w: 80, d: 30, h: 120, c: 0xe9e2d6 }, cdoor: { cat: 6, n: '문 달린 장 모양', m: 'wardrobe', w: 80, d: 45, h: 120, c: 0xf1ede6 },
   cstack: { cat: 6, n: '층층이 쌓은 모양 (캣타워·계단식)', m: 'cattower', w: 60, d: 50, h: 150, c: 0xcfc7bb }, cl: { cat: 6, n: 'ㄱ자 모양 (코너장·L자 선반 등)', m: 'lbox', w: 120, d: 120, h: 80, c: 0xcfc7bb }, cflat: { cat: 6, n: '바닥에 까는 모양 (매트 등)', m: 'rug', w: 150, d: 100, h: 2, c: 0xd9cfc0 }
 };
+// 가구 기본색: 흰 벽·나무 바닥과 확실히 구분되게 분류마다 진한 색을 써요 (원래 어두운 가구는 그 색 그대로)
+const CAT_COL = [0x7a5440, 0x34609a, 0x3f7d68, 0xa8642e, 0x5b55a0, 0xb04f78, 0xb7862a];
+const lum = c => { const k = new THREE.Color(c); return .299 * k.r + .587 * k.g + .114 * k.b; };
+const defCol = t => lum(t.c) < .3 ? t.c : CAT_COL[t.cat] != null ? CAT_COL[t.cat] : 0x6b7280;
 const furnG = new THREE.Group(); scene.add(furnG);
 const FKEY = 'mirijip-furn:' + KEY;
 if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKEY, JSON.stringify(shared.f || [])); } catch (e) { }
@@ -1137,7 +1141,7 @@ let selF = null, fid = 1;
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function buildFurn(f) {
-  const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = f.color ? new THREE.Color(f.color) : new THREE.Color(t.c);
+  const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const main = new THREE.MeshStandardMaterial({ color: col, roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .9 }), metal = M.handle.clone();
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
   const legs = (top, inset = .04, s = .04, mat = dark) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fmesh(g, s, top, s, a * (w / 2 - inset), top / 2, b * (d / 2 - inset), mat); };
@@ -1242,6 +1246,9 @@ function buildFurn(f) {
     case 'cyl': fcyl(g, w / 2, w / 2, h, 0, h / 2, 0, main, 32).scale.z = d / w; break;
     default: fmesh(g, w, h, d, 0, h / 2, 0, main);
   }
+  // 윤곽선: 밝은 곳에서도 가구 모양이 또렷하게 보이게 겉 모서리에 진한 선을 그려요
+  const edgeM = new THREE.LineBasicMaterial({ color: 0x1d1f23, transparent: true, opacity: .45 });
+  g.children.slice().forEach(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry' && m.material === main) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), edgeM); e.position.copy(m.position); e.rotation.copy(m.rotation); e.scale.copy(m.scale); g.add(e); } });
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
   ring.position.y = .01; ring.renderOrder = 12; ring.visible = false; ring.userData.ring = true; g.add(ring);
@@ -1313,11 +1320,21 @@ function snapF(f, pushOnly = false) {
   if (bx !== null) f.x -= bx; if (by !== null) f.y -= by;
   return bx !== null || by !== null ? '벽에 붙였어요' : '';
 }
-const RED = new THREE.Color(0xd92d20);
+const RED = new THREE.Color(0xd92d20), OKC = 0x16a34a;   // 걸림 = 빨강, 잘 들어감 = 초록
+// 벽·문에 걸린 경우는 같은 말로 알려줘요
+const badText = bad => bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요' : bad[0];
+// 고른 가구 위 도구 상자 맨 윗줄에 이름·크기와 걸림 여부를 보여줘요 (잘 들어가면 초록, 걸리면 빨강)
+function selLabel() {
+  const el = $('fInfo'), f = selF; if (!el || !f) return;
+  const bad = f.bad && f.bad.length;
+  el.textContent = ''; const b = document.createElement('b'), sz = document.createElement('span'), st = document.createElement('span');
+  b.textContent = f.name; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요';
+  el.append(b, sz, st); el.className = 'finfo ' + (bad ? 'bad' : 'ok');
+}
 function paintF(f) {
   const bad = conflicts(f); f.bad = bad;
-  f.g.traverse(o => { if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : ACC); }
-    else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = bad.length ? RED : new THREE.Color(0); o.material.emissiveIntensity = bad.length ? .25 : 0; } });
+  f.g.traverse(o => { if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
+    else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = bad.length ? RED : new THREE.Color(0); o.material.emissiveIntensity = bad.length ? .55 : 0; } });
   return bad;
 }
 const fCat = $('fCat'), fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('fName'), fList = $('fList'), fColor = $('fColor');
@@ -1330,11 +1347,11 @@ function fillTypes(keep) {
   if (keep && FTYPES[keep] && FTYPES[keep].cat === +fCat.value) fType.value = keep;
 }
 const shortName = t => t.n.replace(/\(.*\)/, '').trim();
-function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + shortName(t); fColor.value = hex(t.c); colorTouched = false; }
+function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + shortName(t); fColor.value = hex(defCol(t)); colorTouched = false; fErr(''); }
 fCat.onchange = () => { fillTypes(); fillDefaults(); };
 fType.onchange = fillDefaults; fillTypes(); fillDefaults();
 fColor.oninput = () => colorTouched = true;
-$('fColorReset').onclick = () => { fColor.value = hex(FTYPES[fType.value].c); colorTouched = false; };
+$('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; };
 // 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
 const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock }) => ({ type, name, w, d, h, x, y, ang, color, lock: lock || undefined })));
 let undoS = [], redoS = [], lastS = null, restoring = false;
@@ -1357,14 +1374,14 @@ function saveF() {
 function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
 function startEdit(f) {
   editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
-  fColor.value = f.color || hex(FTYPES[f.type].c); colorTouched = !!f.color;
+  fColor.value = f.color || hex(defCol(FTYPES[f.type])); colorTouched = !!f.color; fErr('');
   $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; if (MOB.matches) { sheetTab('furn'); sheetSet(true); } $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기'; $('fCancel').hidden = true; fName.value = ''; fillDefaults(); }
 $('fCancel').onclick = endEdit;
 $('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
-  furn.forEach(paintF);
+  furn.forEach(paintF); selLabel();
   fList.textContent = '';
   furn.forEach(f => {
     const li = document.createElement('li'); if (f.bad.length) li.className = 'bad';
@@ -1377,7 +1394,7 @@ function refreshF() {
   const sel = $('fSel'); sel.hidden = !selF;
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
-    const w = $('fSelWarn'); w.textContent = selF.bad.length ? selF.bad.join(' · ') : '걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
+    const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
     if (selF.lock) { w.textContent = '📌 고정돼 있어요. 옮기거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
     $('fLock').textContent = $('fPin').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
     $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
@@ -1405,13 +1422,52 @@ function spawnPoint() {
   if (mode === 'ov') return [orbit.target.x * 1000 + CX, orbit.target.z * 1000 + CY];
   return [(P.x - Math.sin(P.yaw) * 1.3) * 1000 + CX, (P.z - Math.cos(P.yaw) * 1.3) * 1000 + CY];
 }
+// 빈 자리 찾기: 시작점에서 가까운 곳부터 돌며 벽·붙박이·문·다른 가구와 안 겹치는 자리를 찾아요.
+// 같은 방(시작점에서 벽에 막히지 않고 보이는 곳)에서만 찾고, 없으면 가장 덜 걸리는 자리를 써요.
+function freeSpot(f, x0, y0, first = []) {
+  const keep = [f.x, f.y]; let best = null, bestN = Infinity;
+  const tryAt = (x, y) => {
+    f.x = Math.round(x); f.y = Math.round(y);
+    if (hitsWallStrict(f)) return false;
+    const n = conflicts(f).length; if (n < bestN) { bestN = n; best = [f.x, f.y]; }
+    return n === 0;
+  };
+  let ok = false;
+  for (const [x, y] of first) if (reach([x0, y0], [x, y]) && tryAt(x, y)) { ok = true; break; }
+  if (!ok && reach([x0, y0], [x0, y0]) && tryAt(x0, y0)) ok = true;
+  for (let r = 150; !ok && r <= 4000; r += 150) {
+    const n = Math.max(8, Math.round(2 * Math.PI * r / 250));
+    for (let k = 0; k < n; k++) { const a = 2 * Math.PI * k / n, x = x0 + r * Math.cos(a), y = y0 + r * Math.sin(a); if (!reach([x0, y0], [x, y])) continue; if (tryAt(x, y)) { ok = true; break; } }
+  }
+  if (ok) return true;
+  [f.x, f.y] = best || keep; return false;
+}
+// 가구가 집 밖이거나 벽·창·현관문 속에 걸치는지 (회전한 모양 그대로)
+function hitsWallStrict(f) {
+  const r = rectOf(f); if (r[0] < fr[0] || r[1] < fr[1] || r[2] > fr[2] || r[3] > fr[3]) return true;
+  return conflicts(f).includes('벽에 걸려요');
+}
+// 크기 입력 확인: 조용히 무시하지 않고 무엇이 잘못됐는지 알려줘요
+function fErr(t) { const el = $('fErr'); el.textContent = t; el.hidden = !t; [fW, fD, fH].forEach(i => i.removeAttribute('aria-invalid')); }
+function checkSize() {
+  const v = [[fW, '가로', 10, 800], [fD, '깊이', 10, 800], [fH, '높이', 1, 300]];
+  for (const [el, nm, lo, hi] of v) {
+    const raw = el.value.trim(), n = +raw;
+    const why = raw === '' ? `${nm}를 적어 주세요.` : !isFinite(n) ? `${nm}에는 숫자만 적어 주세요.` : n <= 0 ? `${nm}는 0보다 커야 해요. cm 단위로 적어 주세요(예: 120).` : n < lo ? `${nm}가 너무 작아요. ${lo}cm 이상으로 적어 주세요.` : n > hi ? `${nm}가 너무 커요. ${hi}cm 이하로 적어 주세요. 혹시 mm로 적으셨다면 10으로 나눠 주세요.` : '';
+    if (why) { fErr(why); el.setAttribute('aria-invalid', 'true'); el.focus(); return false; }
+  }
+  fErr(''); return true;
+}
+[fW, fD, fH].forEach(el => el.addEventListener('input', () => { if (!$('fErr').hidden) checkSize(); }));
 $('fForm').addEventListener('submit', e => {
   e.preventDefault(); if (typeof mjT === 'function') mjT('furniture_add', { type: $('fType').value });
-  const w = +fW.value, d = +fD.value, h = +fH.value; if (!(w > 0 && d > 0 && h > 0)) return;
+  if (!checkSize()) return;
+  const w = +fW.value, d = +fD.value, h = +fH.value;
   const t = FTYPES[fType.value], data = { type: fType.value, name: fName.value.trim() || shortName(t), w, d, h, color: colorTouched ? fColor.value : null };
   if (editing && editing.lock) { endEdit(); return; }
   if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
-  const [x, y] = spawnPoint(); addF(Object.assign(data, { x: Math.round(x), y: Math.round(y) }));
+  const [x, y] = spawnPoint(), tmp = Object.assign({ ang: 0 }, data, { x: Math.round(x), y: Math.round(y) });
+  freeSpot(tmp, x, y); addF(Object.assign(data, { x: tmp.x, y: tmp.y }));
   sheetClose();   // 휴대폰: 놓은 가구가 바로 보이게 시트를 내려요
   fName.value = '';
   // 입력칸에 글자 커서가 남아 있으면 W·A·S·D·방향키가 칸으로 들어가 사람이 안 움직여요 → 놓은 뒤 커서를 빼요
@@ -1421,7 +1477,15 @@ function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 9
 $('fRot').onclick = () => { if (selF) rot90(selF); };
 function delF(f) { if (f.lock) return; furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
 $('fDel').onclick = () => { if (selF) delF(selF); };
-function dupF(f) { const { type, name, w, d, h, ang, color } = f; addF({ type, name, w, d, h, ang, color, x: f.x + 300, y: f.y + 300 }); }
+// 복사: 원본 바로 옆(오른쪽·왼쪽·앞·뒤 순서)부터 빈 자리를 찾아 놓아요. 원본과 겹쳐 생기지 않게요.
+function dupF(f) {
+  const { type, name, w, d, h, ang, color } = f, tmp = { type, name, w, d, h, ang, x: f.x, y: f.y };
+  const gap = 100, sx = f.w * 10 + gap, sy = f.d * 10 + gap;
+  const side = [[sx, 0], [-sx, 0], [0, sy], [0, -sy], [sx, sy], [-sx, sy], [sx, -sy], [-sx, -sy]].map(([a, b]) => toPlan(f, a, b));
+  freeSpot(tmp, f.x, f.y, side);
+  if (Math.hypot(tmp.x - f.x, tmp.y - f.y) < 50) [tmp.x, tmp.y] = side[0];   // 그래도 같은 자리면 옆으로라도 비켜요
+  addF({ type, name, w, d, h, ang, color, x: tmp.x, y: tmp.y });
+}
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
