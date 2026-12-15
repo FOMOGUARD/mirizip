@@ -44,10 +44,18 @@ const drop = $('drop'), msg1 = $('s1msg');
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); });
 $('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
+$('file2').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
 
 async function load(file) {
   if (typeof mjT === 'function') mjT('upload_plan', { kind: /pdf/i.test(file.type) ? 'pdf' : 'image' });
   $('thumbs').innerHTML = ''; msg1.className = 'msg';
+  // 파일 종류에 따라 안내만 다르게 보여요 (읽는 방식은 그대로)
+  const kind = $('s1kind'), isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  kind.hidden = false;
+  kind.className = 'kind' + (isPdf ? '' : ' img');
+  kind.textContent = isPdf ? '📄 PDF 파일이에요. 도면의 치수까지 자동으로 읽어서 가장 정확해요.'
+    : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(베타). 이미지는 치수 확인이 필요할 수 있어요. 숫자를 못 읽으면 숫자 하나만 직접 알려 주시면 돼요.' : '';
+  if (!kind.textContent) kind.hidden = true;
   S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
