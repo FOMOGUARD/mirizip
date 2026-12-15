@@ -40,12 +40,19 @@
       <li data-s="2">집 부분 고르기 (필요할 때만)</li>
       <li data-s="3">자동으로 3D 만들기</li>
     </ol>
+    <p class="kind" id="s1kind" hidden></p>
 
     <section class="step" id="s1">
-      <p>분양 팸플릿 PDF나 평면도 사진(JPG, PNG)을 올려주세요. 파일은 이 브라우저 안에서만 처리되고 어디에도 전송되지 않아요.</p>
+      <p class="rec"><b>📄 팸플릿 PDF가 있으면 PDF로 올려 주세요.</b><br>도면에 적힌 치수(길이 숫자)까지 자동으로 읽어서 가장 정확해요.</p>
+      <p>파일은 이 브라우저 안에서만 처리되고 어디에도 보내지 않아요.</p>
       <label class="drop" id="drop">
         <input type="file" id="file" accept="application/pdf,image/*">
-        <b>파일 선택</b><span>또는 여기로 끌어다 놓기</span>
+        <b>PDF 파일 선택</b><span>또는 여기로 끌어다 놓기</span>
+      </label>
+      <label class="drop2" id="drop2">
+        <input type="file" id="file2" accept="image/*">
+        <b>🖼 이미지로 올리기 <small class="beta">베타</small></b>
+        <span>평면도 사진·캡처(JPG, PNG)도 올릴 수 있지만, 치수를 직접 입력해야 할 수 있어요.</span>
       </label>
       <p class="msg" id="s1msg"></p>
       <div class="thumbs" id="thumbs"></div>

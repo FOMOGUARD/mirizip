@@ -20,6 +20,16 @@ h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:10px 0 16px;font
 .drop.over,.drop:hover{border-color:var(--acc)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .drop b{color:var(--acc);font-size:16px}
+.rec{background:color-mix(in srgb,var(--acc) 10%,transparent);border-left:4px solid var(--acc);border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:14px;line-height:1.55}
+.rec b{font-size:15px}
+.drop2{display:grid;gap:2px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;text-align:center}
+.drop2:hover{border-color:var(--acc)}
+.drop2 input{position:absolute;opacity:0;width:1px;height:1px}
+.drop2 b{font-size:14px}
+.drop2 span{color:var(--mute);font-size:12.5px;line-height:1.45}
+.beta{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#e67e22;border-radius:6px;padding:1px 6px;vertical-align:1px}
+.kind{font-size:13.5px;border-radius:8px;padding:8px 10px;margin:0 0 12px;line-height:1.5;background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.kind.img{background:light-dark(#fff4e5,#33261a);color:light-dark(#8a4b00,#ffc58a)}
 .drop span{color:var(--mute);font-size:13px}
 .thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .thumbs button{border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--bg);cursor:pointer;color:var(--mute);font:inherit;font-size:12px}
