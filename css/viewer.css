@@ -258,9 +258,20 @@ details.fold[open]>summary{margin-bottom:4px}
 .ftool{flex-wrap:wrap;max-width:min(92vw,420px)}
 .finfo{flex-basis:100%;font-size:13px;padding:4px 8px 6px;border-bottom:1px solid var(--line);white-space:normal;line-height:1.4}
 .finfo span{color:var(--mute)}
+/* 도구 상자 안 잠깐 안내(예: 복사할 빈 자리가 없을 때) */
+.fnote{flex-basis:100%;margin:2px 0 0;padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.4;white-space:normal;background:light-dark(#fff4e5,#3a2a12);color:light-dark(#9a3412,#fdba74)}
+.fnote[hidden]{display:none}
 .finfo .st{display:block;font-weight:700}
 .finfo.ok .st{color:light-dark(#15803d,#6fdd8b)}
 .finfo.bad .st{color:light-dark(#b42318,#ff8a80)}
 /* 면적 표: 재지 못한 칸(이유는 아래 안내), 벽 없이 이어진 공간 표시 */
 #rooms td.why{color:var(--mute);font-size:12px}
 #rooms .gnote{display:block;font-size:11px;color:var(--mute);font-weight:400}
+/* 휴대폰: 손가락으로 누르기 충분하게 누르는 것은 모두 44px 이상(데스크톱은 그대로).
+   시트 손잡이는 모양(가는 막대)은 그대로 두고, 누르고 끄는 자리만 위에서 44px로 넓혀요(제목 줄까지 잡혀요) */
+@media(max-width:760px),(max-height:500px){
+.seg button,.tog,.ftool button,.view .meas button,.vitem,.sbody button,.sbody select,.sbody summary,.sbody input:not([type=color]):not([type=checkbox]):not([type=radio]){min-height:44px}
+.sbody button,.sbody summary{box-sizing:border-box}
+.grip{position:relative}
+.grip::after{content:'';position:absolute;left:0;right:0;top:0;height:44px}
+}

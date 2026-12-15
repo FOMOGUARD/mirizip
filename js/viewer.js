@@ -1165,7 +1165,7 @@ const defCol = t => lum(t.c) < .3 ? t.c : CAT_COL[t.cat] != null ? CAT_COL[t.cat
 const furnG = new THREE.Group(); scene.add(furnG);
 const FKEY = 'mirijip-furn:' + KEY;
 if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKEY, JSON.stringify(shared.f || [])); } catch (e) { }
-let selF = null, fid = 1;
+let selF = null, fid = 1, dupFrom = null;   // dupFrom: 방금 복사한 원본(도구 상자가 둘 다 가리지 않게)
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function buildFurn(f) {
@@ -1444,7 +1444,7 @@ function addF(data, select = true) {
   const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
   if (select) selF = f; refreshF(); saveF(); return f;
 }
-function selectF(f) { selF = f; refreshF(); }
+function selectF(f) { if (f !== selF) { dupFrom = null; if (typeof fNote === 'function') fNote(''); } selF = f; refreshF(); }
 function goF(f) { sheetClose(); if (mode === 'ov') { const off = camera.position.clone().sub(orbit.target); orbit.target.set(wx(f.x), 0, wz(f.y)); camera.position.copy(orbit.target).add(off); } }
 function spawnPoint() {
   if (mode === 'ov') return [orbit.target.x * 1000 + CX, orbit.target.z * 1000 + CY];
@@ -1452,11 +1452,11 @@ function spawnPoint() {
 }
 // 빈 자리 찾기: 시작점에서 가까운 곳부터 돌며 벽·붙박이·문·다른 가구와 안 겹치는 자리를 찾아요.
 // 같은 방(시작점에서 벽에 막히지 않고 보이는 곳)에서만 찾고, 없으면 가장 덜 걸리는 자리를 써요.
-function freeSpot(f, x0, y0, first = []) {
+function freeSpot(f, x0, y0, first = [], must = null) {
   const keep = [f.x, f.y]; let best = null, bestN = Infinity;
   const tryAt = (x, y) => {
     f.x = Math.round(x); f.y = Math.round(y);
-    if (hitsWallStrict(f)) return false;
+    if (hitsWallStrict(f) || (must && !must(f))) return false;
     const n = conflicts(f).length; if (n < bestN) { bestN = n; best = [f.x, f.y]; }
     return n === 0;
   };
@@ -1505,15 +1505,21 @@ function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 9
 $('fRot').onclick = () => { if (selF) rot90(selF); };
 function delF(f) { if (f.lock) return; furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
 $('fDel').onclick = () => { if (selF) delF(selF); };
-// 복사: 원본 바로 옆(오른쪽·왼쪽·앞·뒤 순서)부터 빈 자리를 찾아 놓아요. 원본과 겹쳐 생기지 않게요.
+// 복사: 원본 옆(오른쪽·왼쪽·앞·뒤 순서)에 원본과 떨어뜨려 놓아요. 맞닿아 하나처럼 보이지 않게
+// 사이를 가구 깊이만큼(최대 1m) 띄우고, 방이 좁아 자리가 모자라면 30cm까지 줄여요. 그래도 같은 방에 빈 자리가 없으면 만들지 않고 알려줘요.
+const DUP_GAP_MIN = 300, DUP_GAP_MAX = 1000;
+const rectGap = (a, b) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);   // 두 상자 사이 빈틈(mm), 겹치면 0 아래
 function dupF(f) {
-  const { type, name, w, d, h, ang, color } = f, tmp = { type, name, w, d, h, ang, x: f.x, y: f.y };
-  const gap = 100, sx = f.w * 10 + gap, sy = f.d * 10 + gap;
-  const side = [[sx, 0], [-sx, 0], [0, sy], [0, -sy], [sx, sy], [-sx, sy], [sx, -sy], [-sx, -sy]].map(([a, b]) => toPlan(f, a, b));
-  freeSpot(tmp, f.x, f.y, side);
-  if (Math.hypot(tmp.x - f.x, tmp.y - f.y) < 50) [tmp.x, tmp.y] = side[0];   // 그래도 같은 자리면 옆으로라도 비켜요
-  addF({ type, name, w, d, h, ang, color, x: tmp.x, y: tmp.y });
+  const { type, name, w, d, h, ang, color } = f, tmp = { type, name, w, d, h, ang, x: f.x, y: f.y }, src = rectOf(f);
+  const want = Math.max(DUP_GAP_MIN, Math.min(DUP_GAP_MAX, d * 10));
+  const side = g => { const sx = w * 10 + g, sy = d * 10 + g; return [[sx, 0], [-sx, 0], [0, sy], [0, -sy], [sx, sy], [-sx, sy], [sx, -sy], [-sx, -sy]].map(([a, b]) => toPlan(f, a, b)); };
+  const apart = t => rectGap(rectOf(t), src) >= DUP_GAP_MIN - 1;
+  if (!freeSpot(tmp, f.x, f.y, side(want).concat(side(DUP_GAP_MIN)), apart)) { fNote('옆에 빈 자리가 없어 복사하지 못했어요. 가구를 넓은 곳으로 옮긴 뒤 다시 눌러 주세요.'); return null; }
+  const c = addF({ type, name, w, d, h, ang, color, x: tmp.x, y: tmp.y }); dupFrom = f; return c;
 }
+// 도구 상자 안에 잠깐 뜨는 안내(복사할 자리가 없을 때 등)
+let fNoteT = 0;
+function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; el.hidden = !t; clearTimeout(fNoteT); if (t) fNoteT = setTimeout(() => { el.hidden = true; }, 5000); }
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
@@ -1585,20 +1591,57 @@ fSpin.addEventListener('pointerup', spinEnd); fSpin.addEventListener('pointercan
 $('fCopy').onclick = () => { if (selF) dupF(selF); };
 $('fTrash').onclick = () => { if (selF) delF(selF); };
 const tv = new THREE.Vector3();
+// 가구가 화면에서 차지하는 네모(바닥 네 귀퉁이 + 윗면 네 귀퉁이를 화면에 비춘 것)
+function screenBox(f) {
+  const hw = f.w * 5, hd = f.d * 5, H = f.h / 100; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, front = false;
+  for (const [a, b] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
+    const [px, py] = toPlan(f, a, b);
+    for (const z of [0, H]) {
+      tv.set(wx(px), z, wz(py)).project(camera); if (tv.z < 1) front = true;
+      const X = (tv.x + 1) / 2 * view.clientWidth, Y = (1 - tv.y) / 2 * view.clientHeight;
+      x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y);
+    }
+  }
+  return front ? [x0, y0, x1, y1] : null;
+}
+// 도구 상자 자리: 고른 가구(방금 복사했으면 원본도)를 가리지 않는 곳에 띄워요.
+// 가구 위 → 아래 → 오른쪽 → 왼쪽 순서로 보고, 화면 안에 들어가면서 가구와 안 겹치는 첫 자리를 써요.
+// 다 겹치면 가장 덜 가리는 자리를 써요. 화면을 조금 돌릴 때 위·아래로 튀지 않게 지난번 자리를 먼저 봐요.
+let toolSide = 0;
 function placeTool() {
   if (!selF || fDrag) { fTool.hidden = true; return; }
-  tv.set(wx(selF.x), selF.h / 100 + .15, wz(selF.y)).project(camera);
-  if (tv.z > 1 || Math.abs(tv.x) > 1.1 || Math.abs(tv.y) > 1.1) { fTool.hidden = true; return; }
+  const box = screenBox(selF); if (!box) { fTool.hidden = true; return; }
+  const vwid = view.clientWidth, vhei = view.clientHeight;
+  if (box[2] < -20 || box[0] > vwid + 20 || box[3] < -20 || box[1] > vhei + 20) { fTool.hidden = true; return; }
   fTool.hidden = false; fAng.textContent = Math.round(selF.ang) + '°';
-  const x = (tv.x + 1) / 2 * view.clientWidth, y = (1 - tv.y) / 2 * view.clientHeight;
-  // 도구 상자가 화면 밖으로 나가지 않게: 실제 너비·높이로 좌우를 당기고, 위가 모자라면 가구 아래쪽에 띄워요
-  const tw = fTool.offsetWidth, th = fTool.offsetHeight, top = 62;
-  // 휴대폰 가로: 오른쪽 서랍이 열려 있으면 서랍 왼쪽까지만 써요
-  let W = view.clientWidth; if (MOB.matches && LAND.matches && sheet.classList.contains('open')) W = Math.max(tw + 12, Math.min(W, sheet.getBoundingClientRect().left - view.getBoundingClientRect().left));
-  const cx = Math.max(tw / 2 + 6, Math.min(W - tw / 2 - 6, x));
-  let ty = y - th; if (ty < top) { tv.set(wx(selF.x), 0, wz(selF.y)).project(camera); ty = Math.max(top, (1 - tv.y) / 2 * view.clientHeight + 16); }
-  ty = Math.min(ty, view.clientHeight - th - 6);
-  fTool.style.transform = `translate(${Math.round(cx - tw / 2)}px, ${Math.round(ty)}px)`;
+  const tw = fTool.offsetWidth, th = fTool.offsetHeight, G = 10;
+  // 쓸 수 있는 화면: 위 버튼 줄(62px) 아래, 휴대폰 세로에서 시트가 열려 있으면 시트 위, 가로 서랍이 열려 있으면 서랍 왼쪽
+  let L = 6, T = 62, R = vwid - 6, B = vhei - 6;
+  if (MOB.matches && sheet.classList.contains('open')) {
+    const sr = sheet.getBoundingClientRect(), vr = view.getBoundingClientRect();
+    if (LAND.matches) R = Math.max(L + tw, Math.min(R, sr.left - vr.left - 6)); else B = Math.max(T + th, Math.min(B, sr.top - vr.top - 6));
+  }
+  const avoid = [box]; if (dupFrom && dupFrom !== selF && furn.includes(dupFrom)) { const o = screenBox(dupFrom); if (o) avoid.push(o); }
+  const all = avoid.reduce((u, q) => [Math.min(u[0], q[0]), Math.min(u[1], q[1]), Math.max(u[2], q[2]), Math.max(u[3], q[3])]);
+  const cxF = (box[0] + box[2]) / 2, cyF = (box[1] + box[3]) / 2;
+  const clampX = x => Math.max(L, Math.min(R - tw, x)), clampY = y => Math.max(T, Math.min(B - th, y));
+  const cand = [
+    [clampX(cxF - tw / 2), all[1] - G - th],   // 위
+    [clampX(cxF - tw / 2), all[3] + G],        // 아래
+    [all[2] + G, clampY(cyF - th / 2)],        // 오른쪽
+    [all[0] - G - tw, clampY(cyF - th / 2)]    // 왼쪽
+  ];
+  const fits = ([x, y]) => x >= L - .5 && y >= T - .5 && x + tw <= R + .5 && y + th <= B + .5;
+  const cover = ([x, y]) => avoid.reduce((n, q) => n + Math.max(0, Math.min(x + tw, q[2]) - Math.max(x, q[0])) * Math.max(0, Math.min(y + th, q[3]) - Math.max(y, q[1])), 0);
+  const order = [toolSide, 0, 1, 2, 3].filter((k, i, a) => a.indexOf(k) === i);
+  let pick = order.find(k => fits(cand[k]) && cover(cand[k]) === 0);
+  let pos;
+  if (pick != null) pos = cand[pick];
+  else {   // 다 겹치면: 화면 안으로 당긴 자리 중 가장 덜 가리는 곳
+    let bestC = Infinity; cand.forEach((c, k) => { const q = [Math.max(L, Math.min(R - tw, c[0])), Math.max(T, Math.min(B - th, c[1]))], n = cover(q); if (n < bestC - 1) { bestC = n; pos = q; pick = k; } });
+  }
+  toolSide = pick;
+  fTool.style.transform = `translate(${Math.round(pos[0])}px, ${Math.round(pos[1])}px)`;
 }
 
 // 붙박이 비우기 목록: 어느 방 옆인지, 크기는 얼마인지 보여주고 누르면 비우거나 되살려요
