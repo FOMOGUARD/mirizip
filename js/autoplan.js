@@ -779,7 +779,7 @@ const MirijipAuto = (() => {
       const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
       // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
       const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
-      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
+      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared, cid: c.id }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
       else {
         let name = null;
         if ((kinds.includes('tub') || kinds.includes('toilet')) && area < 9) name = '욕실';   // 욕실은 넓어도 9㎡ 안쪽이에요
@@ -789,9 +789,10 @@ const MirijipAuto = (() => {
         else if (area >= 2) name = '방';
         // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리)
         if ((name === '발코니' || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
-        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1], cid: c.id });
       }
     }
+    joinSame(res, opens, lab, W, H, rr);
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
     const nearR = 1800 / mmPerPx;
     for (let i = res.length - 1; i >= 0; i--) {
@@ -806,6 +807,47 @@ const MirijipAuto = (() => {
     const k = {};
     for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
     return res;
+  }
+
+  // 같은 이름의 방이 '열린 곳' 하나로 맞붙어 있으면 한 방으로 합쳐요.
+  // 2026-12-15 QA: 장항 44A 발코니가 가운데 벽 토막(침실1·거실 사이 벽 끝) 아래 틈을 '문'으로 찾는 바람에 두 덩어리로 나뉘었어요.
+  // 한쪽은 이름 '발코니'를 읽고 다른 쪽은 '발코니'로 짐작해서, 이름표 위치에 따라 발코니가 2곳(방 10곳, 같은 이름 경고)이 되거나
+  // 한쪽이 조용히 빠졌어요(발코니 넓이가 절반).
+  // 합치는 기준 (모두 맞아야 해요):
+  //  1) 두 방의 이름이 같아요(번호·띄어쓰기 빼고). 읽은 이름과 짐작한 이름이 섞여도 돼요.
+  //  2) 두 덩어리 사이에 찾은 열린 곳(문·창 틈, 현관문은 빼요) 하나가 있고, 그 양쪽이 바로 두 덩어리예요.
+  //  3) 그 열린 곳이 두 덩어리가 맞닿는 단면 전체(작은 쪽 단면 길이의 80% 이상)를 가로질러요. 사이에 벽이 하나도 없다는 뜻이에요.
+  //     벽에 난 진짜 문은 양옆에 벽이 남아 단면보다 좁으니 합치지 않아요. 벽으로 나뉜 발코니 두 곳(앞·뒤 발코니 등)도 그대로 둬요.
+  // 합칠 수 없어 같은 이름이 남으면 create.js assess의 '같은 이름' 경고가 그대로 떠요.
+  // 합칠 때 쓴 열린 곳에는 o.joins = true를 붙여요: 문이 아니니 3D와 넓이 계산에서 빼요(create.js).
+  function joinSame(res, opens, lab, W, H, rr) {
+    const base = n => n.replace(/[\s0-9]/g, ''), up = {}, root = id => up[id] ? root(up[id]) : id;
+    const L = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? lab[y * W + x] : 0;
+    // 덩어리 id의 한 줄(가로 y줄 또는 세로 x줄) 단면 길이
+    const cross = (id, vert, at, from, to) => { let n = 0; for (let t = from; t < to; t++) if ((vert ? L(at, t) : L(t, at)) === id) n++; return n; };
+    for (const o of opens) {
+      if (o.kind === 'entry') continue;
+      const [x0, y0, x1, y1] = o.rect.map(Math.round), vert = x1 - x0 < y1 - y0;   // vert: 세로로 선 틈 → 왼쪽·오른쪽 덩어리를 나눠요
+      const d = rr + 2, sa = vert ? x0 - d : y0 - d, sb = vert ? x1 + d : y1 + d, t0 = vert ? y0 : x0, t1 = vert ? y1 : x1;
+      const cnt = (at) => { const m = {}; for (let t = t0; t < t1; t++) { const v = vert ? L(at, t) : L(t, at); if (v) m[v] = (m[v] || 0) + 1; } return m; };
+      const ma = cnt(sa), mb = cnt(sb), top = m => Object.entries(m).sort((p, q) => q[1] - p[1])[0];
+      const ta = top(ma), tb = top(mb); if (!ta || !tb) continue;
+      const a0 = +ta[0], b0 = +tb[0], a = root(a0), b = root(b0), len = t1 - t0; if (a === b) continue;
+      if (ta[1] < len * .8 || tb[1] < len * .8) continue;   // 틈 양쪽 거의 전부가 그 두 덩어리여야 해요
+      // 단면: 틈 바로 옆 줄에서 덩어리가 차지하는 길이(틈 밖까지 넓게 봐요). 틈이 그 단면의 80% 이상이어야 '벽 없음'
+      const span = Math.max(len * 3, 40), fa = Math.min(cross(a0, vert, sa, t0 - span, t1 + span), cross(b0, vert, sb, t0 - span, t1 + span));
+      if (len < fa * .8) continue;
+      const ra = res.find(r => r.cid === a), rb = res.find(r => r.cid === b);
+      if (!ra || !rb || base(ra.name) !== base(rb.name)) continue;
+      const keep = !ra.guessed || rb.guessed ? ra : rb, drop = keep === ra ? rb : ra;
+      keep.area = keep.area != null && drop.area != null ? keep.area + drop.area : null;
+      keep.box = [Math.min(keep.box[0], drop.box[0]), Math.min(keep.box[1], drop.box[1]), Math.max(keep.box[2], drop.box[2]), Math.max(keep.box[3], drop.box[3])];
+      keep.ext = (keep.ext || 0) + (drop.ext || 0); keep.zones = (keep.zones || []).concat(drop.zones || []);
+      keep.guessed = keep.guessed && drop.guessed; keep.joined = (keep.joined || 1) + (drop.joined || 1);
+      up[drop.cid] = keep.cid; res.forEach(r => { if (r.cid === drop.cid) r.cid = keep.cid; });
+      res.splice(res.indexOf(drop), 1);
+      o.joins = true;
+    }
   }
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
@@ -966,5 +1008,5 @@ const MirijipAuto = (() => {
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     })));
   }
-  return { readScale, snapDim, snapPick, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { readScale, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

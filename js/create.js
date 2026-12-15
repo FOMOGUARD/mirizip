@@ -363,6 +363,8 @@ async function finishAuto() {
   let ocr = [];
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
+  // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
+  { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
   S.table = await readAreaTable(S.page);
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
   if (S.table) matchTable(S.rooms, S.table);
