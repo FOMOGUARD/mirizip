@@ -401,6 +401,9 @@ function assess(house, ms) {
     const open = rooms.filter((r, i) => ms.length && !ms[i] && !/실외기|발코니/.test(r.name));
     if (open.length) out.push(`벽으로 닫히지 않은 것 같은 곳이 있어요: ${open.map(r => r.name).join(', ')}. 벽이나 창문을 놓쳤을 수 있어요.`);
   }
+  // 방 하나가 틀어진 경우(현관·욕실이 거실만큼 크게, 한 변이 집 전체만큼, 같은 바닥에 침실·욕실이 섞임): js/measure.js roomIssues
+  // 집 크기부터 틀렸으면 방 기준도 다 틀리니, 집 크기가 정상일 때만 봐요
+  if (W >= 3 && W <= 20 && H >= 3 && H <= 20 && ms.length) { try { out.push(...MirijipMeasure.roomIssues(house, MirijipMeasure.facts(house, ms))); } catch (e) { console.warn(e); } }
   return { W, H, issues: out };
 }
 
