@@ -79,6 +79,7 @@
       <div class="wpbtn"><button type="button" class="go" id="wpGo">적용</button><button type="button" id="wpX">닫기</button></div>
     </div>
     <div class="ftool" id="fTool" hidden>
+      <div class="finfo" id="fInfo"></div>
       <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
       <button type="button" id="fCopy">복사</button>
       <button type="button" id="fPin">📌 고정</button>
@@ -111,7 +112,7 @@
     <section class="furn" data-tab="furn" aria-labelledby="fTitle">
       <h2 id="fTitle">가구 놓아보기</h2>
       <p class="ftip">상품 페이지의 가로·깊이·높이를 넣으면 실제 크기로 놓여요. 목록에 없는 물건은 분류에서 <b>직접 만들기</b>를 고르세요.</p>
-      <form id="fForm" autocomplete="off">
+      <form id="fForm" autocomplete="off" novalidate>
         <div class="frow">
           <label>분류<select id="fCat"></select></label>
           <label>종류<select id="fType"></select></label>
@@ -125,6 +126,7 @@
         <div class="frow">
           <label>색<span class="fcol"><input id="fColor" type="color" value="#d8c8b0"><button type="button" class="go" id="fColorReset">기본색</button></span></label>
         </div>
+        <p class="fwarn" id="fErr" role="alert" hidden></p>
         <button class="fadd" type="submit" id="fSubmit">집에 놓기</button>
         <button class="go fcancel" type="button" id="fCancel" hidden>바꾸기 그만두기</button>
       </form>
