@@ -275,3 +275,18 @@ details.fold[open]>summary{margin-bottom:4px}
 .grip{position:relative}
 .grip::after{content:'';position:absolute;left:0;right:0;top:0;height:44px}
 }
+/* 가구 도구 상자가 가구를 가릴 수밖에 없을 때(휴대폰에서 시트를 연 채 크게 볼 때 등):
+   먼저 이름·크기 줄을 접은 얇은 상자로, 그래도 겹치면 반투명하게 해 가구가 비쳐 보이게 해요(누르면 또렷해져요) */
+.ftool.thin .finfo{display:none}
+.ftool.thin:has(.finfo.bad){border:2px solid #d92d20}
+.ftool.see{opacity:.55;transition:opacity .15s}
+.ftool.see:hover,.ftool.see:active,.ftool.see:focus-within{opacity:1}
+/* 치수 안내: 큰 화면은 긴 문장, 휴대폰은 짧은 한 줄 */
+.dimbar .ds{display:none}
+@media(max-width:760px){.dimbar .dl{display:none}.dimbar .ds{display:inline;font-size:13px;line-height:1.35}.dimbar{top:66px;padding:6px 6px 6px 12px}.dimbar button{padding:8px 12px}}
+
+/* 가구를 끄는 동안 가구 위에 뜨는 걸림 여부 한 줄 */
+.fdragtip{position:absolute;left:0;top:0;z-index:3;pointer-events:none;white-space:nowrap;font-size:14px;font-weight:700;padding:6px 10px;border-radius:999px;box-shadow:0 3px 10px rgb(0 0 0/.18);background:var(--bg)}
+.fdragtip[hidden]{display:none}
+.fdragtip.bad{background:#d92d20;color:#fff}
+.fdragtip.ok{color:#15803d;border:1px solid #16a34a}
