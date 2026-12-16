@@ -139,9 +139,9 @@ const CX = (fr[0] + fr[2]) / 2, CY = (fr[1] + fr[3]) / 2;
 const wx = x => (x - CX) / 1000, wz = y => (y - CY) / 1000;
 
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.75 : 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, .03, 120);
@@ -152,9 +152,9 @@ skyCol();
 darkQ.addEventListener('change', skyCol);
 
 const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
-const hemi = new THREE.HemisphereLight(0xffffff, 0xd8cdb8, .7); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff6e8, .75); sun.position.set(-4, 9, 7);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+const hemi = new THREE.HemisphereLight(0xfff4e0, 0xcbb59a, .62); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe3b8, .95); sun.position.set(-5, 8, 6);
+sun.castShadow = true; sun.shadow.mapSize.set(matchMedia('(pointer:coarse)').matches ? 1024 : 2048, matchMedia('(pointer:coarse)').matches ? 1024 : 2048); sun.shadow.radius = 4; sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
 const sc = Math.max(FW, FD) / 2 + 1; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xffffff, .25); sun2.position.set(5, 6, -6); scene.add(sun2);
@@ -194,9 +194,9 @@ const glassTex = canvasTex(256, 256, (x, w, h) => {
 // 1·3인칭에서 창밖으로 보이는 하늘
 skyTex = canvasTex(4, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7fa9d4'); g.addColorStop(.55, '#cfe0ee'); g.addColorStop(1, '#e9eef2'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
 const M = {
-  wall: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: .95 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xf7efe3, roughness: .96 }),
   wallTop: new THREE.MeshBasicMaterial({ color: 0x2b2d31 }),
-  base: new THREE.MeshStandardMaterial({ color: 0x8b8377, roughness: .7 }),
+  base: new THREE.MeshStandardMaterial({ color: 0xe8ddcb, roughness: .6 }),
   frame: new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: .4 }),
   alu: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: .35, metalness: .6 }),
   glass: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: glassTex, transparent: true, opacity: .3, roughness: .03, metalness: .2, envMap: skyEnv, envMapIntensity: 1.1, depthWrite: false }),
@@ -366,14 +366,14 @@ function realFloor(im) {
   });
   if (!wn) wn = 1; if (!tn) tn = 1;
   // 마루색: 평면도 색에 실제 원목(오크) 색을 반쯤 섞어 더 실감 나게
-  const OAK = [196, 156, 112], W0 = [wr / wn * .45 + OAK[0] * .55, wg / wn * .45 + OAK[1] * .55, wb / wn * .45 + OAK[2] * .55], T0 = [tr / tn, tg / tn, tb / tn];
+  const OAK = [205, 162, 110], W0 = [wr / wn * .45 + OAK[0] * .55, wg / wn * .45 + OAK[1] * .55, wb / wn * .45 + OAK[2] * .55], T0 = [tr / tn, tg / tn, tb / tn];
   const plank = 190 / mmpp, plankL = 1200 / mmpp, tile = 300 / mmpp, rnd = k => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5; return s - Math.floor(s); };
   for (let y = 0; y < Hh; y++) for (let xx = 0; xx < W; xx++) {
     const i = (y * W + xx) * 4, k = cls[y * W + xx];
     if (k === 1) {
       const row = Math.floor(y / plank), off = rnd(row) * plankL, col = Math.floor((xx + off) / plankL), id = row * 131 + col;
       // 판마다 색이 조금씩 다르고, 결무늬가 흐르고, 판 사이 이음매는 어둡게
-      const yy = y % plank, v = .9 + rnd(id) * .16, grain = Math.sin((xx + off) * .045 + Math.sin(y * .5 + id * 3.1) * 2.6 + rnd(id + 7) * 6) * .035 + Math.sin((xx + off) * .21 + y * .9) * .012;
+      const yy = y % plank, v = .86 + rnd(id) * .22, grain = Math.sin((xx + off) * .045 + Math.sin(y * .5 + id * 3.1) * 2.6 + rnd(id + 7) * 6) * .055 + Math.sin((xx + off) * .21 + y * .9) * .02;
       const knot = rnd(id + 13) > .85 ? Math.max(0, 1 - Math.hypot(((xx + off) % plankL) - plankL * rnd(id + 3), (yy - plank / 2) * 3) / (plank * .6)) * .12 : 0;
       const seam = yy < 1.2 || ((xx + off) % plankL) < 1.2 ? .78 : (yy < 2.2 ? .93 : 1), f = (v + grain - knot) * seam;
       d[i] = Math.min(255, W0[0] * f); d[i + 1] = Math.min(255, W0[1] * f); d[i + 2] = Math.min(255, W0[2] * f);
@@ -429,7 +429,7 @@ function applyTop(m) {
 function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, roughness: .35 }); m.userData.r = r; topMats.push(m); applyTop(m); return m; }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe4e1da }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe9dfd0 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; scene.add(ground);
 
 // wallG: 벽(벽 낮추기 때 낮아져요), struct: 설비, tallG: 키 큰 붙박이장, hung: 벽에 거는 것(상부장·거울), upper: 문·창 위 벽과 창틀, doorG: 방문
@@ -1270,7 +1270,7 @@ const FTYPES = {
   cstack: { cat: 6, n: '층층이 쌓은 모양 (캣타워·계단식)', m: 'cattower', w: 60, d: 50, h: 150, c: 0xcfc7bb }, cl: { cat: 6, n: 'ㄱ자 모양 (코너장·L자 선반 등)', m: 'lbox', w: 120, d: 120, h: 80, c: 0xcfc7bb }, cflat: { cat: 6, n: '바닥에 까는 모양 (매트 등)', m: 'rug', w: 150, d: 100, h: 2, c: 0xd9cfc0 }
 };
 // 가구 기본색: 흰 벽·나무 바닥과 확실히 구분되게 분류마다 진한 색을 써요 (원래 어두운 가구는 그 색 그대로)
-const CAT_COL = [0x7a5440, 0x34609a, 0x3f7d68, 0xa8642e, 0x5b55a0, 0xb04f78, 0xb7862a];
+const CAT_COL = [0x7a5c44, 0x7d6650, 0x6f7d6a, 0xa98a68, 0x7a7f8c, 0xb08a7a, 0xa3906e];
 const lum = c => { const k = new THREE.Color(c); return .299 * k.r + .587 * k.g + .114 * k.b; };
 const defCol = t => lum(t.c) < .3 ? t.c : CAT_COL[t.cat] != null ? CAT_COL[t.cat] : 0x6b7280;
 const furnG = new THREE.Group(); scene.add(furnG);
@@ -1279,9 +1279,23 @@ if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKE
 let selF = null, fid = 1, dupFrom = null;   // dupFrom: 방금 복사한 원본(도구 상자가 둘 다 가리지 않게)
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+// 절차적 재질: 외부 파일 없이 캔버스로 만든 천·나무결·러그 무늬 (128~256px, 모바일 부담 적게)
+const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f1ec'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(120,105,90,${.05 + (i % 4) * .015})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); } }, [3, 3]);
+const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#e8dcc8'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 46; i++) { const y = Math.random() * h; x.strokeStyle = `rgba(140,105,70,${.12 + Math.random() * .22})`; x.lineWidth = .6 + Math.random() * 1.6;
+    x.beginPath(); x.moveTo(0, y); for (let px = 0; px <= w; px += 16) x.lineTo(px, y + Math.sin(px * .05 + i) * 2.2); x.stroke(); } }, [1, 1]);
+const RUG_TEX = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#efe7da'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(150,130,105,${Math.random() * .14})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
+  x.strokeStyle = 'rgba(164,120,84,.55)'; x.lineWidth = 5; x.strokeRect(14, 14, w - 28, h - 28);
+  x.strokeStyle = 'rgba(138,154,123,.5)'; x.lineWidth = 2; x.strokeRect(28, 28, w - 56, h - 56);
+  x.fillStyle = 'rgba(164,120,84,.35)'; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.save(); x.translate(48 + i * 23, 48 + j * 23); x.rotate(Math.PI / 4); x.fillRect(-3, -3, 6, 6); x.restore(); } }, [1, 1]);
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
-  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .9 }), metal = M.handle.clone();
+  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .72, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
+  const woodM = new THREE.MeshStandardMaterial({ color: col, roughness: .55, map: WOOD_TEX });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
+  const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
   const legs = (top, inset = .04, s = .04, mat = dark) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) fmesh(g, s, top, s, a * (w / 2 - inset), top / 2, b * (d / 2 - inset), mat); };
   const line = (x, y, z, lw, lh) => fmesh(g, lw, lh, .006, x, y, z, dark);
@@ -1291,8 +1305,10 @@ function buildFurn(f) {
     const mt = Math.min(.25, Math.max(.12, h * .3)), hb = withHead ? Math.min(.08, d * .1) : 0;
     fmesh(g, w, fh, d, 0, fh / 2, 0, main); fmesh(g, w - .06, mt, d - hb - .06, 0, fh + mt / 2, hb / 2, soft);
     if (withHead) fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, main);
-    fmesh(g, w * .8, .08, Math.min(.35, d * .18), 0, fh + mt + .04, -d / 2 + hb + .22, soft);
-    fmesh(g, w - .04, .04, d * .45, 0, fh + mt + .02, d * .22, new THREE.MeshStandardMaterial({ color: 0xc9d3de, roughness: .95 }));
+    const pw = w > 1.2 ? w * .38 : w * .72, np = w > 1.2 ? 2 : 1;
+    for (let k = 0; k < np; k++) fmesh(g, pw, .11, Math.min(.4, d * .2), np === 1 ? 0 : (k ? 1 : -1) * w * .24, fh + mt + .055, -d / 2 + hb + .26, soft);
+    fmesh(g, w - .04, .07, d * .58, 0, fh + mt + .035, d * .16, new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX }));
+    fmesh(g, w - .04, .035, d * .16, 0, fh + mt + .075, d * .36, accent2);   // 발치 스로우 담요
   };
   switch (t.m) {
     case 'bed': bedBody(Math.min(.3, h * .35), true); break;
@@ -1306,10 +1322,19 @@ function buildFurn(f) {
     case 'vanity': { const th = .03, top = Math.min(.75, h); fmesh(g, w, th, d, 0, top - th / 2, 0, main); legs(top - th, .03, .04, main);
       fmesh(g, w * .3, .18, d - .04, w * .32, top - .12, 0, main); handleH(w * .32, top - .12, .08);
       if (h > top + .1) { fmesh(g, w * .6, h - top - .05, .03, 0, top + (h - top) / 2, -d / 2 + .03, main); fmesh(g, w * .55, h - top - .1, .01, 0, top + (h - top) / 2, -d / 2 + .05, M.mirror); } break; }
-    case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3);
-      fmesh(g, w, sh * .55, d, 0, sh * .275, 0, main); fmesh(g, w - arm * 2, sh * .45, d - bd, 0, sh * .775, bd / 2, main);
-      fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main); [-1, 1].forEach(k => fmesh(g, arm, Math.min(h, sh + .2), d, k * (w / 2 - arm / 2), Math.min(h, sh + .2) / 2, 0, main));
-      const n = Math.max(1, Math.round((w - arm * 2) / .6)); for (let k = 1; k < n; k++) fmesh(g, .006, sh * .45, d - bd - .02, -w / 2 + arm + (w - arm * 2) * k / n, sh * .78, bd / 2, dark); break; }
+    case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3), ah = Math.min(h, sh + .2);
+      legs(.07, .05, .035, woodM);
+      fmesh(g, w, sh * .55, d, 0, .07 + sh * .275, 0, main);
+      fmesh(g, w, h - .07, bd, 0, .07 + (h - .07) / 2, -d / 2 + bd / 2, main);
+      [-1, 1].forEach(k => { fmesh(g, arm, ah - .07, d, k * (w / 2 - arm / 2), .07 + (ah - .07) / 2, 0, main);
+        const roll = fcyl(g, arm * .42, arm * .42, d - .04, k * (w / 2 - arm / 2), ah, 0, main, 18); roll.rotation.x = Math.PI / 2; });
+      const iw = w - arm * 2, n = Math.max(1, Math.round(iw / .62)), cw = iw / n;
+      for (let k = 0; k < n; k++) { const cx = -iw / 2 + cw * (k + .5);
+        fmesh(g, cw - .025, sh * .42, d - bd - .03, cx, .07 + sh * .76, bd / 2 + .01, main);            // 좌석 쿠션 분리
+        const bc = fmesh(g, cw - .03, h - sh - .04, .13, cx, sh + (h - sh) / 2 + .03, -d / 2 + bd + .05, main); bc.rotation.x = -.1; }  // 등 쿠션
+      if (w >= 1.4) { const p1 = fmesh(g, .36, .36, .11, -iw / 2 + .24, sh + .2, -d / 2 + bd + .16, accent); p1.rotation.set(-.18, .15, .08);
+        const p2 = fmesh(g, .34, .34, .11, iw / 2 - .23, sh + .19, -d / 2 + bd + .16, accent2); p2.rotation.set(-.18, -.12, -.06); }
+      break; }
     case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18;
       fmesh(g, w, sh, sd, 0, sh / 2, -d / 2 + sd / 2, main); fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main);
       const cw = Math.min(.95, w * .4); fmesh(g, cw, sh, d - sd, w / 2 - cw / 2, sh / 2, d / 2 - (d - sd) / 2, main);
@@ -1318,27 +1343,33 @@ function buildFurn(f) {
       [p1, p2].forEach(q => fmesh(g, q[2] - q[0], tk, q[3] - q[1], (q[0] + q[2]) / 2, h - tk / 2, (q[1] + q[3]) / 2, main));
       if (t.m === 'ldesk') [[p1[0] + .03, p1[1] + .03], [p1[0] + .03, p1[3] - .03], [p1[2] - .03, p1[1] + .03], [p2[0] + .03, p2[3] - .03], [p2[2] - .03, p2[3] - .03]].forEach(([x, z]) => fmesh(g, .04, h - .03, .04, x, (h - .03) / 2, z, dark));
       break; }
-    case 'coffee': fmesh(g, w, .04, d, 0, h - .02, 0, main); fmesh(g, w - .08, .02, d - .08, 0, h * .3, 0, main); legs(h - .04, .04, .04, main); break;
+    case 'coffee': fmesh(g, w, .04, d, 0, h - .02, 0, woodM); fmesh(g, .22, .025, .16, -w * .22, h + .013, 0, accent); fcyl(g, .045, .06, .14, w * .26, h + .07, 0, accent2, 16); fmesh(g, w - .08, .02, d - .08, 0, h * .3, 0, main); legs(h - .04, .04, .04, main); break;
     case 'tvset': { const sw = w, sh = Math.min(h - .1, sw * .58); fmesh(g, sw, sh, .05, 0, h - sh / 2, 0, new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .3 }));
       fmesh(g, sw - .02, sh - .02, .002, 0, h - sh / 2, .026, new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: .05, metalness: .4 }));
       fmesh(g, .08, h - sh, .05, 0, (h - sh) / 2, 0, dark); fmesh(g, Math.min(.5, sw * .4), .02, d, 0, .01, 0, dark); break; }
-    case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: col, roughness: 1 })); break;
+    case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: col, roughness: 1, map: RUG_TEX })); break;
     case 'recliner': { fmesh(g, w, .45, d * .55, 0, .225, -d * .1, main); fmesh(g, w, h, .3, 0, h / 2, -d / 2 + .15, main);
       fmesh(g, w * .7, .3, d * .4, 0, .25, d / 2 - d * .2, main); [-1, 1].forEach(k => fmesh(g, .15, .65, d * .55, k * (w / 2 - .075), .325, -d * .1, main)); break; }
     case 'piano': fmesh(g, w, h, d * .55, 0, h / 2, -d / 2 + d * .275, main); fmesh(g, w, .1, d * .45, 0, .72, d / 2 - d * .225, main);
       fmesh(g, w - .1, .015, .16, 0, .78, d / 2 - .1, soft); fmesh(g, .06, .72, d * .45, -w / 2 + .03, .36, d / 2 - d * .225, main); fmesh(g, .06, .72, d * .45, w / 2 - .03, .36, d / 2 - d * .225, main); break;
-    case 'lamp': fcyl(g, .15, .17, .03, 0, .015, 0, dark); fcyl(g, .012, .012, h - .3, 0, (h - .3) / 2, 0, metal); fcyl(g, Math.min(w, d) * .35, Math.min(w, d) * .5, .3, 0, h - .15, 0, main); break;
+    case 'lamp': fcyl(g, .15, .17, .03, 0, .015, 0, dark); fcyl(g, .012, .012, h - .3, 0, (h - .3) / 2, 0, metal); fcyl(g, Math.min(w, d) * .35, Math.min(w, d) * .5, .3, 0, h - .15, 0, new THREE.MeshStandardMaterial({ color: 0xfff1d8, roughness: .9, emissive: 0xffc98a, emissiveIntensity: .55 })); break;
     case 'plant': fcyl(g, Math.min(w, d) * .3, Math.min(w, d) * .24, Math.min(.4, h * .35), 0, Math.min(.4, h * .35) / 2, 0, new THREE.MeshStandardMaterial({ color: 0xe7e2da, roughness: .8 }));
-      { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 16, 12), main); leaf.scale.set(w * .9, (h - Math.min(.4, h * .35)) * .95, d * .9); leaf.position.y = Math.min(.4, h * .35) + (h - Math.min(.4, h * .35)) / 2; leaf.castShadow = true; g.add(leaf); } break;
+      { const potH = Math.min(.4, h * .35), greens = [0x5f8a58, 0x6f9a63, 0x4e7a4c, 0x7fae72];
+        fcyl(g, .025, .035, h - potH, 0, potH + (h - potH) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: .9 }), 10);
+        for (let k = 0; k < 9; k++) { const a = k * 2.4, rr = (k % 3) * .13, leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 12, 9),
+          new THREE.MeshStandardMaterial({ color: greens[k % 4], roughness: .95 }));
+          leaf.scale.set(w * (.42 + (k % 3) * .1), (h - potH) * .34, d * (.42 + ((k + 1) % 3) * .1));
+          leaf.position.set(Math.cos(a) * rr * w, potH + (h - potH) * (.35 + (k % 4) * .17), Math.sin(a) * rr * d);
+          leaf.castShadow = true; g.add(leaf); } } break;
     case 'fridge': case 'fridge1': case 'fridge4': { fmesh(g, w, h, d, 0, h / 2, 0, main);
       if (t.m === 'fridge') { line(0, h / 2, d / 2 + .002, .006, h - .04); [-1, 1].forEach(k => handleV(k * .04, h * .58, h * .35)); }
       else if (t.m === 'fridge1') { const sp = h * .68; line(0, sp, d / 2 + .002, w - .02, .006); handleV(-w / 2 + .06, sp + .25, .3); handleV(-w / 2 + .06, sp - .25, .3); }
       else { const sp = h * .55; line(0, sp, d / 2 + .002, w - .02, .006); line(0, sp + (h - sp) / 2, d / 2 + .002, .006, h - sp - .04); line(0, sp / 2, d / 2 + .002, w - .02, .006);
         [-1, 1].forEach(k => handleV(k * .04, sp + .3, .3)); handleH(0, sp - .05, w * .5); handleH(0, sp / 2 - .05, w * .5); } break; }
     case 'chest': fmesh(g, w, h - .04, d, 0, (h - .04) / 2, 0, main); fmesh(g, w, .04, d, 0, h - .02, 0, main); line(0, h * .6, d / 2 + .002, w - .04, .006); handleH(0, h - .08, w * .4); break;
-    case 'desk': case 'table': { const th = .03; fmesh(g, w, th, d, 0, h - th / 2, 0, main); legs(h - th); break; }
+    case 'desk': case 'table': { const th = .035; fmesh(g, w, th, d, 0, h - th / 2, 0, woodM); legs(h - th, .05, .045, woodM); if (t.m === 'table' && w >= .9) fcyl(g, .05, .07, .16, 0, h + .08, 0, accent2, 16); break; }
     case 'round': { const r = Math.min(w, d) / 2; fcyl(g, r, r, .03, 0, h - .015, 0, main, 40); fcyl(g, .04, .04, h - .03, 0, (h - .03) / 2, 0, dark); fcyl(g, r * .45, r * .5, .03, 0, .015, 0, dark, 32); break; }
-    case 'chair': { const sh = Math.min(.45, h * .55); fmesh(g, w, .04, d, 0, sh, 0, main); legs(sh - .02, .03, .03); fmesh(g, w, h - sh, .03, 0, sh + (h - sh) / 2, -d / 2 + .015, main); break; }
+    case 'chair': { const sh = Math.min(.45, h * .55); fmesh(g, w, .035, d, 0, sh, 0, woodM); fmesh(g, w - .04, .035, d - .06, 0, sh + .035, .01, accent); legs(sh - .02, .03, .03, woodM); fmesh(g, w, .07, .03, 0, h - .035, -d / 2 + .015, woodM); fmesh(g, w - .06, h - sh - .12, .025, 0, sh + (h - sh) / 2 - .02, -d / 2 + .02, main); break; }
     case 'office': { const sh = Math.min(.48, h * .45); fcyl(g, w * .4, w * .45, .03, 0, .06, 0, dark, 5); fcyl(g, .03, .03, sh - .08, 0, (sh + .06) / 2, 0, metal);
       fmesh(g, w * .75, .08, d * .7, 0, sh, 0, main); fmesh(g, w * .7, h - sh - .05, .06, 0, sh + (h - sh) / 2, -d * .32, main); break; }
     case 'washer': case 'topload': { fmesh(g, w, h, d, 0, h / 2, 0, main);
@@ -1386,7 +1417,7 @@ function buildFurn(f) {
     default: fmesh(g, w, h, d, 0, h / 2, 0, main);
   }
   // 윤곽선: 밝은 곳에서도 가구 모양이 또렷하게 보이게 겉 모서리에 진한 선을 그려요
-  const edgeM = new THREE.LineBasicMaterial({ color: 0x1d1f23, transparent: true, opacity: .45 });
+  const edgeM = new THREE.LineBasicMaterial({ color: 0x1d1f23, transparent: true, opacity: .22 });
   g.children.slice().forEach(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry' && m.material === main) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), edgeM); e.position.copy(m.position); e.rotation.copy(m.rotation); e.scale.copy(m.scale); g.add(e); } });
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
