@@ -236,6 +236,38 @@ const MirijipAuto = (() => {
     if (dir === 'v') cands.reverse();
     return { dir, text: t.box, cands, sure: !!dir && cands.length > 0 && cands[0].dir === dir };
   }
+  // 누른 치수 숫자 덩어리(box: hi 좌표 [x0,y0,x1,y1])만 잘라 숫자를 읽어요. 확인 문구에 미리 채우는 데 써요.
+  // 못 읽거나 믿기 어려우면 0을 돌려주고, 그땐 이용자가 직접 입력해요.
+  async function readDimNumber(hi, box) {
+    if (!box) return 0;
+    const [x0, y0, x1, y1] = box, bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const pad = Math.max(4, Math.round(Math.min(bw, bh) * .7));
+    const cx0 = Math.max(0, x0 - pad), cy0 = Math.max(0, y0 - pad);
+    const cw = Math.min(hi.width - cx0, bw + pad * 2), ch = Math.min(hi.height - cy0, bh + pad * 2);
+    if (cw < 8 || ch < 8) return 0;
+    const vert = bh > bw * 1.4;   // 세로로 적힌 숫자는 돌려서 읽어요
+    const sc = Math.max(1, Math.min(8, 160 / Math.min(cw, ch)));
+    const c = document.createElement('canvas');
+    c.width = Math.round((vert ? ch : cw) * sc); c.height = Math.round((vert ? cw : ch) * sc);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = true;
+    if (vert) { g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc); }
+    else g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc);
+    // 흐린 회색 숫자는 그대로 읽으면 실패해요(실측). 흑백으로 바꿔서 읽어요.
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 < 200 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    const w = await worker('eng');
+    await w.setParameters({ tessedit_char_whitelist: '0123456789,', tessedit_pageseg_mode: '7' });
+    const { data } = await w.recognize(c);
+    let best = 0, bestConf = 0;
+    for (const wd of data.words || []) {
+      const t = wd.text.replace(/,/g, ''); if (!/^\d{3,5}$/.test(t)) continue;
+      const v = +t; if (v < 500 || v > 20000) continue;
+      if (wd.confidence > bestConf) { best = v; bestConf = wd.confidence; }
+    }
+    return bestConf >= 60 ? best : 0;
+  }
   async function readScale(hi, onStep, opt = {}) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
     const w = await worker('eng');
@@ -1010,5 +1042,5 @@ const MirijipAuto = (() => {
   }
   // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.
   const newWorker = lang => Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
-  return { newWorker, readScale, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { newWorker, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
 })();
