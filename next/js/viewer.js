@@ -1727,7 +1727,12 @@ function placeTool() {
   // 반투명만 쓰거나 잠깐만 보여 주는 것보다 버튼이 늘 가구 곁에 있고, 3D를 돌리거나 가구를 끌 때 손가락이 상자에 덜 걸려요.
   fTool.classList.remove('thin', 'see');
   let r = toolSpot();
-  if (r.cover > 0) { fTool.classList.add('thin'); const r2 = toolSpot(); if (r2.cover < r.cover) r = r2; else fTool.classList.remove('thin'); }
+  if (r.cover > 0) {
+    const area = fTool.offsetWidth * fTool.offsetHeight;
+    fTool.classList.add('thin'); const r2 = toolSpot();
+    // 얇은 상자가 덜 가리거나, 보통 상자가 가구 윗부분을 눈에 띄게(5% 넘게) 가리면 얇은 쪽을 써요
+    if (r2.cover < r.cover || (r.cover > area * .05 && r2.cover <= r.cover)) r = r2; else fTool.classList.remove('thin');
+  }
   if (r.cover > 0) fTool.classList.add('see');
   toolSide = r.pick;
   fTool.style.transform = `translate(${Math.round(r.pos[0])}px, ${Math.round(r.pos[1])}px)`;
@@ -1758,8 +1763,22 @@ function toolSpot() {
   const order = [toolSide, 0, 1, 2, 3, 4, 5].filter((k, i, a) => a.indexOf(k) === i);
   let pick = order.find(k => fits(cand[k]) && cover(cand[k]) === 0);
   if (pick != null) return { pos: cand[pick], pick, cover: 0 };
-  // 다 겹치면: 화면 안으로 당긴 자리 중 가장 덜 가리는 곳
-  let bestC = Infinity, pos = cand[0];
+  // 가운데 정렬 자리만으로는 가구 윗부분이 겹치는 일이 있었어요(QA). 모서리·가장자리로 비킨 자리까지 넓게 봐요.
+  const xs = [L, R - tw, clampX(all[0]), clampX(all[2] - tw), clampX(cxF - tw / 2)];
+  const ys = [T, B - th, clampY(all[1] - G - th), clampY(all[3] + G), clampY(cyF - th / 2)];
+  const extra = [];
+  for (const y of ys) for (const x of xs) extra.push([x, y]);
+  extra.push([L, clampY(cyF - th / 2)], [R - tw, clampY(cyF - th / 2)]);
+  // 겹침이 가장 적은 자리, 같으면 가구와 가까운 자리(너무 멀리 튀지 않게)
+  let best = null;
+  for (const q of extra) {
+    if (!fits(q)) continue;
+    const n = cover(q), dist = Math.hypot(q[0] + tw / 2 - cxF, q[1] + th / 2 - cyF);
+    if (!best || n < best.cover - 1 || (Math.abs(n - best.cover) <= 1 && dist < best.dist)) best = { pos: q, pick: 5, cover: n, dist };
+  }
+  if (best && best.cover === 0) return best;
+  // 다 겹치면: 원래 후보와 넓힌 후보 중 가장 덜 가리는 곳(반투명·접힘은 placeTool이 이어서 해요)
+  let bestC = best ? best.cover : Infinity, pos = best ? best.pos : cand[0]; pick = 5;
   cand.forEach((c, k) => { const q = [Math.max(L, Math.min(R - tw, c[0])), Math.max(T, Math.min(B - th, c[1]))], n = cover(q); if (n < bestC - 1) { bestC = n; pos = q; pick = k; } });
   return { pos, pick, cover: bestC };
 }
