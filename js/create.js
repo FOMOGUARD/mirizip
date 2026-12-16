@@ -60,7 +60,7 @@ async function load(file) {
   S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-      if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침해 주세요.');
+      if (!window.pdfjsLib) throw new Error('PDF를 읽는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
       msg1.textContent = 'PDF를 읽는 중이에요…';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDF_CMAPS, cMapPacked: true }).promise;
       const N = pdf.numPages, scan = ++S.scanId;
@@ -111,7 +111,8 @@ async function load(file) {
         : '';
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
-  } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.'; }
+  } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.';
+    if (/불러오지 못했어요/.test(msg1.textContent)) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin-top:10px;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid currentColor;background:none;color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); msg1.appendChild(b); } }
 }
 // 썸네일 아래 쪽 번호 옆에 주택형 표시(읽은 게 확실할 때만)
 function thumbTag(b, label) {

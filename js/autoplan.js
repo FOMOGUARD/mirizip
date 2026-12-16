@@ -80,7 +80,7 @@ const MirijipAuto = (() => {
   // ---------- 1. 축척: 치수 숫자를 읽고 양쪽 눈금 사이 거리와 맞춰요 ----------
   let tessWorker = null;
   async function worker(lang) {
-    if (!window.Tesseract) throw new Error('글자 읽기 도구를 불러오지 못했어요.');
+    if (!window.Tesseract) throw new Error('글자를 읽는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
     if (tessWorker && tessWorker.lang === lang) return tessWorker.w;
     if (tessWorker) await tessWorker.w.terminate();
     const w = await Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
