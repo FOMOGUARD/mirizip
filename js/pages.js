@@ -76,17 +76,22 @@ const MirijipPages = (() => {
     return out;
   }
   // 배지 그림들에서 주택형 읽기. 한 단어 전체가 주택형 모양이고 믿음 점수 80 이상일 때만 써요.
+  // 배지 OCR 단어 하나가 주택형인지: 앞뒤 구두점은 떼고 봐요('44A.'처럼 읽히는 경우)
+  function typeWord(text, confidence) {
+    const m = /^(\d{2,3})([A-F])S?$/.exec(String(text || '').trim().replace(/^[^0-9A-Za-z]+|[^0-9A-Za-z]+$/g, ''));
+    return m && confidence >= 80 && +m[1] >= 15 && +m[1] <= 200 ? m[1] + m[2] : '';
+  }
   async function readBadges(worker, cans) {
     const types = [];
     for (const c of cans) {
       const { data } = await worker.recognize(c);
       for (const w of data.words || []) {
-        const m = /^(\d{2,3})([A-F])S?$/.exec(w.text.trim());
-        if (m && w.confidence >= 80 && +m[1] >= 15 && +m[1] <= 200 && !types.includes(m[1] + m[2])) types.push(m[1] + m[2]);
+        const t = typeWord(w.text, w.confidence);
+        if (t && !types.includes(t)) types.push(t);
       }
     }
     return types;
   }
-  return { typesFrom, label, planLike, textInfo, badges, readBadges };
+  return { typesFrom, label, planLike, textInfo, badges, readBadges, typeWord };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipPages;

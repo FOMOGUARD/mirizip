@@ -94,8 +94,10 @@ async function load(file) {
         };
         $('thumbs').appendChild(b);
       }
-      // 그림으로만 된 PDF: 썸네일을 다 보여준 뒤, 뒤에서 쪽마다 색 배지의 주택형 글자를 읽어 표시해요(자리는 옮기지 않아요)
-      if (N > 1 && !info.some(Boolean)) scanBadges(pdf, btns, scan);
+      // 글자층으로 평면도 쪽·주택형을 못 찾은 PDF(그림 팸플릿 등): 썸네일을 다 보여준 뒤,
+      // 뒤에서 쪽마다 색 배지의 주택형 글자를 읽어 표시하고, 찾은 쪽을 앞에 모아요.
+      // (글자층이 조금 있어도 주택형이 없으면 배지를 봐야 해요. 예전엔 글자층이 있으면 건너뛰어 표시가 안 됐어요)
+      if (N > 1 && !plans.length && !info.some(x => x && x.label)) scanBadges(pdf, btns, scan);
       if (pdf.numPages === 1) $('thumbs').querySelector('button').click();
     } else if (file.type.startsWith('image/')) {
       const img = await createImageBitmap(file);
@@ -120,20 +122,41 @@ function thumbTag(b, label) {
 async function scanBadges(pdf, btns, scan) {
   const note = document.createElement('p'); note.className = 'tnote'; note.textContent = '주택형 글자를 찾는 중이에요… 그냥 골라도 돼요.';
   $('thumbs').before(note);
-  let w = null, hit = 0;
+  let w = null; const hits = [];
   try {
+    // 1) 쪽마다 색 배지 후보만 먼저 모아요(그리기만, 빠름). 주택형 배지는 보통 크니 큰 배지가 있는 쪽부터 읽어요.
+    //    예전엔 1쪽부터 쪽마다 배지 8개까지 OCR해서 평면도 쪽(뒤쪽) 표시가 한참 늦었어요.
+    const jobs = [];
     for (let i = 1; i <= pdf.numPages && S.scanId === scan; i++) {
-      note.textContent = `주택형 글자를 찾는 중이에요(${i}/${pdf.numPages}쪽)… 그냥 골라도 돼요.`;
       const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 }), sc = 1400 / vp.width;
       const c = await renderPage(page, sc, 0, 0, 1400, Math.round(vp.height * sc));
-      const cans = MirijipPages.badges(c); if (!cans.length) continue;
-      if (!w) w = await MirijipAuto.newWorker('eng');
-      const types = [];
-      for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
-      const lb = MirijipPages.label(types);
-      if (lb && S.scanId === scan && btns[i]) { thumbTag(btns[i], lb); hit++; }
+      const cans = MirijipPages.badges(c, 4); if (!cans.length) continue;
+      jobs.push({ i, cans, area: Math.max(...cans.map(k => k.box.w * k.box.h)) });
     }
-    if (S.scanId === scan) note.textContent = hit ? '주택형을 읽은 쪽에 표시했어요.' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
+    jobs.sort((a, b) => b.area - a.area);
+    // 2) 큰 배지 쪽부터 주택형을 읽어 표시해요. 숫자·주택형 글자만 읽게 제한하면 엉뚱한 글자가 덜 나와요.
+    for (const job of jobs) {
+      if (S.scanId !== scan) break;
+      note.textContent = `주택형 글자를 찾는 중이에요(${job.i}쪽)… 그냥 골라도 돼요.`;
+      if (!w) { w = await MirijipAuto.newWorker('eng'); try { await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' }); } catch (e) { } }
+      const types = [];
+      for (const k of job.cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
+      const lb = MirijipPages.label(types);
+      if (lb && S.scanId === scan && btns[job.i] && !btns[job.i].classList.contains('typed')) { thumbTag(btns[job.i], lb); hits.push(job.i); }
+    }
+    if (S.scanId === scan) {
+      if (hits.length && hits.length < pdf.numPages) {
+        // 주택형을 읽은 쪽 = 평면도 쪽으로 보고 앞에 모아요(쪽 번호 순서는 그대로)
+        hits.sort((a, b) => a - b);
+        const box = $('thumbs'), head = t => { const h = document.createElement('p'); h.className = 'thead'; h.textContent = t; return h; };
+        box.prepend(head('평면도로 보이는 쪽'));
+        let anchor = box.firstChild;
+        for (const i of hits) { anchor.after(btns[i]); anchor = btns[i]; }
+        anchor.after(head('다른 쪽'));
+        msg1.textContent = `${pdf.numPages}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.`;
+      }
+      note.textContent = hits.length ? '주택형을 읽은 쪽에 표시했어요.' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
+    }
   } catch (e) { note.textContent = ''; }
   finally { if (w) w.terminate(); if (S.scanId !== scan) note.remove(); }
 }
@@ -205,7 +228,7 @@ async function makeImages(hiMax = HI_MAX) {
 
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
-  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, pick: null, manual: false, hb: null, planP: null, calBad: '' });
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -604,24 +627,38 @@ function renderPick() {
 function usePick(i) {
   const P = S.pick; if (!P || !P.cands[i]) return;
   P.i = i; S.cal = P.cands[i].pts.map(q => q.slice()); S.snapped = true; S.calBad = '';
+  // 읽어 둔 숫자가 있으면 미리 채워서 '이 구간이 ○○mm인가요?' 확인이 바로 나오게 해요.
+  // 이용자가 직접 고친 숫자는 건드리지 않아요(자동으로 채운 값일 때만 바꿔요).
+  if (P.mm && (!calMm.value || +calMm.value === S.autoMm)) { calMm.value = P.mm; S.autoMm = P.mm; }
   calUpdate(); calMm.focus();
 }
 // 숫자 확인 화면에서 그림을 눌렀을 때 (이미지)
 function s3TapImg(b) {
   S.calBad = '';
   if (S.manual) { if (S.cal.length >= 2) S.cal = []; S.cal.push(b); S.snapped = false; calUpdate(); return; }
-  let r = { cands: [], text: null, sure: false, dir: null };
+  let r = { cands: [], text: null, sure: false, dir: null }, rawText = null;
   try {
     if (!S.hiP) S.hiP = MirijipAuto.pixels(S.hi);
     const k = S.hi.width / S.W;
     r = MirijipAuto.snapPick(S.hiP, b[0] * k, b[1] * k, IMG_TICK);
+    rawText = r.text;
     r.cands = r.cands.map(c => ({ dir: c.dir, pts: c.pts.map(q => [q[0] / k, q[1] / k]) }));
     if (r.text) r.text = r.text.map(v => v / k);
   } catch (e) { console.warn(e); }
-  S.pick = { ...r, i: 0 };
+  S.pick = { ...r, i: 0, mm: 0 };
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.pick = S.pick;
   if (r.sure) usePick(0);
   else { S.cal = []; S.snapped = false; calUpdate(); }
+  // 누른 숫자 자체를 읽어 미리 채워요. 예전엔 빈 입력칸에 직접 넣어야 확인 문구가 나왔어요.
+  // 읽는 동안 다른 숫자를 누르면 늦게 온 결과는 버려요.
+  if (rawText && r.cands.length) {
+    const pick = S.pick;
+    MirijipAuto.readDimNumber(S.hi, rawText).then(mm => {
+      if (!mm || S.pick !== pick) return;
+      pick.mm = mm;
+      if (S.cal.length === 2 && S.snapped && (!calMm.value || +calMm.value === S.autoMm)) { calMm.value = mm; S.autoMm = mm; calUpdate(); }
+    }).catch(e => console.warn(e));
+  }
 }
 
 // ---------- PDF 글자 층에서 면적 표 읽기 ----------
