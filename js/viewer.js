@@ -3,6 +3,8 @@
 (async () => {
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+// 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
+const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
 const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
 function fail(msg) { const l = $('loading'); if (l) l.textContent = msg; }
@@ -60,7 +62,6 @@ if (house.exclusiveAreaM2) {
 $('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
 const rooms = house.rooms || [];
 // 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
-const nowArea = r => r.areaM2 ? Math.round((r.areaM2 + (r.extM2 || 0)) * 100) / 100 : null;
 const extSum = Math.round(rooms.reduce((a, r) => a + (r.areaM2 && r.extM2 ? r.extM2 : 0), 0) * 100) / 100;
 if (extSum > 0) {
   $('thNow').textContent = '확장 후'; $('thPre').hidden = false;
@@ -797,8 +798,11 @@ function makeLabels() {
   rooms.forEach((r, ri) => {
     // 이름표 넓이도 표와 같은 값(FACTS)이에요. 벽 없이 이어진 공간은 대표 방(거실 등) 이름표에만 공간 전체 넓이를 적어요
     const F = FACTS.rooms[ri] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
-    const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : nowArea(r);
-    const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : ''], now > 5 ? 1.5 : 1.1);
+    // 2026-12-15: 예전에는 FACTS에 넓이가 없으면 그림에서 짐작한 넓이(house.rooms[].areaM2)를 대신 적어서,
+    // 표·요약은 '재지 못함'인데 이름표만 숫자(실외기실 1.54㎡ 등)가 나왔어요. 이제 이름표도 FACTS 값만 쓰고, 없으면 표와 같은 말을 적어요.
+    const now = g ? (g.tagOn === ri ? g.areaM2 : null) : F.areaM2 != null ? F.areaM2 : null;
+    const miss = !g && now == null ? (F.inside != null ? (rooms[F.inside].areaName || rooms[F.inside].name) + '에 포함' : '넓이 재지 못함') : '';
+    const s = label([r.name, now ? (g ? '이어진 공간 ' : '') + now.toFixed(2) + '㎡' : '', g ? (g.tagOn === ri ? g.names.join('·') : '') : miss || (r.areaName && now ? '면적표: ' + r.areaName : r.extM2 && r.areaM2 ? '확장 전 ' + r.areaM2.toFixed(2) + '㎡' : '')], now > 5 ? 1.5 : 1.1);
     s.position.set(wx(r.posMm[0]), 1.5, wz(r.posMm[1])); s.userData.big = now || 0; s.userData.name = r.name;
     // 좁은 곳에서 이웃 이름표와 겹칠 때 쓰는 이름만 있는 작은 이름표
     const m = label([r.name], s.scale.x); s.userData.mini = m.userData.main; m.material.dispose();
@@ -840,17 +844,19 @@ function sizeLabels() {
   for (const L of shown) {
     const tight = Math.min(1, LBL_TIGHT_PX / (L.wpx * LBL_NAME / 512)), v = L.sp.userData.mini;
     let c = tryAt(L, v, 1, placed) || tryAt(L, v, tight, placed);
-    if (!c) { c = tryAt(L, v, tight, []); c.crowded = true; }
+    // 그래도 자리가 없으면 겹쳐 두지 않고 숨겨요(넓은 방부터 놓으니 숨는 건 작은 방이에요. 면적 표에는 그대로 있어요)
+    if (!c) { c = tryAt(L, v, tight, []); c.crowded = true; c.hide = true; }
     c.name = L.sp.userData.name; placed.push(c);
   }
   // 2) 이름이 다 놓인 뒤, 넓이 줄까지 들어갈 자리가 있는 방만 넓이까지 적힌 이름표로 바꿔요(이름이 넓이에 가려지지 않게)
+  // 전체 치수를 켠 동안은 치수 숫자가 주인공이라 이름표를 이름만 둬요(넓이 줄이 치수 숫자를 가리거나 숫자가 숨지 않게)
   placed.forEach((c, i) => {
-    if (c.crowded || c.s1 < 1) return;
+    if (c.crowded || c.s1 < 1 || dimOn) return;
     const others = placed.filter((q, j) => j !== i), m = tryAt(c.L, c.L.sp.userData.main, 1, others);
     if (m) { m.name = c.name; placed[i] = m; }
   });
-  placed.forEach(c => setL(c.L, c.v, c.x, c.y, c.s1));
-  labels.userData.rects = placed;
+  placed.forEach(c => { setL(c.L, c.v, c.x, c.y, c.s1); c.L.sp.visible = !c.hide; });
+  labels.userData.rects = placed.filter(c => !c.hide);
 }
 makeLabels();
 if (document.fonts) document.fonts.ready.then(makeLabels);
@@ -1011,11 +1017,21 @@ placeMeas();
 if (MOB.matches) try {
   if (!localStorage.getItem('mirijip-mhint')) {
     localStorage.setItem('mirijip-mhint', '1');
-    const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-    mh.textContent = '끌어서 돌려보기 · 두 손가락 확대 · 가구는 눌러서 옮기기';
-    view.appendChild(mh);
-    const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
-    setTimeout(off, 7000); view.addEventListener('pointerdown', off);
+    // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
+    // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
+    const show = () => {
+      const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
+      mh.textContent = '끌어서 돌리기 · 두 손가락 확대 · 가구는 눌러 옮기기';
+      view.appendChild(mh);
+      const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
+      setTimeout(off, 7000); view.addEventListener('pointerdown', off);
+    };
+    // 치수 안내는 집을 다 그린 뒤에 켜지니, 잠깐 기다렸다가 봐요
+    const db = $('dimBar');
+    setTimeout(() => {
+      if (!db || db.hidden) return show();
+      const mo = new MutationObserver(() => { if (db.hidden) { mo.disconnect(); show(); } }); mo.observe(db, { attributes: true, attributeFilter: ['hidden'] });
+    }, 1200);
   }
 } catch (e) { }
 function setMode(m) {
@@ -1575,8 +1591,25 @@ function dupF(f) {
   const want = Math.max(DUP_GAP_MIN, Math.min(DUP_GAP_MAX, d * 10));
   const side = g => { const sx = w * 10 + g, sy = d * 10 + g; return [[sx, 0], [-sx, 0], [0, sy], [0, -sy], [sx, sy], [-sx, sy], [sx, -sy], [-sx, -sy]].map(([a, b]) => toPlan(f, a, b)); };
   const apart = t => rectGap(rectOf(t), src) >= DUP_GAP_MIN - 1;
-  if (!freeSpot(tmp, f.x, f.y, side(want).concat(side(DUP_GAP_MIN)), apart)) { fNote('옆에 빈 자리가 없어 복사하지 못했어요. 가구를 넓은 곳으로 옮긴 뒤 다시 눌러 주세요.'); return null; }
-  const c = addF({ type, name, w, d, h, ang, color, x: tmp.x, y: tmp.y }); dupFrom = f; return c;
+  // 2026-12-15 QA(휴대폰): 바닥에서는 원본과 92cm 떨어졌는데, 비스듬히 내려다보는 화면에서는 뒤쪽 복사본이 원본 위에 딱 붙어
+  // 가구 하나처럼 보였어요. 그래서 먼저 '화면에서도' 원본과 떨어져 보이는 자리(두 가구가 화면에 비친 네모 사이가 14px 이상)를 찾고,
+  // 그런 자리가 없을 때만 바닥에서 떨어진 자리를 써요.
+  const so = screenBox(f), SGAP = so ? Math.max(14, .25 * Math.min(so[2] - so[0], so[3] - so[1])) : 14;
+  const onScreenApart = t => { const q = screenBox(t); return !so || !q || Math.max(q[0] - so[2], so[0] - q[2], q[1] - so[3], so[1] - q[3]) >= SGAP; };
+  const first = side(want).concat(side(Math.max(want, d * 10 * 2)), side(DUP_GAP_MIN));
+  let ok = freeSpot(tmp, f.x, f.y, first, t => apart(t) && onScreenApart(t));
+  if (!ok) { tmp.x = f.x; tmp.y = f.y; ok = freeSpot(tmp, f.x, f.y, first, apart); }
+  if (!ok) { fNote('옆에 빈 자리가 없어 복사하지 못했어요. 가구를 넓은 곳으로 옮긴 뒤 다시 눌러 주세요.'); return null; }
+  const c = addF({ type, name, w, d, h, ang, color, x: tmp.x, y: tmp.y }); dupFrom = f;
+  fNote('복사했어요. 새 가구가 골라져 있어요(반짝인 쪽).'); flashF(c);
+  return c;
+}
+// 방금 만든 가구를 잠깐 파랗게 반짝여서 어디 생겼는지 보이게 해요
+function flashF(f) {
+  let n = 0; const on = () => { if (!furn.includes(f)) return; const lit = n % 2 === 0;
+    f.g.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = new THREE.Color(lit ? 0x3b82f6 : 0); o.material.emissiveIntensity = lit ? .6 : 0; } });
+    if (++n < 6) setTimeout(on, 220); else paintF(f); };
+  on();
 }
 // 도구 상자 안에 잠깐 뜨는 안내(복사할 자리가 없을 때 등)
 let fNoteT = 0;
@@ -1620,12 +1653,12 @@ cv.addEventListener('pointermove', e => {
     const hx = f.x, hy = f.y; f.x = tx; f.y = ty; snapF(f, true);
     if (hitsWall(f) || Math.hypot(tx - f.x, ty - f.y) > gap - 400) { f.x = hx; f.y = hy; }
   }
-  snapF(f); f.x = Math.round(f.x); f.y = Math.round(f.y); placeF(f); paintF(f);
+  snapF(f); f.x = Math.round(f.x); f.y = Math.round(f.y); placeF(f); paintF(f); dragTip(f);
   e.stopImmediatePropagation();
 }, { capture: true });
 const fEnd = e => {
   if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring) { const ds = dimAt(e); if (ds) { const sd = { ...ds.sp }; showWallPop(ds.ax, sd.at, [sd]); tapAt = null; return; } } if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
-  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
+  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
 };
 cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
 
@@ -1668,6 +1701,18 @@ function screenBox(f) {
 // 도구 상자 자리: 고른 가구(방금 복사했으면 원본도)를 가리지 않는 곳에 띄워요.
 // 가구 위 → 아래 → 오른쪽 → 왼쪽 순서로 보고, 화면 안에 들어가면서 가구와 안 겹치는 첫 자리를 써요.
 // 다 겹치면 가장 덜 가리는 자리를 써요. 화면을 조금 돌릴 때 위·아래로 튀지 않게 지난번 자리를 먼저 봐요.
+// 2026-12-15 QA: 끄는 동안에는 도구 상자를 숨겨서 빨간 표시만 보이고, 무엇에 걸렸는지는 손을 뗀 뒤에야 나왔어요.
+// 끄는 동안 가구 바로 위(자리가 없으면 아래)에 걸림 여부 한 줄만 띄워요. 가구는 가리지 않아요.
+const fDragTip = document.createElement('div'); fDragTip.className = 'fdragtip'; fDragTip.hidden = true; fTool.parentElement.appendChild(fDragTip);
+function dragTip(f) {
+  const b = f && screenBox(f); if (!b) { fDragTip.hidden = true; return; }
+  const bad = f.bad && f.bad.length;
+  fDragTip.textContent = bad ? '⚠ ' + f.bad[0] : '✓ 잘 들어가요'; fDragTip.className = 'fdragtip ' + (bad ? 'bad' : 'ok'); fDragTip.hidden = false;
+  const w = fDragTip.offsetWidth, h = fDragTip.offsetHeight, W = view.clientWidth, H = view.clientHeight;
+  let y = b[1] - h - 8; if (y < 62) y = Math.min(H - h - 6, b[3] + 8);
+  const x = Math.max(6, Math.min(W - w - 6, (b[0] + b[2]) / 2 - w / 2));
+  fDragTip.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+}
 let toolSide = 0;
 function placeTool() {
   if (!selF || fDrag) { fTool.hidden = true; return; }
@@ -1675,6 +1720,20 @@ function placeTool() {
   const vwid = view.clientWidth, vhei = view.clientHeight;
   if (box[2] < -20 || box[0] > vwid + 20 || box[3] < -20 || box[1] > vhei + 20) { fTool.hidden = true; return; }
   fTool.hidden = false; fAng.textContent = Math.round(selF.ang) + '°';
+  // 2026-12-15 QA(휴대폰): 시트를 반쯤 연 채 소파를 크게 보면 위·아래 어디에도 상자가 들어갈 자리가 없어서
+  // '가장 덜 가리는 자리'(위 버튼 줄 바로 아래)에 놓였고, 소파 윗부분 약 1/3을 가렸어요.
+  // 고른 방법: ① 먼저 보통 크기로 가구 위·아래·옆·화면 위/아래 끝을 봐요. ② 없으면 이름·크기 줄을 접은 '얇은 상자'(버튼 한 줄)로 다시 봐요.
+  // ③ 그래도 겹치면 가장 덜 가리는 자리에 두고 반투명하게 해서 가구가 비쳐 보이게 해요(누르면 또렷해짐).
+  // 반투명만 쓰거나 잠깐만 보여 주는 것보다 버튼이 늘 가구 곁에 있고, 3D를 돌리거나 가구를 끌 때 손가락이 상자에 덜 걸려요.
+  fTool.classList.remove('thin', 'see');
+  let r = toolSpot();
+  if (r.cover > 0) { fTool.classList.add('thin'); const r2 = toolSpot(); if (r2.cover < r.cover) r = r2; else fTool.classList.remove('thin'); }
+  if (r.cover > 0) fTool.classList.add('see');
+  toolSide = r.pick;
+  fTool.style.transform = `translate(${Math.round(r.pos[0])}px, ${Math.round(r.pos[1])}px)`;
+}
+function toolSpot() {
+  const box = screenBox(selF), vwid = view.clientWidth, vhei = view.clientHeight;
   const tw = fTool.offsetWidth, th = fTool.offsetHeight, G = 10;
   // 쓸 수 있는 화면: 위 버튼 줄(62px) 아래, 휴대폰 세로에서 시트가 열려 있으면 시트 위, 가로 서랍이 열려 있으면 서랍 왼쪽
   let L = 6, T = 62, R = vwid - 6, B = vhei - 6;
@@ -1690,19 +1749,19 @@ function placeTool() {
     [clampX(cxF - tw / 2), all[1] - G - th],   // 위
     [clampX(cxF - tw / 2), all[3] + G],        // 아래
     [all[2] + G, clampY(cyF - th / 2)],        // 오른쪽
-    [all[0] - G - tw, clampY(cyF - th / 2)]    // 왼쪽
+    [all[0] - G - tw, clampY(cyF - th / 2)],   // 왼쪽
+    [clampX(cxF - tw / 2), B - th],            // 쓸 수 있는 화면 맨 아래
+    [clampX(cxF - tw / 2), T]                  // 쓸 수 있는 화면 맨 위
   ];
   const fits = ([x, y]) => x >= L - .5 && y >= T - .5 && x + tw <= R + .5 && y + th <= B + .5;
   const cover = ([x, y]) => avoid.reduce((n, q) => n + Math.max(0, Math.min(x + tw, q[2]) - Math.max(x, q[0])) * Math.max(0, Math.min(y + th, q[3]) - Math.max(y, q[1])), 0);
-  const order = [toolSide, 0, 1, 2, 3].filter((k, i, a) => a.indexOf(k) === i);
+  const order = [toolSide, 0, 1, 2, 3, 4, 5].filter((k, i, a) => a.indexOf(k) === i);
   let pick = order.find(k => fits(cand[k]) && cover(cand[k]) === 0);
-  let pos;
-  if (pick != null) pos = cand[pick];
-  else {   // 다 겹치면: 화면 안으로 당긴 자리 중 가장 덜 가리는 곳
-    let bestC = Infinity; cand.forEach((c, k) => { const q = [Math.max(L, Math.min(R - tw, c[0])), Math.max(T, Math.min(B - th, c[1]))], n = cover(q); if (n < bestC - 1) { bestC = n; pos = q; pick = k; } });
-  }
-  toolSide = pick;
-  fTool.style.transform = `translate(${Math.round(pos[0])}px, ${Math.round(pos[1])}px)`;
+  if (pick != null) return { pos: cand[pick], pick, cover: 0 };
+  // 다 겹치면: 화면 안으로 당긴 자리 중 가장 덜 가리는 곳
+  let bestC = Infinity, pos = cand[0];
+  cand.forEach((c, k) => { const q = [Math.max(L, Math.min(R - tw, c[0])), Math.max(T, Math.min(B - th, c[1]))], n = cover(q); if (n < bestC - 1) { bestC = n; pos = q; pick = k; } });
+  return { pos, pick, cover: bestC };
 }
 
 // 붙박이 비우기 목록: 어느 방 옆인지, 크기는 얼마인지 보여주고 누르면 비우거나 되살려요
@@ -1859,11 +1918,12 @@ function declutterDims() {
   if (!dimOn) return;
   const W = cv.clientWidth, Hh = cv.clientHeight, boxes = [];
   const sps = dimG.children.filter(o => o.isSprite).sort((a, b) => b.userData.len - a.userData.len);
-  const lb = labels.children.filter(o => o.visible && labels.visible).map(o => { o.getWorldPosition(dimTmp).project(camera); return [(dimTmp.x + 1) / 2 * W, (1 - dimTmp.y) / 2 * Hh]; });
+  // 방 이름표가 실제로 놓인 네모(sizeLabels가 비켜 놓은 자리)와 겹치는 치수 숫자는 숨겨요
+  const lb = labels.visible && mode === 'ov' && labels.userData.rects ? labels.userData.rects : [];
   sps.forEach(s => {
     s.getWorldPosition(dimTmp); const d = dimTmp.distanceTo(camera.position); dimTmp.project(camera);
     const x = (dimTmp.x + 1) / 2 * W, y = (1 - dimTmp.y) / 2 * Hh, hh = Hh * .0375 / 2 * .7, hw = hh * 2.7;
-    const hit = boxes.some(b => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh) || lb.some(p => Math.abs(p[0] - x) < 40 && Math.abs(p[1] - y) < 18);
+    const hit = boxes.some(b => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh) || lb.some(c => Math.abs(c.x - x) < c.w / 2 + hw && Math.abs(c.y - y) < c.h / 2 + hh);
     s.visible = !hit; if (!hit) boxes.push([x, y, hw, hh]);
   });
 }
@@ -2038,13 +2098,39 @@ $('sendBtn').onclick = async () => {
     else url += '?house=' + encodeURIComponent(base).replace(/%2F/g, '/');
     url += '#d=' + await packLink(payload);
     let done = false;
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리집', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
+    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리집', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
-    lMsg((done ? '보내기 창을 열었어요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
+    lMsg((done ? '보내기 창을 열었어요.' : kakaoOn ? '링크를 복사했어요. 카카오톡 대화방이나 문자에 붙여넣어 보내세요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
     $('linkOut').value = url; $('linkOut').hidden = false;
   } catch (e) { lMsg('링크를 만들지 못했어요. 최신 크롬·사파리에서 다시 해 주세요.'); }
   btn.disabled = false;
 };
+
+// ---------- 카카오톡 공유 자리 (설정값 kakaoShare, js/config.js) ----------
+// 켜면 버튼을 한국 메신저 공유 화면에 익숙한 순서로 둥근 아이콘 줄로 바꿔요: 카카오톡 → 링크 복사 → 사진 저장.
+// 링크(카카오톡·링크 복사)는 받은 사람이 3D로 바로 열고, 사진은 지금 화면 그림 한 장이라는 걸 줄 아래에 적어요.
+// 꺼져 있으면 아무것도 바꾸지 않아요(예전 화면 그대로).
+function kakaoSlot() {
+  const send = $('sendBtn'), shot = $('shotBtn'), row = send.parentElement, tip = row.previousElementSibling;
+  const bar = document.createElement('div'); bar.className = 'sharebar'; bar.id = 'shareBar';
+  const kk = document.createElement('button'); kk.type = 'button'; kk.id = 'kakaoBtn';
+  const ico = (cls, svg) => `<span class="si ${cls}" aria-hidden="true">${svg}</span>`;
+  kk.innerHTML = ico('kakao', '<svg viewBox="0 0 24 24" width="26" height="26"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.4 0 .8.1 1.3.1 5 0 9-3.1 9-7s-4-7.2-9-7.2z"/></svg>') + '<span class="sl">카카오톡</span>';
+  send.className = shot.className = '';
+  send.innerHTML = ico('link', '🔗') + '<span class="sl">링크 복사</span>';
+  shot.innerHTML = ico('photo', '📷') + '<span class="sl">사진 저장</span>';
+  bar.append(kk, send, shot);
+  const h = document.createElement('p'); h.className = 'sharehead'; h.textContent = '친구·가족에게 보내기';
+  const sub = document.createElement('p'); sub.className = 'ftip sharesub';
+  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>사진 저장</b>: 지금 보이는 화면을 그림 한 장으로 저장해요(3D로는 안 열려요).</span>';
+  if (tip && tip.classList.contains('ftip')) tip.remove();
+  row.replaceWith(h, bar, sub);
+  kk.onclick = () => {
+    if (typeof mjT === 'function') mjT('share_kakao_slot');   // 실제 연동 전, 얼마나 누르는지 보려고 남겨요
+    lMsg('카카오톡으로 바로 보내기는 준비 중이에요. 지금은 링크 복사를 누른 뒤 카카오톡 대화방에 붙여넣어 보내 주세요.');
+  };
+}
+if (kakaoOn) kakaoSlot();
 
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);
