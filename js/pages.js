@@ -83,7 +83,10 @@ const MirijipPages = (() => {
   }
   async function readBadges(worker, cans) {
     const types = [];
-    for (const c of cans) {
+    for (let c of cans) {
+      // 사진 덩어리처럼 큰 후보는 줄여서 읽어요(주택형 배지 그림은 보통 가로 320px 안쪽이라 그대로예요).
+      // 큰 그림 OCR은 휴대폰에서 몇 초씩 걸려 평면도 쪽 앞 모음을 늦춰요.
+      if (c.width > 320) { const s = 320 / c.width, o = document.createElement('canvas'); o.width = 320; o.height = Math.round(c.height * s); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); c = o; }
       const { data } = await worker.recognize(c);
       for (const w of data.words || []) {
         const t = typeWord(w.text, w.confidence);
