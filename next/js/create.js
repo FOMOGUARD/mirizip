@@ -247,8 +247,13 @@ async function makeImages(hiMax = HI_MAX) {
   Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null, planP: null, hb: null });
 }
 
+let slowTimer = null;
+$('slowCrop').onclick = () => { S.runId = (S.runId || 0) + 1; S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; askCrop('평면도 부분만 드래그로 감싸 주세요. 도면 숫자(치수)까지 포함하면 자동으로 크기를 맞춰요.'); };
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
+  const runId = S.runId = (S.runId || 0) + 1, alive = () => S.runId === runId;
+  clearTimeout(slowTimer); $('slowNote').hidden = true;
+  slowTimer = setTimeout(() => { if (alive() && S.busy) $('slowNote').hidden = false; }, 45000);
   Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
@@ -256,18 +261,21 @@ async function runAuto(userCrop) {
     // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
     let wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
     await makeImages(wide ? WIDE_MAX : HI_MAX);
-    if (!S.page && !userCrop) {
-      // 이미지: 그림 안에서 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요. 입체 그림(조감도)·사진은 고르지 않아요.
-      // 확실하지 않으면 자동으로 고르지 않고 이용자에게 영역을 골라 달라고 해요.
+    if (!userCrop && wide) {
+      // 페이지 전체(펼침면 PDF·캡처 이미지): 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요.
+      // 펼침면은 조감도·옆 쪽·표까지 한 장이라 전체를 읽으면 과대 결과·시간 초과가 나요(팸플릿 검증 2026-12-16).
+      // 평면도가 여러 개거나 확실하지 않으면 이용자에게 영역을 골라 달라고 해요.
       const pk = planPick();
-      if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; askCrop(pk.why); return; }
-      if (cropTo(pk.box, .25)) { wide = false; await makeImages(HI_MAX); }
+      if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; clearTimeout(slowTimer); askCrop(pk.why); return; }
+      if (cropTo(pk.box, S.page ? .12 : .25)) { wide = false; await makeImages(HI_MAX); if (!alive()) return; }
     }
+    const planCropped = !!S.page && !userCrop && !wide;
     prog(0, 'ok'); draw();
     prog(1, 'run'); await tick();
     let sc = { ok: false };
     try { sc = await scaleRead(); } catch (e) { console.warn(e); }
-    if (sc.ok && sc.region) {
+    if (!alive()) return;
+    if (sc.ok && sc.region && !planCropped) {
       // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
       // 숫자를 일부만 읽어도 집이 잘리지 않게, 집 벽 덩어리가 있는 곳까지 꼭 포함해요
       let [x0, y0, x1, y1] = sc.region; const hw = S.hi.width, hh = S.hi.height;
@@ -300,10 +308,10 @@ async function runAuto(userCrop) {
       // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
       if (wide) { try { await zoomToHouse(); } catch (e) { console.warn(e); } }
       failWhy(sc);
-      S.busy = false; $('calMm').value = ''; calUpdate(); show(3);
+      S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; $('calMm').value = ''; calUpdate(); show(3);
       return;
     }
-    await finishAuto();
+    await finishAuto(); clearTimeout(slowTimer); $('slowNote').hidden = true;
   } catch (e) {
     console.error(e); S.busy = false;
     $('sum').hidden = true;
