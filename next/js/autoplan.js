@@ -246,27 +246,34 @@ const MirijipAuto = (() => {
     const cw = Math.min(hi.width - cx0, bw + pad * 2), ch = Math.min(hi.height - cy0, bh + pad * 2);
     if (cw < 8 || ch < 8) return 0;
     const vert = bh > bw * 1.4;   // 세로로 적힌 숫자는 돌려서 읽어요
-    const sc = Math.max(1, Math.min(8, 160 / Math.min(cw, ch)));
-    const c = document.createElement('canvas');
-    c.width = Math.round((vert ? ch : cw) * sc); c.height = Math.round((vert ? cw : ch) * sc);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.imageSmoothingEnabled = true;
-    if (vert) { g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc); }
-    else g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc);
-    // 흐린 회색 숫자는 그대로 읽으면 실패해요(실측). 흑백으로 바꿔서 읽어요.
-    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
-    for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 < 200 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-    g.putImageData(im, 0, 0);
+    const sc = Math.max(2, Math.min(10, 220 / Math.min(cw, ch)));
     const w = await worker('eng');
-    await w.setParameters({ tessedit_char_whitelist: '0123456789,', tessedit_pageseg_mode: '7' });
-    const { data } = await w.recognize(c);
-    let best = 0, bestConf = 0;
-    for (const wd of data.words || []) {
-      const t = wd.text.replace(/,/g, ''); if (!/^\d{3,5}$/.test(t)) continue;
-      const v = +t; if (v < 500 || v > 20000) continue;
-      if (wd.confidence > bestConf) { best = v; bestConf = wd.confidence; }
+    // 영역을 어떻게 골랐느냐에 따라 숫자 크기가 달라져 한 가지 방식만으로는 못 읽는 경우가 있어요(라이브 QA).
+    // 흑백 기준과 읽기 방식을 바꿔 몇 번 읽고, 같은 숫자가 두 번 나오면 믿어요.
+    const votes = {};
+    for (const [thr, psm] of [[200, '7'], [160, '7'], [200, '6'], [230, '7']]) {
+      const c = document.createElement('canvas');
+      c.width = Math.round((vert ? ch : cw) * sc); c.height = Math.round((vert ? cw : ch) * sc);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = true;
+      if (vert) { g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc); }
+      else g.drawImage(hi, cx0, cy0, cw, ch, 0, 0, cw * sc, ch * sc);
+      // 흐린 회색 숫자는 그대로 읽으면 실패해요(실측). 흑백으로 바꿔서 읽어요.
+      const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 < thr ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+      g.putImageData(im, 0, 0);
+      await w.setParameters({ tessedit_char_whitelist: '0123456789,', tessedit_pageseg_mode: psm });
+      const { data } = await w.recognize(c);
+      for (const wd of data.words || []) {
+        const t = wd.text.replace(/,/g, ''); if (!/^\d{3,5}$/.test(t)) continue;
+        const v = +t; if (v < 500 || v > 20000) continue;
+        const e = votes[v] || (votes[v] = { n: 0, conf: 0 }); e.n++; e.conf = Math.max(e.conf, wd.confidence);
+      }
+      const top = Object.entries(votes).sort((a, b) => b[1].n - a[1].n || b[1].conf - a[1].conf)[0];
+      if (top && (top[1].conf >= 75 || (top[1].n >= 2 && top[1].conf >= 45))) return +top[0];
     }
-    return bestConf >= 60 ? best : 0;
+    const top = Object.entries(votes).sort((a, b) => b[1].n - a[1].n || b[1].conf - a[1].conf)[0];
+    return top && top[1].conf >= 60 ? +top[0] : 0;
   }
   async function readScale(hi, onStep, opt = {}) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
