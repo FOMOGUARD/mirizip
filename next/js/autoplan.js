@@ -152,6 +152,90 @@ const MirijipAuto = (() => {
     const v = tryOn(P.T, y, x);
     return v ? [[x, v.L], [x, v.R]] : null;
   }
+  // ---------- 이미지 전용: 누른 숫자의 방향에 맞는 구간 고르기 ----------
+  // 2026-12-15 QA: 페이지 전체 JPG에서 아래 치수 3720을 누르면 가로 구간 대신 세로 구간이 잡히는 일이 있었어요.
+  // snapDim은 '누른 점'에서 가로를 먼저 보고, 못 찾으면 그냥 세로를 봐요. 숫자보다 조금 위(벽과 숫자 사이)를 누르면
+  // 가로 눈금 높이에서 벗어나 가로를 못 찾고, 벽 아래 끝~숫자 윗부분을 세로 구간으로 잡았어요.
+  // 그래서 이미지는 먼저 누른 곳 가까이의 숫자 글자 덩어리를 찾아 그 '모양'으로 방향을 정해요:
+  // 가로로 긴 덩어리(아래·위에 가로로 적힌 숫자) → 가로 구간만, 세로로 긴 덩어리(옆에 세로로 적힌 숫자) → 세로 구간만.
+  // 눈금은 누른 점이 아니라 숫자 덩어리의 가운데 높이에서 찾아요. 방향이 확실하지 않으면 후보만 돌려주고 확정하지 않아요.
+  // 누른 곳(qx,qy) 가까이의 글자 덩어리 [x0,y0,x1,y1] (Q 좌표, 끝 포함). 없으면 null.
+  function textBlob(Q, qx, qy, base, dark) {
+    const { W, H, gray } = Q, win = Math.round(90 * base) + 30, reach = Math.round(35 * base) + 12, gmax = Math.round(40 * base) + 10;
+    const X0 = Math.max(0, Math.round(qx - win)), Y0 = Math.max(0, Math.round(qy - win)), X1 = Math.min(W - 1, Math.round(qx + win)), Y1 = Math.min(H - 1, Math.round(qy + win));
+    const w = X1 - X0 + 1, h = Y1 - Y0 + 1; if (w < 3 || h < 3) return null;
+    const lab = new Int32Array(w * h), st = new Int32Array(w * h), comps = [];
+    for (let s0 = 0; s0 < w * h; s0++) {
+      if (lab[s0] || gray[(Y0 + ((s0 / w) | 0)) * W + X0 + (s0 % w)] >= dark) continue;
+      let sp = 0, n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, edge = false; const id = comps.length + 1;
+      lab[s0] = id; st[sp++] = s0;
+      while (sp) {
+        const p = st[--sp], x = p % w, y = (p - x) / w; n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx; if (!lab[j] && gray[(Y0 + yy) * W + X0 + xx] < dark) { lab[j] = id; st[sp++] = j; }
+        }
+      }
+      // 글자 한 자 크기만 남겨요: 벽·치수선·눈금처럼 길거나 큰 것, 창 밖으로 이어진 것, 점 같은 티끌은 빼요
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      comps.push({ x0: X0 + x0, y0: Y0 + y0, x1: X0 + x1, y1: Y0 + y1, n, glyph: !edge && n >= 4 && bw <= gmax && bh <= gmax && Math.max(bw, bh) >= 3 && Math.max(bw, bh) <= Math.min(bw, bh) * 6 });
+    }
+    const gs = comps.filter(c => c.glyph); if (!gs.length) return null;
+    const dist = c => Math.hypot(Math.max(0, c.x0 - qx, qx - c.x1), Math.max(0, c.y0 - qy, qy - c.y1));
+    const seed = gs.reduce((a, b) => dist(a) <= dist(b) ? a : b);
+    if (dist(seed) > reach) return null;
+    // 이웃한 글자를 이어요: 글자 사이 틈이 글자 크기보다 작고, 같은 줄(가로든 세로든)에 놓인 것만
+    const B = [seed.x0, seed.y0, seed.x1, seed.y1], inB = new Set([seed]); let n = 1;
+    const ch = Math.max(seed.x1 - seed.x0, seed.y1 - seed.y0) + 1;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const c of gs) {
+        if (inB.has(c)) continue;
+        const gx = Math.max(0, c.x0 - B[2], B[0] - c.x1), gy = Math.max(0, c.y0 - B[3], B[1] - c.y1);
+        const ox = Math.min(c.x1, B[2]) - Math.max(c.x0, B[0]), oy = Math.min(c.y1, B[3]) - Math.max(c.y0, B[1]);
+        const sameRow = gy === 0 && oy >= Math.min(c.y1 - c.y0, B[3] - B[1]) * .4, sameCol = gx === 0 && ox >= Math.min(c.x1 - c.x0, B[2] - B[0]) * .4;
+        if (!((sameRow && gx <= ch * .8) || (sameCol && gy <= ch * .8))) continue;
+        if (Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1 > ch * 2.2) continue;
+        inB.add(c); n++; grew = true;
+        B[0] = Math.min(B[0], c.x0); B[1] = Math.min(B[1], c.y0); B[2] = Math.max(B[2], c.x1); B[3] = Math.max(B[3], c.y1);
+      }
+    }
+    return { box: B, n };
+  }
+  // 이미지에서 숫자를 눌렀을 때 고를 구간 후보. 돌려주는 값:
+  // { dir: 'h'|'v'|null (숫자 모양으로 본 방향), text: 숫자 덩어리 상자, cands: [{dir, pts:[[x,y],[x,y]], len}] (방향이 맞는 것 먼저), sure }
+  // sure가 false면 구간을 확정하지 말고 이용자에게 후보를 보여 주며 다시 골라 달라고 해요.
+  function snapPick(P, x, y, opt = {}) {
+    const base = Math.max(P.W, P.H) / 2000, dark = opt.dark || 160, tdark = Math.min(230, dark + 40);
+    if (!P.T) {
+      const T = new Uint8Array(P.W * P.H);
+      for (let yy = 0; yy < P.H; yy++) for (let xx = 0; xx < P.W; xx++) T[xx * P.H + yy] = P.gray[yy * P.W + xx];
+      P.T = { W: P.H, H: P.W, gray: T };
+    }
+    const t = textBlob(P, x, y, base, tdark);
+    if (!t) return { dir: null, text: null, cands: [], sure: false };
+    const [bx0, by0, bx1, by1] = t.box, tw = bx1 - bx0 + 1, th0 = by1 - by0 + 1, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+    const dir = tw >= th0 * 1.4 ? 'h' : th0 >= tw * 1.4 ? 'v' : null;
+    // Q에서 (qy 줄의) 글자 [s0,s1] 바깥 양쪽 눈금. 숫자는 두 눈금 가운데쯤에 있고, 글자보다 구간이 길어야 해요.
+    const along = (Q, s0, s1, qy, tlen) => {
+      const lim = Math.round(Math.max(Q.W, Q.H) * .45), mid = (s0 + s1) / 2;
+      for (const k of [30, 22, 16, 12, 9, 7, 5]) {
+        const th = Math.max(3, k * base);
+        const L = findTick(Q, s0 - 1, qy, th, -1, lim, dark), R = findTick(Q, s1 + 1, qy, th, 1, lim, dark);
+        if (L == null || R == null || !(R - L > th * 3 && R - L < Q.W * .8)) continue;
+        if (R - L < tlen * 1.3 || Math.abs(mid - (L + R) / 2) > (R - L) * .12) continue;
+        return { L, R };
+      }
+      return null;
+    };
+    const cands = [];
+    const h = along(P, bx0, bx1, cy, tw); if (h) cands.push({ dir: 'h', pts: [[h.L, cy], [h.R, cy]], len: h.R - h.L });
+    const v = along(P.T, by0, by1, cx, th0); if (v) cands.push({ dir: 'v', pts: [[cx, v.L], [cx, v.R]], len: v.R - v.L });
+    if (dir === 'v') cands.reverse();
+    return { dir, text: t.box, cands, sure: !!dir && cands.length > 0 && cands[0].dir === dir };
+  }
   async function readScale(hi, onStep, opt = {}) {
     onStep && onStep('도면의 치수 숫자를 읽는 중이에요');
     const w = await worker('eng');
@@ -695,7 +779,7 @@ const MirijipAuto = (() => {
       const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
       // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
       const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
-      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
+      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared, cid: c.id }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
       else {
         let name = null;
         if ((kinds.includes('tub') || kinds.includes('toilet')) && area < 9) name = '욕실';   // 욕실은 넓어도 9㎡ 안쪽이에요
@@ -705,9 +789,10 @@ const MirijipAuto = (() => {
         else if (area >= 2) name = '방';
         // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리)
         if ((name === '발코니' || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
-        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1] });
+        if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1], cid: c.id });
       }
     }
+    joinSame(res, opens, lab, W, H, rr);
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
     const nearR = 1800 / mmPerPx;
     for (let i = res.length - 1; i >= 0; i--) {
@@ -722,6 +807,47 @@ const MirijipAuto = (() => {
     const k = {};
     for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
     return res;
+  }
+
+  // 같은 이름의 방이 '열린 곳' 하나로 맞붙어 있으면 한 방으로 합쳐요.
+  // 2026-12-15 QA: 장항 44A 발코니가 가운데 벽 토막(침실1·거실 사이 벽 끝) 아래 틈을 '문'으로 찾는 바람에 두 덩어리로 나뉘었어요.
+  // 한쪽은 이름 '발코니'를 읽고 다른 쪽은 '발코니'로 짐작해서, 이름표 위치에 따라 발코니가 2곳(방 10곳, 같은 이름 경고)이 되거나
+  // 한쪽이 조용히 빠졌어요(발코니 넓이가 절반).
+  // 합치는 기준 (모두 맞아야 해요):
+  //  1) 두 방의 이름이 같아요(번호·띄어쓰기 빼고). 읽은 이름과 짐작한 이름이 섞여도 돼요.
+  //  2) 두 덩어리 사이에 찾은 열린 곳(문·창 틈, 현관문은 빼요) 하나가 있고, 그 양쪽이 바로 두 덩어리예요.
+  //  3) 그 열린 곳이 두 덩어리가 맞닿는 단면 전체(작은 쪽 단면 길이의 80% 이상)를 가로질러요. 사이에 벽이 하나도 없다는 뜻이에요.
+  //     벽에 난 진짜 문은 양옆에 벽이 남아 단면보다 좁으니 합치지 않아요. 벽으로 나뉜 발코니 두 곳(앞·뒤 발코니 등)도 그대로 둬요.
+  // 합칠 수 없어 같은 이름이 남으면 create.js assess의 '같은 이름' 경고가 그대로 떠요.
+  // 합칠 때 쓴 열린 곳에는 o.joins = true를 붙여요: 문이 아니니 3D와 넓이 계산에서 빼요(create.js).
+  function joinSame(res, opens, lab, W, H, rr) {
+    const base = n => n.replace(/[\s0-9]/g, ''), up = {}, root = id => up[id] ? root(up[id]) : id;
+    const L = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? lab[y * W + x] : 0;
+    // 덩어리 id의 한 줄(가로 y줄 또는 세로 x줄) 단면 길이
+    const cross = (id, vert, at, from, to) => { let n = 0; for (let t = from; t < to; t++) if ((vert ? L(at, t) : L(t, at)) === id) n++; return n; };
+    for (const o of opens) {
+      if (o.kind === 'entry') continue;
+      const [x0, y0, x1, y1] = o.rect.map(Math.round), vert = x1 - x0 < y1 - y0;   // vert: 세로로 선 틈 → 왼쪽·오른쪽 덩어리를 나눠요
+      const d = rr + 2, sa = vert ? x0 - d : y0 - d, sb = vert ? x1 + d : y1 + d, t0 = vert ? y0 : x0, t1 = vert ? y1 : x1;
+      const cnt = (at) => { const m = {}; for (let t = t0; t < t1; t++) { const v = vert ? L(at, t) : L(t, at); if (v) m[v] = (m[v] || 0) + 1; } return m; };
+      const ma = cnt(sa), mb = cnt(sb), top = m => Object.entries(m).sort((p, q) => q[1] - p[1])[0];
+      const ta = top(ma), tb = top(mb); if (!ta || !tb) continue;
+      const a0 = +ta[0], b0 = +tb[0], a = root(a0), b = root(b0), len = t1 - t0; if (a === b) continue;
+      if (ta[1] < len * .8 || tb[1] < len * .8) continue;   // 틈 양쪽 거의 전부가 그 두 덩어리여야 해요
+      // 단면: 틈 바로 옆 줄에서 덩어리가 차지하는 길이(틈 밖까지 넓게 봐요). 틈이 그 단면의 80% 이상이어야 '벽 없음'
+      const span = Math.max(len * 3, 40), fa = Math.min(cross(a0, vert, sa, t0 - span, t1 + span), cross(b0, vert, sb, t0 - span, t1 + span));
+      if (len < fa * .8) continue;
+      const ra = res.find(r => r.cid === a), rb = res.find(r => r.cid === b);
+      if (!ra || !rb || base(ra.name) !== base(rb.name)) continue;
+      const keep = !ra.guessed || rb.guessed ? ra : rb, drop = keep === ra ? rb : ra;
+      keep.area = keep.area != null && drop.area != null ? keep.area + drop.area : null;
+      keep.box = [Math.min(keep.box[0], drop.box[0]), Math.min(keep.box[1], drop.box[1]), Math.max(keep.box[2], drop.box[2]), Math.max(keep.box[3], drop.box[3])];
+      keep.ext = (keep.ext || 0) + (drop.ext || 0); keep.zones = (keep.zones || []).concat(drop.zones || []);
+      keep.guessed = keep.guessed && drop.guessed; keep.joined = (keep.joined || 1) + (drop.joined || 1);
+      up[drop.cid] = keep.cid; res.forEach(r => { if (r.cid === drop.cid) r.cid = keep.cid; });
+      res.splice(res.indexOf(drop), 1);
+      o.joins = true;
+    }
   }
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
@@ -882,5 +1008,7 @@ const MirijipAuto = (() => {
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
     })));
   }
-  return { readScale, snapDim, readRooms, rooms, analyze, roomArea, toHouse, rects, pixels, walls };
+  // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.
+  const newWorker = lang => Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
+  return { newWorker, readScale, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

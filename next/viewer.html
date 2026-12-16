@@ -71,7 +71,7 @@
       <button type="button" id="fxPopGo">비우기</button>
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
-    <div class="dimbar" id="dimBar" hidden><span>📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><button type="button" id="dimDone">확인 끝</button></div>
+    <div class="dimbar" id="dimBar" hidden><span class="dl">📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><span class="ds">📐 치수(mm)가 도면과 다르면 숫자를 <b>눌러</b> 고치세요</span><button type="button" id="dimDone">확인 끝</button></div>
     <div class="wallpop" id="wallPop" hidden>
       <b>📏 방 치수 고치기</b>
       <div id="wpRows"></div>
@@ -181,6 +181,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/measure.js"></script>
 <script src="js/viewer.js"></script>
