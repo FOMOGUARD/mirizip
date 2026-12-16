@@ -7,8 +7,8 @@ const params = new URLSearchParams(location.search);
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
 const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
-function fail(msg) { const l = $('loading'); if (l) l.textContent = msg; }
-if (!window.THREE) return fail('3D 라이브러리를 불러오지 못했어요. 새로고침해 주세요.');
+function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
+if (!window.THREE || !THREE.OrbitControls) return fail('3D 화면을 여는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
 
 let house, floorUrl;
 // 링크로 받은 집: 주소 # 뒤에 집 구조와 가구 배치가 압축돼 들어 있어요 (서버 없이 링크만으로 열려요)
