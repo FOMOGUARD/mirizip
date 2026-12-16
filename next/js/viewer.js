@@ -921,6 +921,8 @@ function free(x, z, withFurn = true) {
 // ---------- 조작 ----------
 const orbit = new THREE.OrbitControls(camera, cv);
 orbit.enableDamping = true; orbit.maxPolarAngle = 1.48; orbit.minDistance = 2; orbit.maxDistance = 30;
+orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (집이 위아래로 뜨거나 가라앉지 않아요)
+orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대 (가구 위에서 시작해도 돼요)
 let touched = false;
 cv.addEventListener('pointerdown', () => touched = true, { once: true });
 cv.addEventListener('wheel', () => touched = true, { once: true });
@@ -951,12 +953,44 @@ cv.addEventListener('touchmove', e => {
   if (mode === 'tp' && pinch0.d > 10) setZoom(pinch0.z * pinch0.d / d);
 }, { passive: true });
 cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });
+// 전체 보기: 두 손가락을 함께 상하좌우로 밀면 화면이 그 방향으로 움직이고, 벌리고 오므리면 확대·축소돼요 (동시에 가능해요)
+let pan2 = null;
+cv.addEventListener('touchstart', e => {
+  if (mode !== 'ov' || e.touches.length !== 2) return;
+  cancelFDragForPan();   // 가구 위에서 시작했어도 가구 옮기기가 아니라 화면 이동으로 봐요
+  const [cx, d] = tc(e); pan2 = { cx, cy: tcy(e), d };
+}, { passive: true });
+cv.addEventListener('touchmove', e => {
+  if (!pan2 || mode !== 'ov' || e.touches.length !== 2) return;
+  e.preventDefault();
+  const [cx, d] = tc(e), cy = tcy(e), dx = cx - pan2.cx, dy = cy - pan2.cy;
+  const dist = camera.position.distanceTo(orbit.target);
+  const wpp = 2 * dist * Math.tan(camera.fov * Math.PI / 360) / (cv.clientHeight || 600);   // 화면 1픽셀이 몇 m인지
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0); right.y = 0;
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1); up.y = 0;
+  if (right.lengthSq() > 1e-6 && up.lengthSq() > 1e-6) {
+    // 손가락이 간 방향으로 집이 따라오게, 카메라와 보는 중심을 반대쪽으로 옮겨요 (바닥면 위에서만)
+    const move = right.normalize().multiplyScalar(-dx * wpp).add(up.normalize().multiplyScalar(dy * wpp));
+    orbit.target.add(move); camera.position.add(move);
+  }
+  if (pan2.d > 10 && d > 10) {   // 손가락 사이가 벌어지면 가까이, 오므리면 멀리
+    const off = camera.position.clone().sub(orbit.target);
+    const len = Math.max(orbit.minDistance, Math.min(orbit.maxDistance, off.length() * pan2.d / d));
+    camera.position.copy(orbit.target).add(off.setLength(len));
+  }
+  pan2 = { cx, cy, d };
+  camera.lookAt(orbit.target); orbit.update();
+}, { passive: false });
+const pan2End = e => { if (e.touches.length < 2) pan2 = null; };
+cv.addEventListener('touchend', pan2End, { passive: true });
+cv.addEventListener('touchcancel', pan2End, { passive: true });
 P.yaw = Math.atan2(-(wx(st.lookAtMm[0]) - P.x), -(wz(st.lookAtMm[1]) - P.z));
 placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그·두 손가락 밀기</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1021,7 +1055,7 @@ if (MOB.matches) try {
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
       const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-      mh.textContent = '끌어서 돌리기 · 두 손가락 확대 · 가구는 눌러 옮기기';
+      mh.textContent = '끌어서 돌리기 · 두 손가락 밀어 이동·벌려 확대 · 가구는 눌러 옮기기';
       view.appendChild(mh);
       const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
       setTimeout(off, 7000); view.addEventListener('pointerdown', off);
@@ -1637,7 +1671,7 @@ cv.addEventListener('pointerdown', e => {
   }
   if (f.lock) { tapAt = null; return; }   // 고정된 가구는 고르기만 되고, 화면은 평소처럼 돌아가요
   const p = new THREE.Vector3(); if (!fRay.ray.intersectPlane(plane, p)) return;
-  fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY) };
+  fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY), sx0: f.x, sy0: f.y };
   orbit.enabled = false; cv.setPointerCapture(e.pointerId); e.stopImmediatePropagation(); e.preventDefault();
 }, { capture: true });
 cv.addEventListener('pointermove', e => {
@@ -1661,6 +1695,12 @@ const fEnd = e => {
   if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
 };
 cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
+// 두 손가락 화면 이동이 시작되면 가구 옮기기는 없던 일로 해요 (가구는 원래 자리로, 화면 이동이 우선이에요)
+function cancelFDragForPan() {
+  if (!fDrag) return;
+  const f = fDrag.f; f.x = fDrag.sx0; f.y = fDrag.sy0; placeF(f); paintF(f);
+  fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF();
+}
 
 // 가구를 누르면 그 위에 바로 뜨는 도구: 돌리기(누르면 90°, 끌면 자유 회전), 복사, 지우기
 const fTool = $('fTool'), fAng = $('fAng'), fSpin = $('fSpin');
