@@ -1279,6 +1279,12 @@ if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKE
 let selF = null, fid = 1, dupFrom = null;   // dupFrom: 방금 복사한 원본(도구 상자가 둘 다 가리지 않게)
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+// 둥근 쿠션: 상자 대신 납작한 타원체로 모서리 곡선을 살려요 (외형 크기는 그대로)
+function fcush(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(.5, 24, 16), mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+// 접지 그림자(AO 느낌): 가구 아래 부드러운 어둠을 깔아 바닥에 붙어 보이게
+const CONTACT_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(60,45,30,.34)'); g.addColorStop(.7, 'rgba(60,45,30,.16)'); g.addColorStop(1, 'rgba(60,45,30,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; })();
 // 절차적 재질: 외부 파일 없이 캔버스로 만든 천·나무결·러그 무늬 (128~256px, 모바일 부담 적게)
 const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f1ec'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(120,105,90,${.05 + (i % 4) * .015})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); } }, [3, 3]);
@@ -1306,8 +1312,8 @@ function buildFurn(f) {
     fmesh(g, w, fh, d, 0, fh / 2, 0, main); fmesh(g, w - .06, mt, d - hb - .06, 0, fh + mt / 2, hb / 2, soft);
     if (withHead) fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, main);
     const pw = w > 1.2 ? w * .38 : w * .72, np = w > 1.2 ? 2 : 1;
-    for (let k = 0; k < np; k++) fmesh(g, pw, .11, Math.min(.4, d * .2), np === 1 ? 0 : (k ? 1 : -1) * w * .24, fh + mt + .055, -d / 2 + hb + .26, soft);
-    fmesh(g, w - .04, .07, d * .58, 0, fh + mt + .035, d * .16, new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX }));
+    for (let k = 0; k < np; k++) fcush(g, pw, .13, Math.min(.42, d * .21), np === 1 ? 0 : (k ? 1 : -1) * w * .24, fh + mt + .055, -d / 2 + hb + .26, soft);
+    fcush(g, w - .02, .09, d * .6, 0, fh + mt + .04, d * .16, new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX }));
     fmesh(g, w - .04, .035, d * .16, 0, fh + mt + .075, d * .36, accent2);   // 발치 스로우 담요
   };
   switch (t.m) {
@@ -1330,10 +1336,10 @@ function buildFurn(f) {
         const roll = fcyl(g, arm * .42, arm * .42, d - .04, k * (w / 2 - arm / 2), ah, 0, main, 18); roll.rotation.x = Math.PI / 2; });
       const iw = w - arm * 2, n = Math.max(1, Math.round(iw / .62)), cw = iw / n;
       for (let k = 0; k < n; k++) { const cx = -iw / 2 + cw * (k + .5);
-        fmesh(g, cw - .025, sh * .42, d - bd - .03, cx, .07 + sh * .76, bd / 2 + .01, main);            // 좌석 쿠션 분리
-        const bc = fmesh(g, cw - .03, h - sh - .04, .13, cx, sh + (h - sh) / 2 + .03, -d / 2 + bd + .05, main); bc.rotation.x = -.1; }  // 등 쿠션
-      if (w >= 1.4) { const p1 = fmesh(g, .36, .36, .11, -iw / 2 + .24, sh + .2, -d / 2 + bd + .16, accent); p1.rotation.set(-.18, .15, .08);
-        const p2 = fmesh(g, .34, .34, .11, iw / 2 - .23, sh + .19, -d / 2 + bd + .16, accent2); p2.rotation.set(-.18, -.12, -.06); }
+        fcush(g, cw - .02, sh * .46, d - bd - .02, cx, .07 + sh * .76, bd / 2 + .01, main);            // 좌석 쿠션(둥근 모서리)
+        const bc = fcush(g, cw - .02, h - sh - .02, .16, cx, sh + (h - sh) / 2 + .03, -d / 2 + bd + .05, main); bc.rotation.x = -.1; }  // 등 쿠션
+      if (w >= 1.4) { const p1 = fcush(g, .38, .38, .14, -iw / 2 + .24, sh + .2, -d / 2 + bd + .16, accent); p1.rotation.set(-.18, .15, .08);
+        const p2 = fcush(g, .36, .36, .14, iw / 2 - .23, sh + .19, -d / 2 + bd + .16, accent2); p2.rotation.set(-.18, -.12, -.06); }
       break; }
     case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18;
       fmesh(g, w, sh, sd, 0, sh / 2, -d / 2 + sd / 2, main); fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main);
@@ -1419,6 +1425,7 @@ function buildFurn(f) {
   // 윤곽선: 밝은 곳에서도 가구 모양이 또렷하게 보이게 겉 모서리에 진한 선을 그려요
   const edgeM = new THREE.LineBasicMaterial({ color: 0x1d1f23, transparent: true, opacity: .22 });
   g.children.slice().forEach(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry' && m.material === main) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), edgeM); e.position.copy(m.position); e.rotation.copy(m.rotation); e.scale.copy(m.scale); g.add(e); } });
+  if (t.m !== 'rug') { const cs = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.18, d * 1.18), new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false })); cs.rotation.x = -Math.PI / 2; cs.position.y = .006; cs.renderOrder = 1; g.add(cs); }
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
   ring.position.y = .01; ring.renderOrder = 12; ring.visible = false; ring.userData.ring = true; g.add(ring);
@@ -1448,7 +1455,8 @@ function conflicts(f) {
   if (any(walls) || any(windows.map(w => w.rectMm)) || any(entry.map(d => d.rectMm))) out.push('벽에 걸려요');
   if (any([].concat(...fixtures.map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
   if (doorsOn_ && swings.some(sw => pts.some(([x, y]) => { const dx = x - sw.hinge[0], dy = y - sw.hinge[1], a = dx * sw.u[0] + dy * sw.u[1], b = dx * sw.nv[0] + dy * sw.nv[1]; return a > 0 && b > 0 && a * a + b * b < sw.R * sw.R; }))) out.push('방문이 열리는 범위에 걸려요');
-  if (furn.some(o => o !== f && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
+  const flat = o => (FTYPES[o.type] || {}).m === 'rug';   // 러그·매트는 위에 가구를 올려도 겹침이 아니에요
+  if (!flat(f) && furn.some(o => o !== f && !flat(o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
   return out;
 }
 // 벽 가까이(12cm 안) 끌면 벽면에 딱 붙여요. 다른 가구 옆면에도 맞춰 붙어요. (반듯한 방향일 때)
@@ -1460,7 +1468,7 @@ function hitsWall(f) {
 function snapF(f, pushOnly = false) {
   if (Math.abs(((f.ang % 90) + 90) % 90) > .01 && Math.abs(((f.ang % 90) + 90) % 90 - 90) > .01) return '';
   const r = rectOf(f), near = 120, inside = 60, ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 40;
-  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), [].concat(...fixtures.filter(fx => fx.kind === 'shaft' || fx.kind === 'tall' || fx.kind === 'cabinet').map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])), [].concat(...furn.filter(o => o !== f).map(partRects)));
+  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), [].concat(...fixtures.filter(fx => fx.kind === 'shaft' || fx.kind === 'tall' || fx.kind === 'cabinet').map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])), [].concat(...furn.filter(o => o !== f && (FTYPES[o.type] || {}).m !== 'rug').map(partRects)));
   // 1) 벽 속으로 파고들었으면 가까운 쪽으로 밀어내요
   for (let it = 0; it < 3; it++) {
     const rr = rectOf(f); let mx = 0, my = 0;
@@ -2165,16 +2173,35 @@ async function shareOrDownload(blob, fname, title) {
 }
 $('shotBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('save_photo');
-  // 지금 보이는 3D 화면에 집 이름과 배치 이름을 적어 사진으로 만들어요
-  camera.clearViewOffset(); renderer.render(scene, camera);   // 사진은 시트와 상관없이 집이 가운데 오게
-  const W = cv.width, H = cv.height, bar = Math.round(Math.max(44, H * .07)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0); viewShift();
-  const cur = serF(), L = getL().find(o => o.items === cur);
-  g.fillStyle = '#222'; g.font = `600 ${Math.round(bar * .4)}px system-ui, sans-serif`; g.textBaseline = 'middle';
-  g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, Math.round(bar * .35), H + bar / 2);
-  g.fillStyle = '#888'; g.textAlign = 'right'; g.font = `${Math.round(bar * .3)}px system-ui, sans-serif`; g.fillText('미리집', W - Math.round(bar * .35), H + bar / 2);
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  lMsg(await shareOrDownload(blob, safeName(house.name) + '.png', house.name));
+  // 사진처럼 저장하기: 지금 시점에서 고해상도(가로 2048px)로 다시 그려요.
+  // 렌더할 때만 그림자·해상도·노출을 올리고 방 이름표·선택 테두리는 숨겨요. 끝나면 원래대로 돌려요.
+  const btn = $('shotBtn'); btn.disabled = true; const oldTxt = btn.textContent; btn.textContent = '사진 만드는 중…';
+  const prev = { w: view.clientWidth, h: view.clientHeight, pr: renderer.getPixelRatio(), ex: renderer.toneMappingExposure,
+    sm: sun.shadow.mapSize.x, lbl: labels.visible, sun: sun.intensity, hemi: hemi.intensity };
+  const rings = []; furnG.traverse(o => { if (o.userData.ring && o.visible) { rings.push(o); o.visible = false; } });
+  try {
+    labels.visible = false;
+    const W = 2048, H = Math.round(2048 * prev.h / Math.max(1, prev.w));
+    renderer.setPixelRatio(1); renderer.setSize(W, H, false); camera.aspect = W / H; camera.clearViewOffset(); camera.updateProjectionMatrix();
+    sun.shadow.mapSize.set(4096, 4096); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.toneMappingExposure = 1.18; sun.intensity = 1.05; hemi.intensity = .68;
+    renderer.render(scene, camera);
+    const bar = Math.round(Math.max(64, H * .06)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
+    const g = c.getContext('2d'); g.fillStyle = '#fffaf1'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0, W, H);
+    const cur = serF(), L = getL().find(o => o.items === cur);
+    g.fillStyle = '#3a2f26'; g.font = `600 ${Math.round(bar * .38)}px system-ui, sans-serif`; g.textBaseline = 'middle';
+    g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, Math.round(bar * .35), H + bar / 2);
+    g.fillStyle = '#a08b74'; g.textAlign = 'right'; g.font = `${Math.round(bar * .3)}px system-ui, sans-serif`; g.fillText('미리집', W - Math.round(bar * .35), H + bar / 2);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    lMsg(await shareOrDownload(blob, safeName(house.name) + '.png', house.name));
+  } catch (e) { lMsg('사진을 만들지 못했어요. 다시 한 번 눌러 주세요.'); }
+  finally {
+    labels.visible = prev.lbl; rings.forEach(o => o.visible = true);
+    renderer.toneMappingExposure = prev.ex; sun.intensity = prev.sun; hemi.intensity = prev.hemi;
+    sun.shadow.mapSize.set(prev.sm, prev.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.setPixelRatio(prev.pr); renderer.setSize(prev.w, prev.h, false); camera.aspect = prev.w / prev.h; camera.updateProjectionMatrix(); viewShift();
+    btn.disabled = false; btn.textContent = oldTxt;
+  }
 };
 $('sendBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('share_link', { n: furn.length });
@@ -2208,7 +2235,7 @@ function kakaoSlot() {
   kk.innerHTML = ico('kakao', '<svg viewBox="0 0 24 24" width="26" height="26"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.4 0 .8.1 1.3.1 5 0 9-3.1 9-7s-4-7.2-9-7.2z"/></svg>') + '<span class="sl">카카오톡</span>';
   send.className = shot.className = '';
   send.innerHTML = ico('link', '🔗') + '<span class="sl">링크 복사</span>';
-  shot.innerHTML = ico('photo', '📷') + '<span class="sl">사진 저장</span>';
+  shot.innerHTML = ico('photo', '📷') + '<span class="sl">사진처럼 저장</span>';
   bar.append(kk, send, shot);
   const h = document.createElement('p'); h.className = 'sharehead'; h.textContent = '친구·가족에게 보내기';
   const sub = document.createElement('p'); sub.className = 'ftip sharesub';
