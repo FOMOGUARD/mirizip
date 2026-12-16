@@ -123,6 +123,18 @@ async function scanBadges(pdf, btns, scan) {
   const note = document.createElement('p'); note.className = 'tnote'; note.textContent = '주택형 글자를 찾는 중이에요… 그냥 골라도 돼요.';
   $('thumbs').before(note);
   let w = null; const hits = [];
+  // 주택형을 읽은 쪽 = 평면도 쪽으로 보고 앞에 모아요(쪽 번호 순서는 그대로). 읽을 때마다 다시 모아요.
+  const reorder = () => {
+    hits.sort((a, b) => a - b);
+    const box = $('thumbs');
+    box.querySelectorAll('.thead').forEach(h => h.remove());
+    const head = t => { const h = document.createElement('p'); h.className = 'thead'; h.textContent = t; return h; };
+    box.prepend(head('평면도로 보이는 쪽'));
+    let anchor = box.firstChild;
+    for (const i of hits) { anchor.after(btns[i]); anchor = btns[i]; }
+    anchor.after(head('다른 쪽'));
+    msg1.textContent = `${pdf.numPages}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.`;
+  };
   try {
     // 1) 쪽마다 색 배지 후보만 먼저 모아요(그리기만, 빠름). 주택형 배지는 보통 크니 큰 배지가 있는 쪽부터 읽어요.
     //    예전엔 1쪽부터 쪽마다 배지 8개까지 OCR해서 평면도 쪽(뒤쪽) 표시가 한참 늦었어요.
@@ -133,28 +145,28 @@ async function scanBadges(pdf, btns, scan) {
       const cans = MirijipPages.badges(c, 4); if (!cans.length) continue;
       jobs.push({ i, cans, area: Math.max(...cans.map(k => k.box.w * k.box.h)) });
     }
-    jobs.sort((a, b) => b.area - a.area);
-    // 2) 큰 배지 쪽부터 주택형을 읽어 표시해요. 숫자·주택형 글자만 읽게 제한하면 엉뚱한 글자가 덜 나와요.
-    for (const job of jobs) {
-      if (S.scanId !== scan) break;
-      note.textContent = `주택형 글자를 찾는 중이에요(${job.i}쪽)… 그냥 골라도 돼요.`;
-      if (!w) { w = await MirijipAuto.newWorker('eng'); try { await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' }); } catch (e) { } }
-      const types = [];
-      for (const k of job.cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
-      const lb = MirijipPages.label(types);
-      if (lb && S.scanId === scan && btns[job.i] && !btns[job.i].classList.contains('typed')) { thumbTag(btns[job.i], lb); hits.push(job.i); }
+    // 2) 쪽마다 가장 큰 배지 하나만 먼저 읽어요(주택형 배지는 보통 그 쪽에서 가장 커요).
+    //    후보를 전부 읽으면 평면도 쪽 표시·앞 모음이 수십 초 늦어져 안 된 것처럼 보여요(라이브 QA).
+    //    못 읽은 쪽만 나머지 후보를 마저 읽어요.
+    for (const pass of [0, 1]) {
+      for (const job of jobs) {
+        if (S.scanId !== scan) break;
+        if (btns[job.i] && btns[job.i].classList.contains('typed')) continue;
+        const cans = pass ? job.cans.slice(1) : job.cans.slice(0, 1);
+        if (!cans.length) continue;
+        note.textContent = `주택형 글자를 찾는 중이에요(${job.i}쪽)… 그냥 골라도 돼요.`;
+        if (!w) { w = await MirijipAuto.newWorker('eng'); try { await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' }); } catch (e) { } }
+        const types = [];
+        for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
+        const lb = MirijipPages.label(types);
+        if (lb && S.scanId === scan && btns[job.i] && !btns[job.i].classList.contains('typed')) {
+          thumbTag(btns[job.i], lb); hits.push(job.i);
+          if (hits.length < pdf.numPages) reorder();
+        }
+      }
     }
     if (S.scanId === scan) {
-      if (hits.length && hits.length < pdf.numPages) {
-        // 주택형을 읽은 쪽 = 평면도 쪽으로 보고 앞에 모아요(쪽 번호 순서는 그대로)
-        hits.sort((a, b) => a - b);
-        const box = $('thumbs'), head = t => { const h = document.createElement('p'); h.className = 'thead'; h.textContent = t; return h; };
-        box.prepend(head('평면도로 보이는 쪽'));
-        let anchor = box.firstChild;
-        for (const i of hits) { anchor.after(btns[i]); anchor = btns[i]; }
-        anchor.after(head('다른 쪽'));
-        msg1.textContent = `${pdf.numPages}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.`;
-      }
+      if (hits.length && hits.length < pdf.numPages) reorder();
       note.textContent = hits.length ? '주택형을 읽은 쪽에 표시했어요.' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
     }
   } catch (e) { note.textContent = ''; }
@@ -430,7 +442,7 @@ async function finishAuto() {
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
   // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
-  { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
+  { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`); } }
   S.table = await readAreaTable(S.page);
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
   if (S.table) matchTable(S.rooms, S.table);
@@ -653,11 +665,13 @@ function s3TapImg(b) {
   // 읽는 동안 다른 숫자를 누르면 늦게 온 결과는 버려요.
   if (rawText && r.cands.length) {
     const pick = S.pick;
+    if (!calMm.value) calMm.placeholder = '숫자 읽는 중…';
     MirijipAuto.readDimNumber(S.hi, rawText).then(mm => {
+      calMm.placeholder = '예: 3800';
       if (!mm || S.pick !== pick) return;
       pick.mm = mm;
       if (S.cal.length === 2 && S.snapped && (!calMm.value || +calMm.value === S.autoMm)) { calMm.value = mm; S.autoMm = mm; calUpdate(); }
-    }).catch(e => console.warn(e));
+    }).catch(e => { calMm.placeholder = '예: 3800'; console.warn(e); });
   }
 }
 
