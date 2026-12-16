@@ -143,21 +143,30 @@ async function scanBadges(pdf, btns, scan) {
       const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 }), sc = 1400 / vp.width;
       const c = await renderPage(page, sc, 0, 0, 1400, Math.round(vp.height * sc));
       const cans = MirijipPages.badges(c, 4); if (!cans.length) continue;
-      jobs.push({ i, cans, area: Math.max(...cans.map(k => k.box.w * k.box.h)) });
+      jobs.push({ i, cans, area: Math.max(...cans.map(k => k.box.w * k.box.h)), pageArea: 1400 * Math.round(vp.height * sc) });
     }
-    // 2) 쪽마다 가장 큰 배지 하나만 먼저 읽어요(주택형 배지는 보통 그 쪽에서 가장 커요).
+    // 주택형 배지는 그 쪽에서 보통 가장 큰 색 네모예요(기준 팸플릿 평면도 쪽 배지 면적이 다른 쪽 후보보다 훨씬 커요).
+    // 큰 배지가 있는 쪽부터 읽어야 평면도 쪽이 스캔 초반에 앞에 모여요. 쪽 순서대로 읽으면 평면도 쪽이 뒤쪽일 때
+    // 한참 뒤에야 모여서 안 된 것처럼 보여요(2026-12-16 라이브 재QA: 11쪽 찾는 중에도 원래 순서).
+    // 단, 쪽 넓이의 2%를 넘는 색 덩어리는 배지보다 사진·그림일 때가 많아 순서를 뒤로 미뤄요
+    // (기준 팸플릿 11쪽 사진 덩어리가 평면도 배지보다 커서, 그대로면 그 OCR부터 하느라 앞 모음이 늦어져요).
+    const score = j => { const cap = j.pageArea * .02; return j.area <= cap ? j.area : cap * cap / j.area; };
+    jobs.sort((a, b) => score(b) - score(a));
+    // 2) 쪽마다 큰 배지 후보 두 개까지만 먼저 읽어요(주택형 배지는 보통 그 쪽에서 가장 크거나 두 번째로 커요.
+    //    휴대폰 브라우저는 그림 색이 조금 달라 후보 순서가 바뀔 수 있어 하나만 보면 평면도 쪽을 놓칠 수 있어요).
     //    후보를 전부 읽으면 평면도 쪽 표시·앞 모음이 수십 초 늦어져 안 된 것처럼 보여요(라이브 QA).
-    //    못 읽은 쪽만 나머지 후보를 마저 읽어요.
+    //    못 읽은 쪽만 나머지 후보를 마저 읽어요. 후보를 읽다가 주택형을 찾으면 그 쪽은 바로 멈춰요:
+    //    작은 후보에서 엉뚱한 주택형이 더 쌓이면 3개 이상이 돼 표시 자체를 버리게 돼요(9쪽 44A 누락 의심 경로).
     for (const pass of [0, 1]) {
       for (const job of jobs) {
         if (S.scanId !== scan) break;
         if (btns[job.i] && btns[job.i].classList.contains('typed')) continue;
-        const cans = pass ? job.cans.slice(1) : job.cans.slice(0, 1);
+        const cans = pass ? job.cans.slice(2) : job.cans.slice(0, 2);
         if (!cans.length) continue;
         note.textContent = `주택형 글자를 찾는 중이에요(${job.i}쪽)… 그냥 골라도 돼요.`;
         if (!w) { w = await MirijipAuto.newWorker('eng'); try { await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' }); } catch (e) { } }
         const types = [];
-        for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); }
+        for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); if (types.length) break; }
         const lb = MirijipPages.label(types);
         if (lb && S.scanId === scan && btns[job.i] && !btns[job.i].classList.contains('typed')) {
           thumbTag(btns[job.i], lb); hits.push(job.i);
@@ -442,7 +451,9 @@ async function finishAuto() {
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
   // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
-  { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`); } }
+  { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
+  // 진행 표시 개수는 최종 S.opens 기준으로 다시 써요(가짜 문을 뺀 뒤 요약과 어긋나지 않게)
+  prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
   S.table = await readAreaTable(S.page);
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
   if (S.table) matchTable(S.rooms, S.table);
@@ -526,6 +537,8 @@ function summarize() {
   $('sumRisk').hidden = !S.risky;
   $('goBtn').hidden = S.risky; $('escape').hidden = !S.risky;
   const n = kd => S.opens.filter(o => o.kind === kd).length;
+  // 요약을 그릴 때마다 진행 표시도 같은 개수로 맞춰요(어느 경로로 S.opens가 바뀌어도 두 숫자가 어긋나지 않게)
+  prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
   const cnt = {}; S.A.fx.forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });
   const fx = Object.keys(KIND).filter(kd => cnt[kd]).map(kd => KIND[kd] + (cnt[kd] > 1 ? ' ' + cnt[kd] : '')).join(', ');
   const rows = [
