@@ -2,24 +2,95 @@
 // three/DOM에 의존하지 않아 node로 바로 테스트할 수 있다. (tools/test-render-core.mjs)
 // 원칙: 가구 크기·배치는 건드리지 않는다. AI 보정 없음. 같은 장면을 더 정확히 빛 계산할 뿐이다.
 
-export const RESOLUTIONS = [
-  { id: 'w960', label: '빠르게 · 가로 960px', width: 960 },
-  { id: 'w1280', label: '보통 · 가로 1280px', width: 1280 },
-  { id: 'w1920', label: '크게 · 가로 1920px (느려요)', width: 1920 },
-];
+// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산은 0.625배로 줄이고
+// 샘플 40개 + 마무리 노이즈 제거로 깨끗함을 챙겨요. 예전 기본(960px·128샘플·반사7)보다
+// 작업량이 약 1/8이라 훨씬 빠르고, 느린 기기는 적응형 샘플이 20초 예산에 맞춰 줄여요.
+export const RENDER_PLAN = {
+  width: 1280, samples: 40, renderScale: 0.625, bounces: 4,
+  denoise: 4.5, budgetMs: 20_000, minSamples: 14,
+  // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요. 샘플만으로 예산을 다 쓰면
+  // "20초"라 해 놓고 실제로는 그 뒤에 몇 초가 더 붙어요.
+  finishReserveMs: 1_200,
+};
 
-export const QUALITIES = [
-  { id: 'fast', label: '빠르게 (노이즈 조금 남아요)', samples: 64 },
-  { id: 'normal', label: '보통 (추천)', samples: 128 },
-  { id: 'high', label: '깨끗하게 (오래 걸려요)', samples: 256 },
-];
+// 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
+// 겹쳐 벽·가구가 하얗게 날아갔어요(실기기 첨부, 흰 픽셀 45%). 합쳐서 약 절반으로 낮춰 색이 남게 해요.
+export const LIGHTING = {
+  exposure: 1.0,        // ACES 톤매핑 노출 (예전 1.18)
+  sun: 2.0,             // 창 자연광 (예전 3.4)
+  fill: 0.3,            // 반대쪽 하늘빛 채움 (예전 0.55)
+  envPhoto: 0.3,         // 실내 환경광 (예전 0.38)
+  envOverview: 0.45,      // 전체보기 환경광 (예전 0.7)
+  background: 0.75,      // 창밖 배경 밝기
+  ceilingLamp: 6.4,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
+  cameraLamp: 3.4,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
+  bounceLamp: 2.8,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
+  windowSky: 0.9,       // 창밖 하늘 패널 발광 (예전 1.75)
+  emissiveCap: 0.35,     // 가구 발광 재질 상한 (예전 0.5)
+};
 
 // 첫 샘플이 이 시간 안에 안 나오면 기기가 버티지 못하는 것으로 보고 폴백한다.
 export const FIRST_SAMPLE_TIMEOUT_MS = 90_000;
 export const TOTAL_TIMEOUT_MS = 15 * 60_000;
 
-export function preset(list, id) {
-  return list.find((p) => p.id === id) || list[1] || list[0];
+// 단일 렌더 계획: 화면 비율만 받아 저장 크기·내부 계산 크기를 정해요.
+export function renderPlan(aspect, overrides = {}) {
+  const q = { ...RENDER_PLAN, ...overrides };
+  const out = outputSize(q.width, aspect);
+  return {
+    width: out.width, height: out.height,
+    internalWidth: Math.max(160, Math.round(out.width * q.renderScale)),
+    internalHeight: Math.max(120, Math.round(out.height * q.renderScale)),
+    renderScale: q.renderScale, samples: q.samples, bounces: q.bounces,
+    denoise: q.denoise, budgetMs: q.budgetMs, minSamples: q.minSamples,
+    finishReserveMs: q.finishReserveMs || 0,
+    work: Math.round(out.width * q.renderScale) * Math.round(out.height * q.renderScale) * q.samples * q.bounces,
+  };
+}
+
+// 기기 속도에 맞춘 적응형 샘플: 초반 샘플 속도를 재서 예산(budgetMs) 안에 끝날 만큼만
+// 목표를 줄여요. 첫 샘플은 셰이더 컴파일이 섞여 느리므로, 속도 측정은 rateStart 이후 구간만 써요.
+// 반환값이 기존 target보다 작으면 그만큼만 렌더하고 노이즈 제거로 마무리해요.
+export function adaptiveTarget({ samples, rateStartSamples = 0, rateElapsedMs, elapsedMs, target, budgetMs, minSamples, reserveMs = 0 }) {
+  const done = Math.max(0, samples - rateStartSamples);
+  if (done < 2 || rateElapsedMs <= 0 || !budgetMs) return target;
+  const perSample = rateElapsedMs / done;
+  const remainingMs = budgetMs - reserveMs - elapsedMs;
+  if (remainingMs <= 0) return Math.max(minSamples || 8, Math.ceil(samples));
+  const fit = Math.ceil(samples) + Math.floor(remainingMs / perSample);
+  return Math.max(minSamples || 8, Math.min(target, fit));
+}
+
+// 속도 측정 구간이 판단할 만큼 쌓였는지. 예전엔 0.5샘플 구간만 보고 목표를 줄였는데,
+// 그 짧은 구간의 우연한 지연(타일 경계·기기 발열 등)으로 목표가 최소치까지 떨어지면
+// 다시 올릴 수 없어 빠른 기기에서도 사진이 거칠어졌어요. 충분히 재고 한 번에 줄여요.
+// 단, 아주 느린 기기는 예산 절반이 지나도록 1샘플 구간밖에 못 재므로 그때는 바로 줄여요.
+export function rateWindowReady({ windowSamples, windowMs, elapsedMs, budgetMs }) {
+  if (windowSamples >= 2 && windowMs >= 600) return true;
+  if (windowSamples >= 1 && windowMs >= 4_000) return true;
+  if (windowSamples >= 1 && budgetMs && elapsedMs > budgetMs * 0.45) return true;
+  return false;
+}
+
+// 예산을 넘겼을 때 지금 결과로 마무리할지. 예전엔 샘플이 4개 미만이면 상한이 없어
+// 아주 느린 기기에서 최소 샘플(14개)까지 몇 분씩 끌 수 있었어요. 단계별 상한을 둬요.
+export function shouldFinishRender({ elapsedMs, samples, budgetMs, minSamples }) {
+  if (!budgetMs || samples < 1) return false;
+  if (elapsedMs > budgetMs && samples >= (minSamples || 14)) return true;
+  if (elapsedMs > budgetMs * 1.5 && samples >= 4) return true;   // 약 30초
+  if (elapsedMs > budgetMs * 2 && samples >= 2) return true;     // 약 40초
+  if (elapsedMs > budgetMs * 3 && samples >= 1) return true;     // 약 60초, 더는 안 기다려요
+  return false;
+}
+
+// 마무리 노이즈 제거 세기: 적응형으로 샘플이 줄었을수록 더 세게 다듬어요.
+// 40샘플을 다 채운 사진까지 세게 뭉개면 마루 결·천 질감이 사라지므로 단계로 나눠요.
+export function denoisePlan(samples, baseSigma = RENDER_PLAN.denoise) {
+  const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
+  if (s <= 16) return { sigma: baseSigma + 1.6, threshold: 0.38 };
+  if (s <= 24) return { sigma: baseSigma + 1.0, threshold: 0.34 };
+  if (s <= 32) return { sigma: baseSigma + 0.5, threshold: 0.32 };
+  return { sigma: baseSigma, threshold: 0.3 };
 }
 
 // 화면 비율(aspect=가로/세로)을 유지하며 목표 가로폭으로 크기를 정한다.
@@ -47,6 +118,15 @@ export function etaSeconds(samples, targetSamples, elapsedMs) {
   if (samples < 4 || elapsedMs <= 0 || samples >= targetSamples) return null;
   const perSample = elapsedMs / samples;
   return Math.ceil(((targetSamples - samples) * perSample) / 1000);
+}
+
+// 남은 시간 어림(속도 측정 구간 기준): 첫 샘플의 셰이더 컴파일 시간을 빼고 재므로
+// 처음부터 포함한 etaSeconds보다 일찍, 더 정확하게 보여줄 수 있어요.
+export function etaFromRate({ samples, targetSamples, rateStartSamples = 0, rateElapsedMs }) {
+  const done = samples - rateStartSamples;
+  if (done < 0.5 || rateElapsedMs < 300 || samples >= targetSamples) return null;
+  const perSample = rateElapsedMs / done;
+  return Math.max(1, Math.ceil(((targetSamples - samples) * perSample) / 1000));
 }
 
 export function formatEta(sec) {
@@ -113,6 +193,24 @@ export function materialPlan(m) {
   if (isGlass) return { action: 'glass' };
   if (type === 'MeshStandardMaterial' || type === 'MeshPhysicalMaterial') return { action: 'keep' };
   return { action: 'convert' };
+}
+
+// 유지(keep) 재질의 미세조정 판단(순수 함수). 가구 색·크기는 건드리지 않고 거칠기·발광만 다듬어요.
+// - 천 재질(지도+중간 거칠기)은 더 거칠게: 빛이 부드럽게 번져 실제 소파처럼 보여요. 나무결(.55)은 반사를 남겨요.
+// - 거울처럼 매끈한 비금속(거칠기<0.12)은 반짝이는 점 노이즈(파이어플라이)를 만들어요. 살짝만 거칠게 해요.
+// - 발광 재질은 패스 트레이싱에서 과하게 빛나지 않게 상한을 둬요.
+export function materialTune(m) {
+  const tune = {};
+  if (!m) return tune;
+  const r = m.roughness;
+  if (Number.isFinite(r)) {
+    if (m.map && !m.emissiveMap && r > 0.6 && r < 0.85) tune.roughness = 0.92;
+    else if (r < 0.12 && (m.metalness || 0) < 0.5 && !m.transparent) tune.roughness = 0.16;
+  }
+  if (Number.isFinite(m.emissiveIntensity) && m.emissiveIntensity > LIGHTING.emissiveCap) {
+    tune.emissiveIntensity = LIGHTING.emissiveCap;
+  }
+  return tune;
 }
 
 // 렌더에서 빼야 하는 노드 판단. 이름표·측정선·선택 테두리·문 열림 표시·아바타는 사진에 나오면 안 된다.
