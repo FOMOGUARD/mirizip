@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   RESOLUTIONS, QUALITIES, preset, outputSize, progressPercent, etaSeconds, formatEta,
-  validatePayload, materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
+  validatePayload, materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
 } from './render-core.js';
 
 const $ = (id) => document.getElementById(id);
@@ -81,9 +81,31 @@ window.addEventListener('message', (e) => {
   }
   payload = d;
   demo = false;
+  if (new URLSearchParams(location.search).has('preview')) {
+    showIdle('미리보기예요. (실사 렌더 아님)');
+    (async () => {
+      const { scene, camera, aspect } = await buildScene();
+      const cv = $('cv');
+      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      scene.traverse((o) => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+        if (o.isDirectionalLight) { o.castShadow = true; o.shadow.mapSize.set(2048, 2048);
+          Object.assign(o.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 }); o.shadow.bias = -0.0005; }
+      });
+      camera.aspect = aspect; camera.updateProjectionMatrix();
+      renderer.setSize(960, Math.round(960 / aspect), false);
+      renderer.render(scene, camera);
+      setStatus('미리보기예요. (실사 렌더 아님)');
+    })().catch((e) => setStatus('미리보기 실패: ' + (e && e.message), true));
+    return;
+  }
   // 뷰어에서 "실사 사진으로 저장하기"를 누른 순간이 시작 신호예요. 여기서 또 누르게 하지 않고 바로 렌더를 시작해요.
-  showIdle(d.meta && d.meta.mode === 'ov'
-    ? '실사 사진을 바로 만들기 시작해요. 전체보기(위에서 본 모습)라 도면처럼 보일 수 있어요. 눈높이 사진은 닫고 1인칭·3인칭에서 다시 눌러 주세요.'
+  showIdle(d.meta && d.meta.autoPhoto
+    ? '실사 사진을 바로 만들기 시작해요. 전체보기에서 눌렀어도 가구 중심 방 안 눈높이 구도로 바꿔 찍어요.'
     : '실사 사진을 바로 만들기 시작해요. 화면 캡처가 아니라 빛 반사까지 계산하는 중이에요.');
   setTimeout(() => { if (!startBtn.disabled && !startBtn.hidden) startBtn.click(); }, 60);
 });
@@ -170,6 +192,13 @@ function sanitize(scene) {
   });
   // 부모가 먼저 지워지면 자식 remove가 꼬이므로 깊은 것부터 지운다.
   remove.sort((a, b) => depth(b) - depth(a)).forEach((o) => o.parent && o.parent.remove(o));
+  const dropGround = [];
+  scene.traverse((o) => {
+    // 집 바깥 큰 땅(80m 평면)은 실내 사진에서 창밖을 베이지로 막아요. 하늘 배경이 보이게 빼요.
+    if (o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters &&
+        o.geometry.parameters.width > 30) dropGround.push(o);
+  });
+  dropGround.forEach((o) => o.parent && o.parent.remove(o));
   scene.traverse((o) => {
     if (!o.isMesh) return;
     // 집 바닥(큰 평면)은 거칠기를 낮춰 창빛이 은은히 비치게 해요 (오늘의집 렌더의 마루 반사)
@@ -200,6 +229,11 @@ function normalizeTexture(t) {
 }
 function convertMaterial(m) {
   if (!m) return new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.9 });
+  // 전체보기에서 벽 단면을 보이던 어두운 윗면(0x2b2d31)은 실내 사진에선 천장과의 경계선처럼 보여요.
+  // 벽·천장과 같은 크림색으로 바꿔요.
+  if (m.isMeshBasicMaterial && m.color && m.color.getHex() === 0x2b2d31) {
+    return new THREE.MeshStandardMaterial({ color: 0xf7efe3, roughness: 0.96, side: m.side });
+  }
   const plan = materialPlan(m);
   if (plan.action === 'glass') {
     // 그려 넣은 반사 줄 텍스처 대신 실제 유리: 빛이 통과하고 반사만 은은하게.
@@ -231,14 +265,14 @@ function convertMaterial(m) {
   return std;
 }
 
-function addLighting(scene, mode, camera) {
+function addLighting(scene, mode, camera, focus, ceilingM) {
   const env = new GradientEquirectTexture();
   env.topColor.set(0xdcecf6);
   env.bottomColor.set(0x9a8468);
   env.update();
   scene.environment = env;
   scene.background = env;
-  if ('environmentIntensity' in scene) scene.environmentIntensity = mode === 'ov' ? 0.7 : 0.5;
+  if ('environmentIntensity' in scene) scene.environmentIntensity = mode === 'ov' ? 0.7 : 0.38; // 천장이 있어 환경광은 약하게
   // 창에서 들어오는 자연광: 따뜻하고 강하게, 방향은 본체 viewer 햇빛과 같게
   const sun = new THREE.DirectionalLight(0xffe7c4, 3.4);
   sun.position.set(-5, 8, 6);
@@ -248,11 +282,17 @@ function addLighting(scene, mode, camera) {
   fill.position.set(6, 5, -4);
   scene.add(fill);
   if (mode !== 'ov') {
-    // 1·3인칭은 천장이 있어 환경광이 막힌다. 천장등처럼 은은한 점광원을 카메라 앞쪽 위에 둔다.
+    // 실내(천장 있음)는 환경광이 막힌다. 가구 중심 위 천장등 + 카메라 앞쪽 조명으로 밝혀요.
     const p = camera.position.clone();
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const lamp = new THREE.PointLight(0xfff1dd, 18, 0, 2);
-    lamp.position.set(p.x + fwd.x * 1.6, Math.min(2.15, p.y + 0.55), p.z + fwd.z * 1.6);
+    const ceilY = Math.max(1.9, (ceilingM || 2.3) - 0.22);
+    if (focus) {
+      const ceilLamp = new THREE.PointLight(0xfff1dd, 16, 0, 2);
+      ceilLamp.position.set(focus[0], ceilY, focus[2]);
+      scene.add(ceilLamp);
+    }
+    const lamp = new THREE.PointLight(0xfff1dd, 13, 0, 2);
+    lamp.position.set(p.x + fwd.x * 1.6, Math.min(ceilY, p.y + 0.55), p.z + fwd.z * 1.6);
     scene.add(lamp);
     // 뒤쪽 따뜻한 반사광(벽에 튕긴 빛 느낌)
     const bounce = new THREE.PointLight(0xffe4c0, 6, 0, 2);
@@ -279,19 +319,85 @@ function waitTextures(scene) {
   return Promise.all(waits);
 }
 
+// 창 바로 밖에 밝은 하늘 패널을 둬요. 창이 검게 죽지 않고 오늘의집 렌더처럼 자연광이 들어와 보여요.
+function addWindowSky(scene, geo, ceilingM) {
+  if (!geo || !Array.isArray(geo.windows) || !Array.isArray(geo.bounds)) return;
+  const [bx0, by0, bx1, by1] = geo.bounds;
+  const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  const tex = demoTex(256, 192, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#8fb8dd'); g.addColorStop(.5, '#e6f0f7'); g.addColorStop(.74, '#d8dee2'); g.addColorStop(1, '#a7b0b4');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(125,140,152,${.2 + Math.random() * .3})`;
+      const bw = 10 + Math.random() * 30, bh = 8 + Math.random() * 34; x.fillRect(Math.random() * w, h * .74 - bh, bw, bh); }
+    x.fillStyle = 'rgba(255,244,214,.5)'; x.beginPath(); x.arc(w * .78, h * .2, 26, 0, 7); x.fill();
+  });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.75, roughness: 1 });
+  const head = Math.min(2.1, (ceilingM || 2.3) - 0.15);
+  for (const win of geo.windows) {
+    const r = win.rect, sill = win.sill || 0;
+    const horiz = (r[2] - r[0]) >= (r[3] - r[1]);
+    const len = Math.max(r[2] - r[0], r[3] - r[1]) / 1000 + 0.7;
+    const hgt = Math.max(0.5, head - sill + 0.35);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, hgt), mat);
+    const mx = ((r[0] + r[2]) / 2 - cx) / 1000, mz = ((r[1] + r[3]) / 2 - cy) / 1000;
+    const thick = (horiz ? r[3] - r[1] : r[2] - r[0]) / 2000 + 0.38;
+    if (horiz) {
+      const sign = (r[1] + r[3]) / 2 >= cy ? 1 : -1;
+      panel.position.set(mx, sill + hgt / 2 - 0.12, mz + sign * thick);
+      panel.rotation.y = sign > 0 ? Math.PI : 0;
+    } else {
+      const sign = (r[0] + r[2]) / 2 >= cx ? 1 : -1;
+      panel.position.set(mx + sign * thick, sill + hgt / 2 - 0.12, mz);
+      panel.rotation.y = -sign * Math.PI / 2;
+    }
+    scene.add(panel);
+  }
+}
+// 천장이 없는 장면(옛 페이로드)이어도 실내 사진이 되게 천장을 보강해요.
+function addCeiling(scene, geo, ceilingM) {
+  if (!geo || !Array.isArray(geo.bounds)) return;
+  const [bx0, by0, bx1, by1] = geo.bounds;
+  const ceil = new THREE.Mesh(
+    new THREE.PlaneGeometry((bx1 - bx0) / 1000, (by1 - by0) / 1000),
+    new THREE.MeshStandardMaterial({ color: 0xfbf8f1, roughness: 0.97 }));
+  ceil.rotation.x = Math.PI / 2; // 아랫면이 보이게
+  ceil.position.y = (ceilingM || 2.3) + 0.012;
+  scene.add(ceil);
+}
+
 async function buildScene() {
   if (demo) return demoScene();
+  // 본체(three r147)의 EdgesGeometry(가구 윤곽선)·ExtrudeGeometry(트리 별)는 r163 ObjectLoader가
+  // 되읽지 못해요(fromJSON 없음). 정점 데이터는 그대로 두고 일반 BufferGeometry로 바꿔 읽어요.
+  for (const g of payload.scene.geometries || []) {
+    if (g.type === 'EdgesGeometry' && g.geometry) {
+      const uuid = g.uuid; Object.assign(g, g.geometry); g.uuid = uuid; delete g.geometry; delete g.thresholdAngle;
+    } else if (g.type === 'ExtrudeGeometry' && g.data && g.data.attributes) {
+      g.type = 'BufferGeometry';
+      delete g.parameters; delete g.shapes; delete g.options;
+    }
+  }
   const loader = new THREE.ObjectLoader();
   const scene = loader.parse(payload.scene);
   sanitize(scene);
   await waitTextures(scene);
   const cam = payload.camera;
-  const camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.03, 120);
-  camera.position.fromArray(cam.position);
-  camera.quaternion.fromArray(cam.quaternion);
+  const meta = payload.meta || {};
+  // 전체보기·3인칭에서 눌렀으면 위에서 본 카메라를 버리고 가구 중심 방 안 눈높이 구도로 바꿔요.
+  const photo = meta.autoPhoto ? choosePhotoCamera(meta.geo) : null;
+  const camera = new THREE.PerspectiveCamera(photo ? photo.fov : cam.fov, 1, 0.03, 120);
+  if (photo) {
+    camera.position.fromArray(photo.position);
+    camera.lookAt(photo.target[0], photo.target[1], photo.target[2]);
+  } else {
+    camera.position.fromArray(cam.position);
+    camera.quaternion.fromArray(cam.quaternion);
+  }
   camera.updateMatrixWorld();
-  addLighting(scene, (payload.meta && payload.meta.mode) || 'ov', camera);
-  return { scene, camera, aspect: cam.aspect || 4 / 3 };
+  if (photo || meta.autoPhoto) { addCeiling(scene, meta.geo, meta.ceilingM); addWindowSky(scene, meta.geo, meta.ceilingM); }
+  addLighting(scene, photo ? 'photo' : (meta.mode || 'ov'), camera, photo && photo.focus, meta.ceilingM);
+  return { scene, camera, aspect: photo ? photo.aspect : (cam.aspect || 4 / 3) };
 }
 
 // 데모 장면: 부모 없이 열었을 때 속도 측정 + 실사 느낌 확인용 거실.
@@ -544,7 +650,7 @@ async function startRender(runId) {
     setStatus(`사진 만드는 중… 0% (${outW}×${outH})`);
     loop(runId);
   } catch (err) {
-    console.warn(err);
+    console.warn('render exception', err && err.name, err && err.message);
     fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할 수 있어요.', runId);
   }
 }
@@ -554,7 +660,7 @@ function loop(runId) {
   try {
     pathTracer.renderSample();
   } catch (err) {
-    console.warn(err);
+    console.warn('renderSample exception', err && err.name, err && err.message);
     fail('render-exception', undefined, runId);
     return;
   }
