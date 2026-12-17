@@ -81,8 +81,11 @@ window.addEventListener('message', (e) => {
   }
   payload = d;
   demo = false;
-  showIdle('준비됐어요. 크기와 깨끗함을 고르고 "사진 만들기"를 눌러 주세요.');
-  focusBtn(startBtn);
+  // 뷰어에서 "실사 사진으로 저장하기"를 누른 순간이 시작 신호예요. 여기서 또 누르게 하지 않고 바로 렌더를 시작해요.
+  showIdle(d.meta && d.meta.mode === 'ov'
+    ? '실사 사진을 바로 만들기 시작해요. 전체보기(위에서 본 모습)라 도면처럼 보일 수 있어요. 눈높이 사진은 닫고 1인칭·3인칭에서 다시 눌러 주세요.'
+    : '실사 사진을 바로 만들기 시작해요. 화면 캡처가 아니라 빛 반사까지 계산하는 중이에요.');
+  setTimeout(() => { if (!startBtn.disabled && !startBtn.hidden) startBtn.click(); }, 60);
 });
 post({ type: 'mirijip-render-ready' });
 
