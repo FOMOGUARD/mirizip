@@ -187,3 +187,193 @@ export function safeFileName(title, date = new Date()) {
   const base = String(title || '').replace(/[^A-Za-z0-9]+/g, '').slice(0, 20) || 'house';
   return `mirijip-${base}-${z(date.getMonth() + 1)}${z(date.getDate())}-${z(date.getHours())}${z(date.getMinutes())}.png`;
 }
+
+// ---------- 자동 실내 사진 구도 ----------
+// 전체보기(위에서 본 도면)에서 실사 사진을 눌러도 도면처럼 나오지 않게, 가구 중심 방 안
+// 눈높이 1.5m에서 창·가구가 함께 보이는 자리를 골라요. 좌표는 평면도 mm, 반환 카메라는
+// 뷰어 월드 좌표(m, 집 중심이 원점)예요. 가구 크기·배치는 건드리지 않고 카메라만 바꿔요.
+const ROOM_BONUS = [
+  [/거실/, 3], [/주방|식당/, 1.2], [/침실|안방|알파|서재/, 0.4],
+  [/욕실|화장실|현관|다용도|실외기|세탁|창고|드레스|발코니|팬트리/, -4],
+];
+const roomBonus = (name) => {
+  for (const [re, v] of ROOM_BONUS) if (re.test(name || '')) return v;
+  return 0;
+};
+const furnWeight = (f) => {
+  let w = Math.min(2.2, Math.sqrt(Math.max(1, (f.w || 60) * (f.d || 60))) / 70);
+  if (/rug|playmat/.test(f.type || '')) w *= 0.55;
+  if (/art|lamp|plant|xtree/.test(f.type || '')) w *= 0.45;
+  if (/wardrobe|hanger|shelf/.test(f.type || '')) w *= 0.6;
+  return w;
+};
+function furnAabb(f) {
+  const hw = (f.w || 60) * 5, hd = (f.d || 60) * 5; // cm -> mm 반쪽
+  const t = ((f.ang || 0) * Math.PI) / 180, c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t));
+  const ex = hw * c + hd * s, ey = hw * s + hd * c;
+  return [f.x - ex, f.y - ey, f.x + ex, f.y + ey];
+}
+const distToRect = (x, y, r) => {
+  const dx = Math.max(r[0] - x, 0, x - r[2]), dy = Math.max(r[1] - y, 0, y - r[3]);
+  return Math.hypot(dx, dy);
+};
+const inRect = (x, y, r, pad = 0) => x >= r[0] - pad && x <= r[2] + pad && y >= r[1] - pad && y <= r[3] + pad;
+
+export function choosePhotoCamera(geo) {
+  if (!geo || !Array.isArray(geo.bounds) || geo.bounds.length < 4) return null;
+  const [bx0, by0, bx1, by1] = geo.bounds;
+  if (![bx0, by0, bx1, by1].every(Number.isFinite) || bx1 - bx0 < 1500 || by1 - by0 < 1500) return null;
+  const rooms = (geo.rooms || []).filter((r) => r && Array.isArray(r.pos));
+  const furn = (geo.furniture || []).filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y));
+  const walls = (geo.walls || []).filter((r) => Array.isArray(r) && r.length >= 4);
+  const windows = (geo.windows || []).filter((w) => w && Array.isArray(w.rect));
+  const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  const toWorld = (x, y, h) => [(x - cx) / 1000, h, (y - cy) / 1000];
+
+  // 1) 사진의 중심 방: 가구가 가장 많이 놓인 방 (거실 우대, 욕실·현관 등은 제외에 가깝게)
+  const roomOf = (x, y) => {
+    let best = null, bd = Infinity;
+    for (const r of rooms) {
+      if (r.rect && inRect(x, y, r.rect)) {
+        const d = Math.hypot(x - r.pos[0], y - r.pos[1]);
+        if (d < bd) { bd = d; best = r; }
+      }
+    }
+    if (best) return best;
+    for (const r of rooms) {
+      const d = Math.hypot(x - r.pos[0], y - r.pos[1]);
+      if (d < bd) { bd = d; best = r; }
+    }
+    return bd <= 3200 ? best : null;
+  };
+  const byRoom = new Map();
+  for (const f of furn) {
+    const r = roomOf(f.x, f.y);
+    if (!r) continue;
+    if (!byRoom.has(r)) byRoom.set(r, []);
+    byRoom.get(r).push(f);
+  }
+  let focusRoom = null, focusFurn = [], bestRoomScore = -Infinity;
+  for (const r of rooms) {
+    const list = byRoom.get(r) || [];
+    const score = list.reduce((s, f) => s + furnWeight(f), 0) + roomBonus(r.name) + (list.length ? 0 : -2);
+    if (score > bestRoomScore) { bestRoomScore = score; focusRoom = r; focusFurn = list; }
+  }
+  let fx, fy;
+  if (focusFurn.length) {
+    let sw = 0; fx = 0; fy = 0;
+    for (const f of focusFurn) { const w = furnWeight(f); fx += f.x * w; fy += f.y * w; sw += w; }
+    fx /= sw; fy /= sw;
+  } else if (focusRoom) { [fx, fy] = focusRoom.pos; }
+  else { fx = cx; fy = cy; }
+
+  // 2) 바라볼 지점: 가구 중심에서 가까운 큰 창 쪽으로 살짝 옮겨 창이 화면 끝에 들어오게
+  let tx = fx, ty = fy, winNear = null, winD = Infinity;
+  for (const w of windows) {
+    const wxm = (w.rect[0] + w.rect[2]) / 2, wym = (w.rect[1] + w.rect[3]) / 2;
+    const len = Math.max(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]);
+    const d = Math.hypot(wxm - fx, wym - fy) - len * 0.4;
+    if (d < winD) { winD = d; winNear = { x: wxm, y: wym, len }; }
+  }
+  if (winNear && winD < 5200) {
+    const dx = winNear.x - fx, dy = winNear.y - fy, d = Math.hypot(dx, dy) || 1;
+    const shift = Math.min(850, d * 0.24);
+    tx = fx + (dx / d) * shift; ty = fy + (dy / d) * shift;
+  }
+
+  // 3) 카메라 자리 후보를 격자로 훑어 점수가 가장 높은 곳을 골라요
+  const blockers = [
+    ...walls,
+    ...windows.map((w) => w.rect),
+    ...furn.filter((f) => (f.h == null || f.h >= 25)).map(furnAabb),
+  ];
+  const crossesWall = (x0, y0, x1, y1) => {
+    const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(d / 110));
+    const minX = Math.min(x0, x1) - 25, maxX = Math.max(x0, x1) + 25;
+    const minY = Math.min(y0, y1) - 25, maxY = Math.max(y0, y1) + 25;
+    const near = walls.filter((r) => r[2] >= minX && r[0] <= maxX && r[3] >= minY && r[1] <= maxY);
+    for (let i = 1; i < n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
+      for (const r of near) if (inRect(x, y, r, 25)) return true;
+    }
+    return false;
+  };
+  const tanH = Math.tan((58 * Math.PI) / 360) * (4 / 3); // 세로 화각 58도, 4:3 가로 반각
+  const inFrame = (px, py, camX, camY, fwdX, fwdY) => {
+    const rx = px - camX, ry = py - camY;
+    const depth = rx * fwdX + ry * fwdY;
+    if (depth < 450) return 0;
+    const side = Math.abs(rx * -fwdY + ry * fwdX);
+    const limit = depth * tanH;
+    if (side > limit * 1.08) return 0;
+    return 1 - Math.min(1, side / limit) * 0.45; // 가운데에 가까울수록 높게
+  };
+
+  for (const pass of [{ clear: 210, dMin: 2100, dMax: 5600 }, { clear: 90, dMin: 1500, dMax: 7000 }]) {
+    let best = null;
+    for (let x = bx0 + 320; x <= bx1 - 320; x += 250) {
+      for (let y = by0 + 320; y <= by1 - 320; y += 250) {
+        const dist = Math.hypot(tx - x, ty - y);
+        if (dist < pass.dMin || dist > pass.dMax) continue;
+        let clear = Infinity;
+        for (const r of blockers) { const d = distToRect(x, y, r); if (d < clear) clear = d; if (clear < pass.clear) break; }
+        if (clear < pass.clear) continue;
+        if (crossesWall(x, y, tx, ty)) continue;
+        const camRoom = roomOf(x, y);
+        if (!camRoom && rooms.length) continue; // 집 밖·이름 없는 틈은 피해요
+        const fwdX = (tx - x) / dist, fwdY = (ty - y) / dist;
+        let score = 0;
+        // 가구가 화면에 얼마나 들어오는지 (중심 방 가구 우대)
+        let seen = 0, seenW = 0;
+        for (const f of furn) {
+          const v = inFrame(f.x, f.y, x, y, fwdX, fwdY);
+          if (!v) continue;
+          // 벽 뒤에 가려진 가구는 보이는 게 아니에요 (옆방에서 문틈으로 찍는 구도 방지)
+          if (crossesWall(x, y, f.x, f.y)) { score -= furnWeight(f) * 1.7; continue; }
+          const w = furnWeight(f) * (focusFurn.includes(f) ? 1.5 : 0.7);
+          seen += v * w; seenW += w;
+          const fd = Math.hypot(f.x - x, f.y - y);
+          if (fd < 1150 && (f.h == null || f.h >= 60)) score -= 1.6; // 코앞 큰 가구가 화면을 막아요
+        }
+        score += seen * 1.35;
+        if (focusFurn.length && seenW < 0.8) score -= 3;
+        // 창이 보이면 오늘의집 사진처럼 밝고 깊이감이 생겨요
+        for (const w of windows) {
+          const wxm = (w.rect[0] + w.rect[2]) / 2, wym = (w.rect[1] + w.rect[3]) / 2;
+          const len = Math.max(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]);
+          const wv = inFrame(wxm, wym, x, y, fwdX, fwdY);
+          if (wv && !crossesWall(x, y, wxm, wym)) score += wv * Math.min(2.4, len / 1100);
+        }
+        if (winNear) {
+          const dot = ((x - fx) * (winNear.x - fx) + (y - fy) * (winNear.y - fy)) /
+            ((Math.hypot(x - fx, y - fy) || 1) * (Math.hypot(winNear.x - fx, winNear.y - fy) || 1));
+          score += -dot * 0.9; // 창 반대쪽에서 창을 향해 찍는 구도 우대
+        }
+        for (const sideSign of [-1, 1]) {
+          const ex = tx + -fwdY * sideSign * 1700, ey = ty + fwdX * sideSign * 1700;
+          if (crossesWall(x, y, ex, ey)) score -= 1.15; // 화면 한쪽이 벽으로 막히는 구도 방지
+        }
+        score -= Math.abs(dist - 3700) / 1050;              // 너무 가깝지도 멀지도 않게
+        score += Math.abs(Math.sin(2 * Math.atan2(fwdY, fwdX))) * 0.85; // 대각선 구도
+        score += Math.min(clear, 850) / 850 * 0.65;          // 벽·가구에 끼지 않게
+        if (camRoom) {
+          score += roomBonus(camRoom.name) * 0.55;
+          if (focusRoom && camRoom !== focusRoom && roomBonus(camRoom.name) < 0) score -= 2.2;
+        }
+        if (!best || score > best.score) best = { x, y, dist, score };
+      }
+    }
+    if (best) {
+      return {
+        position: toWorld(best.x, best.y, 1.5),
+        target: toWorld(tx, ty, 0.92),
+        focus: toWorld(fx, fy, 0),
+        fov: 58,
+        aspect: 4 / 3,
+        room: focusRoom ? focusRoom.name : '',
+        score: best.score,
+      };
+    }
+  }
+  return null;
+}
