@@ -258,6 +258,27 @@ const MirijipMeasure = (() => {
     });
     return out;
   }
-  return { measure, cleanWalls, solids, spanAt, roomSpan, facts, roomIssues, ROOM_RULES };
+  // 치수선이 없는 분양 팸플릿(실별면적표만 있는 양식)용 축척 역산.
+  // 그려진 평면 외곽 넓이 ≈ 주거전용 + 서비스면적(발코니·실외기실 등)이라 보고,
+  // 외곽 안쪽 픽셀 수로 mm/px를 구해요. 값이 그럴듯할 때만 돌려줘요(아니면 0).
+  function areaScaleMmPerPx(exclusiveM2, serviceM2, insidePx, bboxW, bboxH) {
+    if (!(exclusiveM2 >= 15 && exclusiveM2 <= 200)) return 0;
+    if (!(serviceM2 > 0 && serviceM2 < exclusiveM2)) return 0;
+    if (!(insidePx > 0 && bboxW > 0 && bboxH > 0)) return 0;
+    const fill = insidePx / (bboxW * bboxH);
+    if (fill < .4 || fill > 1) return 0;
+    const mm = Math.sqrt((exclusiveM2 + serviceM2) * 1e6 / insidePx);
+    const wM = bboxW * mm / 1000, hM = bboxH * mm / 1000;
+    if (wM < 3 || wM > 20 || hM < 3 || hM > 20) return 0;
+    return mm;
+  }
+  // 면적 표의 '합계' 값들에서 서비스면적 합계를 골라요: 실별 합계는 주거전용과 같으니,
+  // 전용과 다르고 전용보다 작은 첫 합계가 서비스면적이에요(표가 여러 개면 첫 표 기준).
+  function serviceFromSums(exclusiveM2, sums) {
+    if (!(exclusiveM2 > 0) || !Array.isArray(sums)) return 0;
+    const v = sums.find(x => x > 0 && x < exclusiveM2 && Math.abs(x - exclusiveM2) > .1);
+    return v || 0;
+  }
+  return { measure, cleanWalls, solids, spanAt, roomSpan, facts, roomIssues, ROOM_RULES, areaScaleMmPerPx, serviceFromSums };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipMeasure;

@@ -256,7 +256,7 @@ async function runAuto(userCrop) {
   const runId = S.runId = (S.runId || 0) + 1, alive = () => S.runId === runId;
   clearTimeout(slowTimer); $('slowNote').hidden = true;
   slowTimer = setTimeout(() => { if (alive() && S.busy) $('slowNote').hidden = false; }, 45000);
-  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
+  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFromArea: false, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -317,10 +317,16 @@ async function runAuto(userCrop) {
         sc = sc2.ok ? sc2 : { ...sc, mmPerPx: sc.mmPerPx * (S.crop.w / S.hi.width) / k };
       }
     }
+    if (!sc.ok && S.page) {
+      // 치수선이 아예 없는 분양 팸플릿(실별면적표만 있음): 면적 표로 축척을 역산해요.
+      // 안 되면 아래 수동 입력으로 그대로 떨어져요.
+      try { const a = await scaleFromAreaTable(); if (a) sc = a; } catch (e) { console.warn(e); }
+      if (!alive()) return;
+    }
     if (sc.ok) {
       S.scaleAuto = true;
       S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
-      prog(1, 'ok', `숫자 ${sc.used}개 확인`);
+      prog(1, 'ok', sc.fromArea ? '면적 표로 크기 맞춤' : `숫자 ${sc.used}개 확인`);
     } else {
       prog(1, 'bad', '숫자를 못 읽었어요');
       // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
@@ -452,6 +458,22 @@ async function zoomToHouse() {
   S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
   await makeImages(HI_MAX);
 }
+// 면적 표(주거전용+서비스면적)와 평면 외곽 픽셀 넓이로 축척을 역산해요. 반환 mmPerPx는 S.hi 픽셀 기준.
+async function scaleFromAreaTable() {
+  const tbl = await readAreaTable(S.page);
+  if (!tbl) return null;
+  const ex = tbl.house.find(([k]) => k === '주거전용'), svc = tbl.house.find(([k]) => k === '서비스면적');
+  if (!ex || !svc) return null;
+  const hb = houseBox(); if (!hb) return null;
+  const guess = Math.sqrt((ex[1] + svc[1]) * 1e6 / ((hb[2] - hb[0]) * (hb[3] - hb[1]) * .85));
+  const A = MirijipAuto.analyze(S.plan, guess), bb = A.bb;
+  let inside = 0;
+  for (let y = bb[1]; y < bb[3]; y++) for (let x = bb[0]; x < bb[2]; x++) if (!A.out[y * S.W + x]) inside++;
+  const mmPlan = MirijipMeasure.areaScaleMmPerPx(ex[1], svc[1], inside, bb[2] - bb[0], bb[3] - bb[1]);
+  if (!mmPlan) return null;
+  S.scaleFromArea = true;
+  return { ok: true, fromArea: true, used: 0, mmPerPx: mmPlan * S.W / S.hi.width };
+}
 async function finishAuto() {
   S.busy = true; show('A');
   prog(2, 'run'); await tick();
@@ -520,7 +542,8 @@ const formMeta = () => ({ name: $('hName').value.trim(), complex: $('hComplex').
 // 틀린 결과로 가구를 놓지 않게, 의심스러운 점을 모아 보여줘요. 하나라도 있으면 '불안' 판정이에요.
 function assess(house, ms) {
   const out = [], rooms = house.rooms || [];
-  if (!S.scaleAuto) out.push('도면 치수를 자동으로 읽지 못해서, 직접 알려 주신 숫자로 크기를 맞췄어요. 누른 치수선과 숫자가 맞는지 확인해 주세요.');
+  if (S.scaleFromArea) out.push('이 팸플릿에는 치수선이 없어서, 면적 표(주거전용+서비스면적)로 크기를 맞췄어요. 실제 치수와 몇 % 차이가 날 수 있어요.');
+  else if (!S.scaleAuto) out.push('도면 치수를 자동으로 읽지 못해서, 직접 알려 주신 숫자로 크기를 맞췄어요. 누른 치수선과 숫자가 맞는지 확인해 주세요.');
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   (house.walls || []).forEach(w => { x0 = Math.min(x0, w[0]); y0 = Math.min(y0, w[1]); x1 = Math.max(x1, w[2]); y1 = Math.max(y1, w[3]); });
   const W = (x1 - x0) / 1000, H = (y1 - y0) / 1000;
@@ -717,7 +740,7 @@ function s3TapImg(b) {
 
 // ---------- PDF 글자 층에서 면적 표 읽기 ----------
 // 분양 팸플릿 PDF에는 '실별면적' 표가 글자로 들어 있는 경우가 많아요. 그림을 읽는 것보다 정확해요.
-const HOUSE_KEYS = ['주거전용', '주거공용', '기타공용', '주차장', '계약면적', '발코니계', '초과발코니', '서비스면적'];
+const HOUSE_KEYS = ['주거전용', '주거공용', '기타공용', '주차장', '지하주차장', '계약면적', '발코니계', '초과발코니', '발코니초과면적', '서비스면적'];
 const normName = t => t.replace(/\s+/g, '').replace(/[·∙ㆍ]/g, '/');
 async function readAreaTable(page) {
   if (!page) return null;
@@ -730,7 +753,7 @@ async function readAreaTable(page) {
     const ln = lines.find(l => l.items.some(i => Math.abs(i.y - it.y) < 2));
     if (ln) ln.items.push(it); else lines.push({ y: it.y, items: [it] });
   }
-  const rooms = {}, house = [];
+  const rooms = {}, house = [], sums = []; let hasService = false;
   for (const ln of lines) {
     ln.items.sort((a, b) => a.x - b.x);
     const toks = ln.items.flatMap(it => it.s.split(/\s+/));
@@ -741,14 +764,21 @@ async function readAreaTable(page) {
         if (name && !skip) {
           const k = normName(name), v = parseFloat(t.replace(/,/g, ''));
           if (HOUSE_KEYS.includes(k)) house.push([k, v]);
-          else if (k !== '계' && k !== '합계' && v > 0 && v < 80 && !(k in rooms)) rooms[k] = v;
+          else if (k === '합계' || k === '계') sums.push(v);
+          else if (v > 0 && v < 80 && !(k in rooms)) rooms[k] = v;
           skip = true;
         }
         name = '';
-      } else if (/면적$|^구분$|^세대$/.test(t)) { name = ''; skip = false; }
+      } else if (/면적$|^구분$|^세대$|^서비스$/.test(t)) { if (t === '서비스면적' || t === '서비스') hasService = true; name = ''; skip = false; }
       else if (/^[가-힣/·]+\d?$/.test(t) || (/^\d$/.test(t) && name)) { if (skip) { skip = false; } name += t; }
       else { name = ''; skip = false; }
     }
+  }
+  // 서비스면적 합계는 '합계' 줄로만 나와요(예: 인천가정2 74A 합계 35.71㎡). 실별 합계(=주거전용)와 구분해 넣어요.
+  if (hasService && !house.some(([k]) => k === '서비스면적')) {
+    const ex = house.find(([k]) => k === '주거전용');
+    const svc = ex && typeof MirijipMeasure !== 'undefined' ? MirijipMeasure.serviceFromSums(ex[1], sums) : 0;
+    if (svc) house.push(['서비스면적', svc]);
   }
   return Object.keys(rooms).length || house.length ? { rooms, house } : null;
 }

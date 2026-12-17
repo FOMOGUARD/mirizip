@@ -69,5 +69,13 @@ const W = 100, H = 40;
   const ok=res.length===4; if(!ok)fail++;
   console.log(`${ok?'OK  ':'FAIL'} 작은 짐작 욕실 조각 정리 → 방 ${res.length}곳 (${res.map(r=>r.name+' '+r.area).join(', ')})`);
 }
+// 9) 함께 쓰는 덩어리(거실·주방, area 비어 있음) 옆 작은 짐작 욕실 조각도 빼요 (2026-12-17 민락: 거실 이름을 찾자
+//    공유 덩어리 area가 null이 돼 조각 정리가 멈추고 0.93㎡ 욕실 조각이 방으로 남았어요)
+{
+  const res=[{name:'주방/식당',area:null,shared:true,box:[0,0,200,200]},{name:'거실',area:null,shared:true,box:[0,0,200,200]},{name:'욕실',area:0.93,guessed:true,box:[205,0,230,80]},{name:'욕실',area:3.5,box:[0,300,60,380]}];
+  A.dropFragments(res,10);
+  const ok=res.length===3 && !res.some(r=>r.area===0.93); if(!ok)fail++;
+  console.log(`${ok?'OK  ':'FAIL'} 공유 덩어리 옆 욕실 조각 정리 → 방 ${res.length}곳 (${res.map(r=>r.name).join(', ')})`);
+}
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

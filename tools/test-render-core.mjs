@@ -3,7 +3,8 @@ import assert from 'node:assert';
 import {
   outputSize, progressPercent, etaSeconds, validatePayload, dedupeSceneImages,
   materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
-  FIRST_SAMPLE_TIMEOUT_MS,
+  FIRST_SAMPLE_TIMEOUT_MS, choosePhotoCamera, LIGHTING, RENDER_PLAN, renderPlan, adaptiveTarget,
+  rateWindowReady, shouldFinishRender, denoisePlan, etaFromRate, materialTune,
 } from '../js/render-core.js';
 
 let n = 0;
@@ -117,6 +118,122 @@ t('safeFileName: 영문·숫자 파일명', () => {
   const name = safeFileName('55A형 우리집', new Date(2026, 11, 17, 15, 30));
   assert.equal(name, 'mirijip-55A-1217-1530.png');
   assert.equal(safeFileName('', new Date(2026, 0, 2, 3, 4)), 'mirijip-house-0102-0304.png');
+});
+
+t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구도', () => {
+  // 첨부 사례와 같은 거실: 서쪽 소파, 가운데 러그, 동쪽 TV, 남쪽 큰 창
+  const geo = {
+    bounds: [-258, -13, 12622, 8289],
+    rooms: [
+      { name: '거실', pos: [5820, 6482], rect: null },
+      { name: '주방/식당', pos: [5858, 3028], rect: null },
+      { name: '침실1', pos: [1967, 6482], rect: null },
+      { name: '욕실2', pos: [2803, 3414], rect: null },
+    ],
+    furniture: [
+      { type: 'sofa', x: 4400, y: 6500, w: 210, d: 92, h: 85, ang: 90 },
+      { type: 'rug', x: 5700, y: 6500, w: 200, d: 140, h: 1, ang: 90 },
+      { type: 'tvset', x: 7050, y: 6500, w: 145, d: 30, h: 95, ang: 90 },
+      { type: 'wardrobe', x: 7600, y: 5000, w: 120, d: 60, h: 200, ang: 0 },
+    ],
+    walls: [[3800, 4300, 3950, 8289], [7600, 4300, 7750, 8289], [0, 7955, 4344, 8302], [7039, 7955, 12622, 8302]],
+    windows: [{ rect: [4344, 7955, 7039, 8302], sill: 0.3 }],
+  };
+  const cam = choosePhotoCamera(geo);
+  assert.ok(cam, '카메라를 골라야 해요');
+  assert.equal(cam.position[1], 1.5);            // 눈높이
+  assert.ok(cam.target[1] < 1.1);                // 살짝 아래를 봐 바닥·가구가 들어와요
+  assert.equal(cam.room, '거실');
+  assert.equal(cam.aspect, 4 / 3);
+  // 카메라는 창 반대쪽(북쪽, 월드 z가 작음)에서 창·가구를 향해요: 도면처럼 위에서 찍지 않아요
+  assert.ok(cam.position[2] < cam.target[2] - 1.5, `카메라 z=${cam.position[2]} 목표 z=${cam.target[2]}`);
+  const dist = Math.hypot(cam.position[0] - cam.target[0], cam.position[2] - cam.target[2]);
+  assert.ok(dist > 2 && dist < 5.6, `거리 ${dist}m`);
+  assert.equal(choosePhotoCamera(null), null);
+  assert.equal(choosePhotoCamera({ bounds: [0, 0, 100, 100] }), null);
+});
+
+
+t('renderPlan: 종류 없이 하나로, 예전 기본보다 훨씬 가볍다', () => {
+  const plan = renderPlan(4 / 3);
+  assert.equal(plan.width, 1280); assert.equal(plan.height, 960);
+  assert.equal(plan.internalWidth, 800); // 내부 계산은 줄이고 저장 크기는 유지
+  assert.ok(plan.samples <= 48 && plan.bounces <= 4);
+  assert.ok(plan.budgetMs <= 20_000, '20초 예산');
+  const oldDefaultWork = 960 * 720 * 128 * 7; // 예전 모바일 기본
+  assert.ok(plan.work * 6 < oldDefaultWork, '작업량 1/6 이하');
+  assert.equal(RENDER_PLAN.width, 1280);
+});
+
+t('adaptiveTarget: 느린 기기면 예산 안에 끝날 만큼 샘플을 줄인다', () => {
+  // 2샘플 이후 4샘플에 8초(샘플당 2초), 이미 10초 지남, 예산 28초 -> 9샘플 더 = 총 15
+  assert.equal(adaptiveTarget({ samples: 6, rateStartSamples: 2, rateElapsedMs: 8000, elapsedMs: 10000, target: 48, budgetMs: 28000, minSamples: 14 }), 15);
+  // 빠른 기기면 목표 유지
+  assert.equal(adaptiveTarget({ samples: 6, rateStartSamples: 2, rateElapsedMs: 400, elapsedMs: 1000, target: 48, budgetMs: 28000, minSamples: 14 }), 48);
+  // 표본 부족하면 판단 안 함
+  assert.equal(adaptiveTarget({ samples: 3, rateStartSamples: 2, rateElapsedMs: 9000, elapsedMs: 10000, target: 48, budgetMs: 28000, minSamples: 14 }), 48);
+  // 예산을 이미 넘겼으면 최소 샘플까지만
+  assert.equal(adaptiveTarget({ samples: 20, rateStartSamples: 2, rateElapsedMs: 30000, elapsedMs: 32000, target: 48, budgetMs: 28000, minSamples: 14 }), 20);
+});
+
+t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
+  assert.ok(LIGHTING.exposure <= 1.0);
+  assert.ok(LIGHTING.sun + LIGHTING.fill < 2.6); // 예전 3.95
+  assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 14); // 예전 35
+  assert.ok(LIGHTING.windowSky < 1.1); // 예전 1.75
+  assert.ok(RENDER_PLAN.samples <= 48);
+});
+
+t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
+  // 0.5샘플·200ms 구간은 판단 보류 (예전 방식이면 여기서 바로 줄였어요)
+  assert.equal(rateWindowReady({ windowSamples: 0.5, windowMs: 200, elapsedMs: 1000, budgetMs: 20000 }), false);
+  assert.equal(rateWindowReady({ windowSamples: 2, windowMs: 500, elapsedMs: 1500, budgetMs: 20000 }), false);
+  assert.equal(rateWindowReady({ windowSamples: 2, windowMs: 900, elapsedMs: 2000, budgetMs: 20000 }), true);
+  // 아주 느린 기기: 예산 절반이 지나면 1샘플 구간으로도 줄인다
+  assert.equal(rateWindowReady({ windowSamples: 1, windowMs: 9000, elapsedMs: 11000, budgetMs: 20000 }), true);
+  assert.equal(rateWindowReady({ windowSamples: 1, windowMs: 4500, elapsedMs: 6000, budgetMs: 20000 }), true);
+});
+
+t('adaptiveTarget: 마무리 시간(reserve)까지 예산에 포함한다', () => {
+  const base = { samples: 6, rateStartSamples: 2, rateElapsedMs: 4000, elapsedMs: 6000, target: 40, budgetMs: 20000, minSamples: 14 };
+  assert.equal(adaptiveTarget(base), 20); // 남은 14초 / 샘플당 1초
+  assert.equal(adaptiveTarget({ ...base, reserveMs: 2000 }), 18);
+  assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs < 3000);
+});
+
+t('shouldFinishRender: 느린 기기도 단계별 상한 안에 마무리한다', () => {
+  const o = { budgetMs: 20000, minSamples: 14 };
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 21000, samples: 14 }), true);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 21000, samples: 10 }), false); // 아직 더 기다려요
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 31000, samples: 4 }), true);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 31000, samples: 3 }), false);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 41000, samples: 2 }), true); // 예전엔 상한이 없었어요
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 61000, samples: 1 }), true);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 61000, samples: 0 }), false); // 0샘플은 워치독 담당
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 5000, samples: 40 }), false);
+});
+
+t('denoisePlan: 샘플이 적을수록 세게, 다 채웠으면 질감을 남긴다', () => {
+  assert.ok(denoisePlan(14).sigma > denoisePlan(40).sigma);
+  assert.ok(denoisePlan(14).threshold > denoisePlan(40).threshold);
+  assert.equal(denoisePlan(40).sigma, RENDER_PLAN.denoise);
+  assert.equal(denoisePlan(NaN).sigma, RENDER_PLAN.denoise);
+});
+
+t('etaFromRate: 컴파일 시간을 빼고 일찍 보여준다', () => {
+  assert.equal(etaFromRate({ samples: 1, targetSamples: 40, rateStartSamples: 0.5, rateElapsedMs: 500 }), 39);
+  assert.equal(etaFromRate({ samples: 0.75, targetSamples: 40, rateStartSamples: 0.5, rateElapsedMs: 500 }), null);
+  assert.equal(etaFromRate({ samples: 40, targetSamples: 40, rateStartSamples: 0.5, rateElapsedMs: 5000 }), null);
+});
+
+t('materialTune: 천은 거칠게, 반짝임은 눌러, 발광은 상한', () => {
+  assert.equal(materialTune({ map: {}, roughness: 0.72 }).roughness, 0.92);      // 소파 천
+  assert.equal(materialTune({ map: {}, roughness: 0.55 }).roughness, undefined); // 나무결 반사 유지
+  assert.equal(materialTune({ roughness: 0.05, metalness: 0 }).roughness, 0.16); // 파이어플라이 방지
+  assert.equal(materialTune({ roughness: 0.05, metalness: 0.9 }).roughness, undefined); // 금속은 그대로
+  assert.equal(materialTune({ roughness: 0.05, transparent: true }).roughness, undefined); // 유리는 그대로
+  assert.equal(materialTune({ roughness: 0.9, emissiveIntensity: 2 }).emissiveIntensity, LIGHTING.emissiveCap);
+  assert.deepEqual(materialTune(null), {});
 });
 
 console.log(`\n${n} tests passed`);
