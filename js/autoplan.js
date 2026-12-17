@@ -6,7 +6,7 @@ const MirijipAuto = (() => {
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
     langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/'
   };
-  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실'];
+  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실', '복도', '반침'];
 
   // ---------- 그림 도우미 ----------
   function pixels(canvas) {
@@ -588,22 +588,36 @@ const MirijipAuto = (() => {
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.clean = c;
     return c;
   }
+  // 어두운 글자만 검게 남긴 그림 (덩어리 거르지 않음). 타일 바닥 위 '욕실'처럼 글자가 바닥 선과 붙은 경우
+  // cleanText의 덩어리 거르기가 글자까지 지워 버려서, 거르지 않은 그림도 함께 읽어요(소사벌·청주 이미지 실측).
+  // scale<1이면 줄여서 읽어요: 흐린 글자는 절반 크기가 더 잘 읽히는 양식이 있어요(민락 침실·거실 실측).
+  function binText(hi, scale, th, satMax) {
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(hi.width * scale)); c.height = Math.max(1, Math.round(hi.height * scale));
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, c.width, c.height);
+    const P = pixels(c), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0, j = 0; i < P.gray.length; i++, j += 4) { const v = P.gray[i] < th && P.sat[i] < satMax ? 0 : 255; d[j] = d[j + 1] = d[j + 2] = v; d[j + 3] = 255; }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
   // ---------- 5. 방 이름 (한글 읽기) ----------
   async function readRooms(hi, scaleToPlan, onStep) {
     const s2p = scaleToPlan;
     onStep && onStep('방 이름을 읽는 중이에요');
     const w = await worker('kor');
     await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
-    // 원본 그림과 무늬를 지운 그림을 둘 다 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
-    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi));
+    // 원본·무늬 지운 그림·어두운 글자만 남긴 그림을 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
+    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi)), r3 = await w.recognize(binText(hi, 1, 105, 60)), r4 = await w.recognize(binText(hi, .5, 140, 80));
+    r4.data.words.forEach(wd => { wd.bbox.x0 *= 2; wd.bbox.x1 *= 2; wd.bbox.y0 *= 2; wd.bbox.y1 *= 2; });   // 절반 그림 좌표를 원본으로 되돌려요
     // 작은 그림은 한 이름이 두 조각(알 + 파름)으로 읽히기도 해서, 조금 더 멀리 떨어진 조각까지 이어 붙인 것도 함께 봐요
-    const merged = mergeLine(r1.data.words).concat(mergeLine(r2.data.words), mergeLine(r1.data.words, 1.6), mergeLine(r2.data.words, 1.6));
+    const merged = [r1, r2, r3, r4].flatMap(r => mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)));
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
     const out = [];
     for (const wd of merged) {
       const t = fixKo(wd.text.replace(/\s/g, '').replace(/^[^가-힣0-9]+/, ''));   // 앞의 잡음 기호(”코니, ~실 등)는 떼요
       const base = t.replace(/[0-9]/g, '');
       let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
+      if (!hit && /거실/.test(t) && /침실/.test(t)) hit = '거실/침실';   // 원룸형 '거실/침실' 표기 (소사벌 실측)
+      if (!hit && /(공용|부부)욕실/.test(t)) hit = '욕실';
       if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
       if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
       if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
@@ -615,7 +629,7 @@ const MirijipAuto = (() => {
       if (!hit) hit = fuzzyRoom(base);
       if (!hit) continue;
       const num = (t.match(/[0-9]/) || [''])[0];
-      const name = hit + (num && !/[0-9]$/.test(hit) ? num : '');
+      const name = hit + (num && /^(침실|욕실|발코니)$/.test(hit) ? num : '');   // 번호는 침실·욕실·발코니만. '주방/식당7' 같은 치수 숫자 잡음 방지
       out.push({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p });
     }
     // 같은 이름 근처 중복 제거 (두 번 읽은 것), 번호 없는 이름 옆에 번호 있는 같은 이름이 있으면 번호 있는 쪽을 써요
@@ -625,6 +639,8 @@ const MirijipAuto = (() => {
   // 이 글꼴에서 자주 틀리게 읽히는 글자를 바로잡아요 (슬·술→실, 좁→침, 장고→창고 등)
   function fixKo(t) {
     t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩칭]/, '침').replace(/장고$/, '창고').replace(/벌고니|바크니|벌코니|발고니/g, '발코니');
+    // 마루 무늬 위 작은 글자에서 자주 나오는 오독 (민락·소사벌 이미지 실측): 힘일/림살→침실, 주망/주밍→주방, 현곤→현관, 빌코니→발코니
+    t = t.replace(/^[힘림즐](일|살|실)/, '침실').replace(/^주[망밍]/, '주방').replace(/^현곤/, '현관').replace(/^빌코니/, '발코니').replace(/씨당$/, '식당');
     if (/^거실?$/.test(t) || t === '거슬') t = '거실';
     if (/^드?레?스?룸$/.test(t) && t.length >= 2) t = '드레스룸';
     if (/^알?[파퍼][룸름롬]$/.test(t)) t = '알파룸';
@@ -652,7 +668,7 @@ const MirijipAuto = (() => {
   }
   function mergeLine(words, gapK = .7) {
     // 한 글자씩 떨어져 읽힌 글자를 같은 줄끼리 이어 붙여요
-    const ws = (words || []).filter(w => w.confidence >= 30 && w.text.trim()).map(w => ({ text: w.text.trim(), confidence: w.confidence, bbox: { ...w.bbox } }))
+    const ws = (words || []).filter(w => w.confidence >= 20 && w.text.trim())   // 작은 방 이름은 신뢰도 20대도 있어요(민락 '힘' 29). 이름 맞추기가 엄격해서 잡음은 걸러져요.map(w => ({ text: w.text.trim(), confidence: w.confidence, bbox: { ...w.bbox } }))
       .sort((a, b) => a.bbox.x0 - b.bbox.x0);
     const merged = [];
     for (const w of ws) {
@@ -820,6 +836,8 @@ const MirijipAuto = (() => {
       let useNames = proper.length ? proper : [...new Map(names.map(n => { const nm = (area >= 4.5 ? '침실' : '욕실') + n.name.slice(1); return [nm, { ...n, name: nm }]; })).values()];
       if (useNames.some(n => /\d$/.test(n.name))) useNames = useNames.filter(n => /\d$/.test(n.name) || !useNames.some(q => q.name.startsWith(n.name) && q !== n));   // '실'과 '실3'이 같은 방에 있으면 번호 있는 쪽만
       useNames = [...new Map(useNames.map(n => [n.name, n])).values()];   // 같은 덩어리에서 같은 이름을 두 번 읽으면 한 번만 (이미지에서 '주방/식당'이 두 번 나온 실측)
+      // 복합 이름의 조각이 따로 읽힌 경우('주방/식당'+'식당', '거실/침실'+'침실') 조각은 빼요
+      useNames = useNames.filter(n => !useNames.some(q => q !== n && q.name.includes('/') && q.name.split('/').includes(n.name)));
       // 덩어리 안에서 가장 넓게 트인 곳을 이름표 자리로 써요
       let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
@@ -872,6 +890,9 @@ const MirijipAuto = (() => {
     // 이름 읽은 발코니가 둘 이상이면(발코니-1·-2의 번호를 못 읽은 경우) 왼쪽부터 번호를 붙여요
     const bal = res.filter(r => r.name === '발코니');
     if (bal.length > 1) bal.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '발코니' + (i + 1); });
+    // 공용욕실·부부욕실처럼 둘 다 '욕실'로 읽힌 경우도 번호로 구분해요 (같은 이름 경고 방지)
+    const bath = res.filter(r => r.name === '욕실');
+    if (bath.length > 1 && !res.some(r => /^욕실\d$/.test(r.name))) bath.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '욕실' + (i + 1); });
     return res;
   }
 
