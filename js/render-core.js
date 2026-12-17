@@ -2,24 +2,59 @@
 // three/DOM에 의존하지 않아 node로 바로 테스트할 수 있다. (tools/test-render-core.mjs)
 // 원칙: 가구 크기·배치는 건드리지 않는다. AI 보정 없음. 같은 장면을 더 정확히 빛 계산할 뿐이다.
 
-export const RESOLUTIONS = [
-  { id: 'w960', label: '빠르게 · 가로 960px', width: 960 },
-  { id: 'w1280', label: '보통 · 가로 1280px', width: 1280 },
-  { id: 'w1920', label: '크게 · 가로 1920px (느려요)', width: 1920 },
-];
+// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산은 0.625배로 줄이고
+// 샘플 40개 + 마무리 노이즈 제거로 깨끗함을 챙겨요. 예전 기본(960px·128샘플·반사7)보다
+// 작업량이 약 1/8이라 훨씬 빠르고, 느린 기기는 적응형 샘플이 20초 예산에 맞춰 줄여요.
+export const RENDER_PLAN = {
+  width: 1280, samples: 40, renderScale: 0.625, bounces: 4,
+  denoise: 4.5, budgetMs: 20_000, minSamples: 14,
+};
 
-export const QUALITIES = [
-  { id: 'fast', label: '빠르게 (노이즈 조금 남아요)', samples: 64 },
-  { id: 'normal', label: '보통 (추천)', samples: 128 },
-  { id: 'high', label: '깨끗하게 (오래 걸려요)', samples: 256 },
-];
+// 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
+// 겹쳐 벽·가구가 하얗게 날아갔어요(실기기 첨부, 흰 픽셀 45%). 합쳐서 약 절반으로 낮춰 색이 남게 해요.
+export const LIGHTING = {
+  exposure: 1.0,        // ACES 톤매핑 노출 (예전 1.18)
+  sun: 2.0,             // 창 자연광 (예전 3.4)
+  fill: 0.3,            // 반대쪽 하늘빛 채움 (예전 0.55)
+  envPhoto: 0.25,        // 실내 환경광 (예전 0.38)
+  envOverview: 0.45,      // 전체보기 환경광 (예전 0.7)
+  background: 0.75,      // 창밖 배경 밝기
+  ceilingLamp: 6,      // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
+  cameraLamp: 4.5,       // 카메라 앞 조명 (예전 13)
+  bounceLamp: 2,       // 뒤쪽 반사광 (예전 6)
+  windowSky: 0.9,       // 창밖 하늘 패널 발광 (예전 1.75)
+  emissiveCap: 0.35,     // 가구 발광 재질 상한 (예전 0.5)
+};
 
 // 첫 샘플이 이 시간 안에 안 나오면 기기가 버티지 못하는 것으로 보고 폴백한다.
 export const FIRST_SAMPLE_TIMEOUT_MS = 90_000;
 export const TOTAL_TIMEOUT_MS = 15 * 60_000;
 
-export function preset(list, id) {
-  return list.find((p) => p.id === id) || list[1] || list[0];
+// 단일 렌더 계획: 화면 비율만 받아 저장 크기·내부 계산 크기를 정해요.
+export function renderPlan(aspect, overrides = {}) {
+  const q = { ...RENDER_PLAN, ...overrides };
+  const out = outputSize(q.width, aspect);
+  return {
+    width: out.width, height: out.height,
+    internalWidth: Math.max(160, Math.round(out.width * q.renderScale)),
+    internalHeight: Math.max(120, Math.round(out.height * q.renderScale)),
+    renderScale: q.renderScale, samples: q.samples, bounces: q.bounces,
+    denoise: q.denoise, budgetMs: q.budgetMs, minSamples: q.minSamples,
+    work: Math.round(out.width * q.renderScale) * Math.round(out.height * q.renderScale) * q.samples * q.bounces,
+  };
+}
+
+// 기기 속도에 맞춘 적응형 샘플: 초반 샘플 속도를 재서 예산(budgetMs) 안에 끝날 만큼만
+// 목표를 줄여요. 첫 샘플은 셰이더 컴파일이 섞여 느리므로, 속도 측정은 rateStart 이후 구간만 써요.
+// 반환값이 기존 target보다 작으면 그만큼만 렌더하고 노이즈 제거로 마무리해요.
+export function adaptiveTarget({ samples, rateStartSamples = 0, rateElapsedMs, elapsedMs, target, budgetMs, minSamples }) {
+  const done = Math.max(0, samples - rateStartSamples);
+  if (done < 2 || rateElapsedMs <= 0 || !budgetMs) return target;
+  const perSample = rateElapsedMs / done;
+  const remainingMs = budgetMs - elapsedMs;
+  if (remainingMs <= 0) return Math.max(minSamples || 8, samples);
+  const fit = samples + Math.floor(remainingMs / perSample);
+  return Math.max(minSamples || 8, Math.min(target, fit));
 }
 
 // 화면 비율(aspect=가로/세로)을 유지하며 목표 가로폭으로 크기를 정한다.

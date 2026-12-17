@@ -5,16 +5,17 @@
 // - 실패/미지원/시간 초과면 부모에게 알려 기존 "사진처럼 저장"(고해상도 캡처)으로 폴백한다.
 // - 부모 없이 직접 열면 데모 장면으로 동작한다(실기기 속도 측정용).
 import * as THREE from 'three';
-import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
+import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial } from 'three-gpu-pathtracer';
 import {
-  RESOLUTIONS, QUALITIES, preset, outputSize, progressPercent, etaSeconds, formatEta,
+  progressPercent, etaSeconds, formatEta,
   validatePayload, materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
+  LIGHTING, renderPlan, adaptiveTarget,
 } from './render-core.js';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
 const startBtn = $('startBtn'), saveBtn = $('saveBtn'), cancelBtn = $('cancelBtn');
-const fastBtn = $('fastBtn'), closeBtn = $('closeBtn'), resSel = $('resSel'), qSel = $('qSel');
+const fastBtn = $('fastBtn'), closeBtn = $('closeBtn');
 const inline = window.__mirijipInlineRender || null;
 const inParent = !!inline || window.parent !== window;
 const jobToken = new URLSearchParams(location.search).get('job') || '';
@@ -22,11 +23,7 @@ const mailbox = window.MirijipRenderMailbox || null;
 window.__renderBooted = true;
 window.__renderBootedRun = inline ? inline.run : 0;
 
-for (const r of RESOLUTIONS) resSel.add(new Option(r.label, r.id));
-for (const q of QUALITIES) qSel.add(new Option(q.label, q.id));
-resSel.value = 'w1280';
-qSel.value = 'normal';
-if (matchMedia('(pointer: coarse)').matches) resSel.value = 'w960'; // 모바일 기본은 가볍게
+let planOverrides = {}; // QA 주소 파라미터 전용(일반 화면엔 종류 선택이 없어요)
 
 let payload = null;       // 부모가 준 장면
 let demo = false;
@@ -34,7 +31,7 @@ let state = createRenderState();
 const runGate = createRunGate(); // 취소 뒤 늦게 깨어난 이전 실행이 새 실행을 건드리지 않게
 let activeRunId = 0; // 컨텍스트 손실 리스너는 한 번만 붙으므로 현재 실행 번호를 따로 들고 있는다
 let renderer = null, pathTracer = null, rafId = 0, startedAt = 0, targetSamples = 0;
-let outW = 0, outH = 0, lastSamples = 0;
+let outW = 0, outH = 0, lastSamples = 0, plan = null, rateMark = null, adapted = false;
 
 let lastStatusAt = null;
 function setStatus(msg, isErr = false) {
@@ -73,7 +70,6 @@ function showIdle(msg, startLabel) {
   startBtn.disabled = !payload && !demo;
   saveBtn.hidden = true;
   cancelBtn.hidden = true;
-  resSel.disabled = qSel.disabled = false;
   if (msg) setStatus(msg);
 }
 
@@ -93,11 +89,13 @@ function acceptPayload(d) {
   if (new URLSearchParams(location.search).has('preview')) {
     showIdle('미리보기예요. (실사 렌더 아님)');
     (async () => {
-      const { scene, camera, aspect } = await buildScene();
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = LIGHTING.exposure;
+    const { scene, camera, aspect } = await buildScene();
       const cv = $('renderCv');
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.0; // 미리보기(래스터)는 직접광만이라 본 렌더보다 살짝 밝게
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       scene.traverse((o) => {
@@ -146,11 +144,8 @@ setTimeout(() => {
     // QA용: render.html?auto=1&w=640&q=fast 로 열면 데모 렌더를 바로 시작해요.
     const qp = new URLSearchParams(location.search);
     if (qp.has('auto')) {
-      if (qp.get('q')) qSel.value = qp.get('q');
-      if (qp.get('samples')) { qSel.add(new Option('QA', 'qa')); qSel.value = 'qa';
-        QUALITIES.push({ id: 'qa', label: 'QA', samples: Math.max(1, parseInt(qp.get('samples'), 10) || 8) }); }
-      if (qp.get('w')) { resSel.add(new Option('QA ' + qp.get('w') + 'px', 'qa')); resSel.value = 'qa';
-        RESOLUTIONS.push({ id: 'qa', label: 'QA', width: Math.max(320, parseInt(qp.get('w'), 10) || 640) }); }
+      if (qp.get('samples')) planOverrides.samples = Math.max(1, parseInt(qp.get('samples'), 10) || 8);
+      if (qp.get('w')) planOverrides.width = Math.max(320, parseInt(qp.get('w'), 10) || 640);
       if (qp.has('preview')) {
         // QA용 빠른 미리보기: 패스 트레이싱 없이 같은 장면을 한 번만 그려 구도·소품을 확인해요.
         (async () => {
@@ -158,7 +153,7 @@ setTimeout(() => {
           const cv = $('renderCv');
           renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
-          renderer.toneMappingExposure = 1.18;
+          renderer.toneMappingExposure = 1.0; // 미리보기(래스터)는 직접광만이라 본 렌더보다 살짝 밝게
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFSoftShadowMap;
           scene.traverse((o) => {
@@ -274,7 +269,7 @@ function convertMaterial(m) {
     // 천 재질(지도+중간 거칠기)은 더 거칠게: 빛이 부드럽게 번져 실제 소파처럼 보여요. 나무결(.55)은 반사를 남겨요.
     if (m.map && !m.emissiveMap && m.roughness > 0.6 && m.roughness < 0.85) m.roughness = 0.92;
     // 거울 등 발광으로 밝게 보이던 재질은 패스 트레이싱에서 과하게 빛나지 않게 줄인다.
-    if (m.emissiveIntensity > 0.5) m.emissiveIntensity = 0.5;
+    if (m.emissiveIntensity > LIGHTING.emissiveCap) m.emissiveIntensity = LIGHTING.emissiveCap;
     return m;
   }
   const std = new THREE.MeshStandardMaterial({
@@ -298,13 +293,14 @@ function addLighting(scene, mode, camera, focus, ceilingM) {
   env.update();
   scene.environment = env;
   scene.background = env;
-  if ('environmentIntensity' in scene) scene.environmentIntensity = mode === 'ov' ? 0.7 : 0.38; // 천장이 있어 환경광은 약하게
+  if ('environmentIntensity' in scene) scene.environmentIntensity = mode === 'ov' ? LIGHTING.envOverview : LIGHTING.envPhoto; // 천장이 있어 환경광은 약하게
+  if ('backgroundIntensity' in scene) scene.backgroundIntensity = LIGHTING.background;
   // 창에서 들어오는 자연광: 따뜻하고 강하게, 방향은 본체 viewer 햇빛과 같게
-  const sun = new THREE.DirectionalLight(0xffe7c4, 3.4);
+  const sun = new THREE.DirectionalLight(0xffe7c4, LIGHTING.sun);
   sun.position.set(-5, 8, 6);
   scene.add(sun);
   // 반대쪽 차가운 하늘빛 채움: 그림자가 새까맣게 죽지 않게
-  const fill = new THREE.DirectionalLight(0xdceaf4, 0.55);
+  const fill = new THREE.DirectionalLight(0xdceaf4, LIGHTING.fill);
   fill.position.set(6, 5, -4);
   scene.add(fill);
   if (mode !== 'ov') {
@@ -313,15 +309,15 @@ function addLighting(scene, mode, camera, focus, ceilingM) {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const ceilY = Math.max(1.9, (ceilingM || 2.3) - 0.22);
     if (focus) {
-      const ceilLamp = new THREE.PointLight(0xfff1dd, 16, 0, 2);
+      const ceilLamp = new THREE.PointLight(0xfff1dd, LIGHTING.ceilingLamp, 0, 2);
       ceilLamp.position.set(focus[0], ceilY, focus[2]);
       scene.add(ceilLamp);
     }
-    const lamp = new THREE.PointLight(0xfff1dd, 13, 0, 2);
+    const lamp = new THREE.PointLight(0xfff1dd, LIGHTING.cameraLamp, 0, 2);
     lamp.position.set(p.x + fwd.x * 1.6, Math.min(ceilY, p.y + 0.55), p.z + fwd.z * 1.6);
     scene.add(lamp);
     // 뒤쪽 따뜻한 반사광(벽에 튕긴 빛 느낌)
-    const bounce = new THREE.PointLight(0xffe4c0, 6, 0, 2);
+    const bounce = new THREE.PointLight(0xffe4c0, LIGHTING.bounceLamp, 0, 2);
     bounce.position.set(p.x - fwd.x * 1.2, Math.min(2.0, p.y + 0.3), p.z - fwd.z * 1.2);
     scene.add(bounce);
   }
@@ -358,7 +354,7 @@ function addWindowSky(scene, geo, ceilingM) {
       const bw = 10 + Math.random() * 30, bh = 8 + Math.random() * 34; x.fillRect(Math.random() * w, h * .74 - bh, bw, bh); }
     x.fillStyle = 'rgba(255,244,214,.5)'; x.beginPath(); x.arc(w * .78, h * .2, 26, 0, 7); x.fill();
   });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.75, roughness: 1 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: LIGHTING.windowSky, roughness: 1 });
   const head = Math.min(2.1, (ceilingM || 2.3) - 0.15);
   for (const win of geo.windows) {
     const r = win.rect, sill = win.sill || 0;
@@ -483,7 +479,7 @@ function demoScene() {
     for (let i = 0; i < 16; i++) { x.fillStyle = `rgba(130,145,155,${.25 + Math.random() * .3})`;
       const bw = 10 + Math.random() * 26, bh = 8 + Math.random() * 30; x.fillRect(Math.random() * w, h * .72 - bh, bw, bh); }
   });
-  const outside = M(0xffffff, 1, { map: outsideTex, emissive: 0xffffff, emissiveMap: outsideTex, emissiveIntensity: 1.6 });
+  const outside = M(0xffffff, 1, { map: outsideTex, emissive: 0xffffff, emissiveMap: outsideTex, emissiveIntensity: 0.55 });
   box(3.4, 2.1, 0.05, 0, 1.35, -2.93, outside);
   const frame = M(0xf7f7f5, 0.4);
   box(3.5, 0.07, 0.09, 0, 2.43, -2.82, frame); box(3.5, 0.07, 0.09, 0, 0.28, -2.82, frame);
@@ -568,7 +564,7 @@ function demoScene() {
     x.fillStyle = field; x.beginPath(); x.moveTo(0, h*.72); x.quadraticCurveTo(w*.5, h*.58, w, h*.7); x.lineTo(w, h); x.lineTo(0, h); x.closePath(); x.fill();
   });
   box(0.05, 1.02, 1.82, 3.42, 1.18, -0.35, M(0x14161a, 0.3));
-  box(0.015, 0.96, 1.76, 3.39, 1.18, -0.35, M(0xffffff, 0.25, { map: tvTex, emissive: 0xffffff, emissiveMap: tvTex, emissiveIntensity: 0.7 }));
+  box(0.015, 0.96, 1.76, 3.39, 1.18, -0.35, M(0xffffff, 0.25, { map: tvTex, emissive: 0xffffff, emissiveMap: tvTex, emissiveIntensity: 0.45 }));
 
   // 스탠드 조명(왼쪽 앞, 삼각 다리 + 따뜻한 갓)
   const lx = -3.15, lz = 1.55;
@@ -576,9 +572,9 @@ function demoScene() {
     const leg = add(new THREE.CylinderGeometry(0.011, 0.011, 1.42, 10), M(0x9da2a8, 0.35, { metalness: 0.7 }), lx + Math.cos(a) * .16, 0.71, lz + Math.sin(a) * .16);
     leg.rotation.z = Math.cos(a) * .2; leg.rotation.x = -Math.sin(a) * .2; }
   add(new THREE.CylinderGeometry(0.21, 0.27, 0.4, 28, 1, true),
-    M(0xfff3e0, 0.95, { emissive: 0xffc98a, emissiveIntensity: 0.85, side: THREE.DoubleSide }), lx, 1.52, lz);
-  add(new THREE.SphereGeometry(0.05, 14, 10), M(0xfff6e0, 0.6, { emissive: 0xffd9a0, emissiveIntensity: 2.4 }), lx, 1.47, lz);
-  const lampLight = new THREE.PointLight(0xffd9a8, 5, 0, 2);
+    M(0xfff3e0, 0.95, { emissive: 0xffc98a, emissiveIntensity: 0.35, side: THREE.DoubleSide }), lx, 1.52, lz);
+  add(new THREE.SphereGeometry(0.05, 14, 10), M(0xfff6e0, 0.6, { emissive: 0xffd9a0, emissiveIntensity: 0.8 }), lx, 1.47, lz);
+  const lampLight = new THREE.PointLight(0xffd9a8, 1.2, 0, 2);
   lampLight.position.set(lx, 1.47, lz); scene.add(lampLight);
 
   // 화분(창 옆)
@@ -625,7 +621,6 @@ startBtn.onclick = () => {
   startBtn.hidden = true;
   saveBtn.hidden = true;
   cancelBtn.hidden = false;
-  resSel.disabled = qSel.disabled = true;
   barEl.hidden = false;
   setProgress(0);
   setStatus('장면을 준비하고 있어요… (처음엔 조금 걸려요)');
@@ -641,7 +636,7 @@ async function startRender(runId) {
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = LIGHTING.exposure;
       cv.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할 수 있어요.', activeRunId, new Error('WebGL context lost'));
@@ -653,9 +648,9 @@ async function startRender(runId) {
     }
     const { scene, camera, aspect } = await buildScene();
     if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 준비 중에 취소/재시작한 경우
-    const size = outputSize(preset(RESOLUTIONS, resSel.value).width, aspect);
-    outW = size.width;
-    outH = size.height;
+    plan = renderPlan(aspect, planOverrides);
+    outW = plan.width;
+    outH = plan.height;
     camera.aspect = outW / outH;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(1);
@@ -663,17 +658,27 @@ async function startRender(runId) {
 
     stopRender();
     pathTracer = new WebGLPathTracer(renderer);
-    pathTracer.bounces = 7;
-    pathTracer.renderScale = 1;
+    pathTracer.bounces = plan.bounces;
+    if ('transmissiveBounces' in pathTracer) pathTracer.transmissiveBounces = 2;
+    // 내부 계산 해상도를 품질마다 달리해요. 빠르게는 절반 크기로 계산해 키우고,
+    // 깨끗하게는 원본 크기로 계산해요. 저장 크기는 선택한 크기 그대로예요.
+    pathTracer.renderScale = plan.renderScale;
     pathTracer.tiles.set(2, 2); // 타일로 나눠 화면이 멈춘 것처럼 보이지 않게
     pathTracer.minSamples = 1;
+    pathTracer.renderDelay = 0;
+    pathTracer.fadeDuration = 0;
+    pathTracer.rasterizeScene = false; // 패스 트레이싱과 겹쳐 일반 렌더까지 돌리지 않아요(속도)
+    if ('multipleImportanceSampling' in pathTracer) pathTracer.multipleImportanceSampling = true;
+    if ('filterGlossyFactor' in pathTracer) pathTracer.filterGlossyFactor = 0.5; // 반짝이는 노이즈 줄이기
     pathTracer.setScene(scene, camera);
 
-    targetSamples = preset(QUALITIES, qSel.value).samples;
+    targetSamples = plan.samples;
     startedAt = performance.now();
     lastSamples = 0;
+    rateMark = null;
+    adapted = false;
     if (!runGate.isCurrent(runId) || !state.to('rendering')) return;
-    setStatus(`사진 만드는 중… 0% (${outW}×${outH})`);
+    setStatus(`사진 만드는 중… 0% (${outW}×${outH} 저장 · 내부 ${plan.internalWidth}×${plan.internalHeight} 계산 · ${targetSamples}샘플)`);
     loop(runId);
   } catch (err) {
     console.warn('render exception', err);
@@ -690,9 +695,26 @@ function loop(runId) {
     fail('render-exception', undefined, runId, err);
     return;
   }
-  const samples = Math.floor(pathTracer.samples);
+  const samplesF = pathTracer.samples; // 타일 단위라 소수점으로 늘어요. 속도 측정은 이 값으로 해요
+  const samples = Math.floor(samplesF);
   lastSamples = samples;
   const now = performance.now();
+  // 적응형 샘플: 첫 샘플(컴파일 포함)을 지나면 속도를 재서, 예산 안에 끝날 만큼만
+  // 목표를 줄여요. 느린 기기에서도 기본 보통은 30초 안팎에 노이즈 제거로 마무리해요.
+  if (plan && samplesF >= 0.5 && !rateMark) rateMark = { samples: samplesF, at: now };
+  if (plan && rateMark && samplesF - rateMark.samples >= 0.5) {
+    const fit = adaptiveTarget({
+      samples: samplesF, rateStartSamples: rateMark.samples, rateElapsedMs: now - rateMark.at,
+      elapsedMs: now - startedAt, target: targetSamples,
+      budgetMs: plan.budgetMs, minSamples: plan.minSamples,
+    });
+    if (fit < targetSamples) { targetSamples = fit; adapted = true; }
+  }
+  if (plan && ((now - startedAt > plan.budgetMs && samples >= plan.minSamples) ||
+      (now - startedAt > plan.budgetMs * 1.5 && samples >= 4))) {
+    finish(runId); // 예산을 넘기면 더 기다리지 않고 지금 결과로 마무리해요(느린 기기도 약 30초 상한)
+    return;
+  }
   const wd = watchdog({ samples, startedAt, now });
   if (wd) {
     fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할 수 있어요. (크기를 줄이면 될 수도 있어요)', runId);
@@ -700,8 +722,8 @@ function loop(runId) {
   }
   const pct = progressPercent(samples, targetSamples);
   setProgress(pct);
-  const eta = formatEta(etaSeconds(samples, targetSamples, now - startedAt));
-  setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples})${eta ? ' · ' + eta : ''}`);
+  const eta = formatEta(rateMark ? etaSeconds(samplesF - rateMark.samples, targetSamples - rateMark.samples, now - rateMark.at) : null);
+  setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples}샘플 · ${outW}×${outH})${eta ? ' · ' + eta : ''}${adapted ? ' · 기기 속도에 맞춰 줄였어요' : ''}`);
   if (samples >= targetSamples) {
     finish(runId);
     return;
@@ -709,18 +731,48 @@ function loop(runId) {
   rafId = requestAnimationFrame(() => loop(runId));
 }
 
-function finish(runId) {
+// 마무리 노이즈 제거: 적은 샘플로 빨리 끝내는 대신, 라이브러리 내장 스마트 디노이즈로
+// 가장자리는 살리고 알갱이만 눌러요. 실패하면 원본 그대로 둬요.
+async function denoiseCanvas() {
+  if (!renderer || !plan || !(plan.denoise > 0)) return false;
+  const cv = $('renderCv');
+  const url = cv.toDataURL('image/png');
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
+  });
+  const tex = new THREE.Texture(img);
+  tex.colorSpace = THREE.NoColorSpace; // 이미 톤매핑된 그림이라 색 변환을 또 하지 않아요
+  tex.needsUpdate = true;
+  const mat = new DenoiseMaterial({ map: tex, sigma: plan.denoise, kSigma: 1, threshold: 0.3 });
+  const quadScene = new THREE.Scene();
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+  const prevTone = renderer.toneMapping, prevSpace = renderer.outputColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setSize(outW, outH, false);
+  renderer.render(quadScene, quadCam);
+  renderer.toneMapping = prevTone;
+  renderer.outputColorSpace = prevSpace;
+  tex.dispose(); mat.dispose();
+  return true;
+}
+
+async function finish(runId) {
   if (!runGate.isCurrent(runId) || !state.to('done')) return;
   activeRunId = 0;
   stopRender();
   setProgress(100);
+  setStatus('노이즈를 다듬고 있어요…');
+  let denoised = false;
+  try { denoised = await denoiseCanvas(); } catch (e) { console.warn('denoise fail', e); }
+  const secs = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
   cancelBtn.hidden = true;
   saveBtn.hidden = false;
   startBtn.hidden = false;
   startBtn.disabled = false;
   startBtn.textContent = '다시 만들기';
-  resSel.disabled = qSel.disabled = false;
-  setStatus('다 됐어요. "이 사진 저장하기"를 눌러 주세요.');
+  setStatus(`다 됐어요. ${outW}×${outH} · ${lastSamples}샘플 · 약 ${secs}초${denoised ? ' · 노이즈 다듬음' : ''}. "이 사진 저장하기"를 눌러 주세요.`);
   focusBtn(saveBtn);
   post({ type: 'mirijip-render-done', width: outW, height: outH, samples: lastSamples });
 }
