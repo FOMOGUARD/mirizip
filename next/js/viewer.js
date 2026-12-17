@@ -1262,6 +1262,7 @@ const FTYPES = {
   tvset: { cat: 1, n: 'TV (스탠드)', m: 'tvset', w: 145, d: 30, h: 95, c: 0x222326 }, rug: { cat: 1, n: '러그·카펫', m: 'rug', w: 200, d: 140, h: 1, c: 0xd9cfc0 },
   recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x4b4d52 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b },
   lamp: { cat: 1, n: '스탠드 조명', m: 'lamp', w: 40, d: 40, h: 160, c: 0xf3efe6 }, plant: { cat: 1, n: '화분', m: 'plant', w: 45, d: 45, h: 120, c: 0x5f8a58 },
+  xtree: { cat: 1, n: '크리스마스 트리', m: 'xtree', w: 90, d: 90, h: 180, c: 0x1e4d2a },
   fridge1: { cat: 2, n: '일반 냉장고(위아래)', m: 'fridge1', w: 70, d: 75, h: 180, c: 0xdfe2e5 }, fridge: { cat: 2, n: '양문형 냉장고', m: 'fridge', w: 91, d: 93, h: 180, c: 0xdfe2e5 },
   fridge4: { cat: 2, n: '4도어 냉장고', m: 'fridge4', w: 91, d: 93, h: 185, c: 0xdfe2e5 }, kimchi: { cat: 2, n: '김치냉장고(스탠드)', m: 'fridge4', w: 80, d: 80, h: 185, c: 0xe6e2dc },
   chest: { cat: 2, n: '김치냉장고(뚜껑형)', m: 'chest', w: 95, d: 65, h: 85, c: 0xe6e2dc }, table: { cat: 2, n: '식탁(사각)', m: 'table', w: 140, d: 80, h: 73, c: 0xb98f62 },
@@ -1382,6 +1383,36 @@ function buildFurn(f) {
           leaf.scale.set(w * (.42 + (k % 3) * .1), (h - potH) * .34, d * (.42 + ((k + 1) % 3) * .1));
           leaf.position.set(Math.cos(a) * rr * w, potH + (h - potH) * (.35 + (k % 4) * .17), Math.sin(a) * rr * d);
           leaf.castShadow = true; g.add(leaf); } } break;
+    case 'xtree': { // 크리스마스 트리: 원뿔을 층층이 쌓고 별·장식 구슬·조명 점을 달아요. 가로·깊이·높이를 바꾸면 그 크기에 맞춰 다시 만들어져요
+      const mn = Math.min(w, d), potH = Math.min(.3, h * .15), y0 = potH * .8, y1 = h * .9;
+      const leafM = [0, .035, -.03].map(dl => { const c2 = col.clone(); c2.offsetHSL(0, 0, dl); return new THREE.MeshStandardMaterial({ color: c2, roughness: .95 }); });
+      const skirt = fcyl(g, mn * .34, mn * .38, .015, 0, .008, 0, new THREE.MeshStandardMaterial({ color: 0x9e2b25, roughness: .95 }), 32); skirt.scale.z = d / w;
+      const pot = fcyl(g, mn * .2, mn * .15, potH, 0, potH / 2, 0, new THREE.MeshStandardMaterial({ color: 0x8a5a3b, roughness: .85 }), 24); pot.scale.z = d / w;
+      fcyl(g, mn * .045, mn * .06, y0 + .1, 0, (y0 + .1) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x5d4030, roughness: .95 }), 10);
+      const tiers = 4, th = (y1 - y0) * .44, gap = tiers > 1 ? (y1 - y0 - th) / (tiers - 1) : 0, R = i => w * .48 * (1 - i * .2);
+      for (let i = 0; i < tiers; i++) { const cone = new THREE.Mesh(new THREE.ConeGeometry(R(i), th, 26), leafM[i % 3]);
+        cone.position.y = y0 + th / 2 + i * gap; cone.scale.z = d / w; cone.castShadow = cone.receiveShadow = true; g.add(cone); }
+      const rnd = k => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };   // 다시 그려도 장식 자리가 같게
+      const ballG = new THREE.SphereGeometry(1, 10, 8);
+      const ballM = [0xc0392b, 0xd4a017, 0xe8e8ec, 0x2e5f8a].map(c2 => new THREE.MeshStandardMaterial({ color: c2, roughness: .25, metalness: .55 }));
+      const os = Math.max(.014, Math.min(.032, mn * .036));
+      for (let i = 0; i < tiers; i++) for (let k = 0; k < 7; k++) { const n = i * 7 + k, a = rnd(n) * Math.PI * 2, fr = .06 + rnd(n + 50) * .5, rr = R(i) * (1 - fr);
+        const b = new THREE.Mesh(ballG, ballM[n % 4]); b.scale.setScalar(os * (.8 + rnd(n + 90) * .5));
+        b.position.set(Math.cos(a) * rr, y0 + i * gap + fr * th, Math.sin(a) * rr * d / w); b.castShadow = true; g.add(b); }
+      const bulbM = [0xffd98a, 0xff9d7a, 0xa8d8ff, 0xffb3c8].map(c2 => new THREE.MeshStandardMaterial({ color: c2, roughness: .4, emissive: c2, emissiveIntensity: .9 }));
+      for (let k = 0; k < 36; k++) { const t2 = k / 35, a = t2 * Math.PI * 7 + .6, rr = w * .48 * (1 - t2 * .62);
+        const b = new THREE.Mesh(ballG, bulbM[k % 4]); b.scale.setScalar(Math.max(.008, mn * .013));
+        b.position.set(Math.cos(a) * rr, y0 + .03 + t2 * (y1 - y0 - .06), Math.sin(a) * rr * d / w); g.add(b); }
+      { const sr = Math.max(.045, Math.min(.13, mn * .14)), shape = new THREE.Shape();   // 꼭대기 별
+        for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? sr * .45 : sr, px = Math.cos(a) * rr, py = Math.sin(a) * rr; k ? shape.lineTo(px, py) : shape.moveTo(px, py); }
+        shape.closePath();
+        const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .025, bevelEnabled: false }),
+          new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: .3, metalness: .6, emissive: 0xd99a1f, emissiveIntensity: .45 }));
+        star.position.set(0, h - sr, -.0125); star.castShadow = true; g.add(star); }
+      [[-1, 0xb03a2e], [1, 0x2e5f8a]].forEach(([sd, c2]) => { const gs = mn * .2;   // 발치 선물 상자
+        fmesh(g, gs, gs * .75, gs, sd * w * .3, gs * .375, d * .3, new THREE.MeshStandardMaterial({ color: c2, roughness: .8 }));
+        fmesh(g, gs * 1.02, gs * .78, gs * .22, sd * w * .3, gs * .39, d * .3, new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: .6 })); });
+      break; }
     case 'fridge': case 'fridge1': case 'fridge4': { fmesh(g, w, h, d, 0, h / 2, 0, main);
       if (t.m === 'fridge') { line(0, h / 2, d / 2 + .002, .006, h - .04); [-1, 1].forEach(k => handleV(k * .04, h * .58, h * .35)); }
       else if (t.m === 'fridge1') { const sp = h * .68; line(0, sp, d / 2 + .002, w - .02, .006); handleV(-w / 2 + .06, sp + .25, .3); handleV(-w / 2 + .06, sp - .25, .3); }
@@ -1534,17 +1565,41 @@ const fCat = $('fCat'), fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('
 let colorTouched = false, editing = null;
 FCATS.forEach((c, k) => { const o = document.createElement('option'); o.value = k; o.textContent = c; fCat.appendChild(o); });
 const hex = c => '#' + new THREE.Color(c).getHexString();
+// 자주 쓰는 색: 한국 집에 잘 어울리는 따뜻한 무채·우드·포인트 색을 눌러서 바로 골라요.
+// 원하는 색이 없으면 위 색 칸을 눌러 직접 고를 수 있어요(기존 RGB 직접 등록 그대로).
+const FPRESETS = [['따뜻한 흰색', '#f7f2e9'], ['아이보리', '#efe3d0'], ['연베이지', '#d8c3a5'], ['밝은 우드', '#c8a87c'], ['오크 우드', '#a67c52'], ['월넛', '#6f4e37'], ['웜그레이', '#a8a29e'], ['차콜', '#4b4b4f'], ['세이지 그린', '#8a9a7b'], ['딥 그린', '#3f5a4c'], ['테라코타', '#c47b58'], ['딥 네이비', '#33415c']];
+const fPresetBtns = [];
+function markPreset() {   // 지금 고른 색과 같은 프리셋에만 ✓와 테두리를 보여줘요(기본색일 때는 표시 없음)
+  const cur = fColor.value.toLowerCase();
+  fPresetBtns.forEach(b => { const on = colorTouched && b.dataset.c === cur; b.setAttribute('aria-pressed', on); b.style.outline = on ? '2px solid var(--acc)' : 'none'; b.style.outlineOffset = '1px'; b.firstChild.textContent = on ? '✓' : ''; });
+}
+{
+  const box = document.createElement('div'); box.id = 'fPresets';
+  const cap = document.createElement('p'); cap.textContent = '자주 쓰는 색'; cap.style.cssText = 'margin:8px 0 4px;font-size:13px;font-weight:600';
+  const grid = document.createElement('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px';
+  FPRESETS.forEach(([nm, c]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.c = c; b.title = nm; b.setAttribute('aria-label', '가구 색 고르기: ' + nm); b.setAttribute('aria-pressed', 'false');
+    b.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px;min-width:52px;min-height:44px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer';
+    const sw = document.createElement('span'); sw.style.cssText = `display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:${c};border:1px solid var(--line);font-size:16px;font-weight:700;color:${lum(c) > .6 ? '#4b4237' : '#fff'}`;
+    const lb = document.createElement('span'); lb.textContent = nm;
+    b.append(sw, lb); b.onclick = () => { fColor.value = c; colorTouched = true; markPreset(); };
+    fPresetBtns.push(b); grid.appendChild(b);
+  });
+  const note = document.createElement('p'); note.textContent = '원하는 색이 없으면 위 색 칸을 눌러 직접 고를 수 있어요.'; note.style.cssText = 'margin:4px 0 0;font-size:12px;color:var(--mute)';
+  box.append(cap, grid, note);
+  const row = fColor.closest('.frow') || fColor.parentElement; row.after(box);
+}
 function fillTypes(keep) {
   fType.textContent = '';
   for (const k in FTYPES) if (FTYPES[k].cat === +fCat.value) { const o = document.createElement('option'); o.value = k; o.textContent = FTYPES[k].n; fType.appendChild(o); }
   if (keep && FTYPES[keep] && FTYPES[keep].cat === +fCat.value) fType.value = keep;
 }
 const shortName = t => t.n.replace(/\(.*\)/, '').trim();
-function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + shortName(t); fColor.value = hex(defCol(t)); colorTouched = false; fErr(''); }
+function fillDefaults() { const t = FTYPES[fType.value]; fW.value = t.w; fD.value = t.d; fH.value = t.h; fName.placeholder = '예: 우리집 ' + shortName(t); fColor.value = hex(defCol(t)); colorTouched = false; markPreset(); fErr(''); }
 fCat.onchange = () => { fillTypes(); fillDefaults(); };
 fType.onchange = fillDefaults; fillTypes(); fillDefaults();
-fColor.oninput = () => colorTouched = true;
-$('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; };
+fColor.oninput = () => { colorTouched = true; markPreset(); };
+$('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; markPreset(); };
 // 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
 const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock }) => ({ type, name, w, d, h, x, y, ang, color, lock: lock || undefined })));
 let undoS = [], redoS = [], lastS = null, restoring = false;
@@ -1567,7 +1622,7 @@ function saveF() {
 function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
 function startEdit(f) {
   editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
-  fColor.value = f.color || hex(defCol(FTYPES[f.type])); colorTouched = !!f.color; fErr('');
+  fColor.value = f.color || hex(defCol(FTYPES[f.type])); colorTouched = !!f.color; markPreset(); fErr('');
   $('fSubmit').textContent = '고른 가구 바꾸기'; $('fCancel').hidden = false; if (MOB.matches) { sheetTab('furn'); sheetSet(true); } $('fForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기'; $('fCancel').hidden = true; fName.value = ''; fillDefaults(); }
@@ -2186,7 +2241,7 @@ async function shareOrDownload(blob, fname, title) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000); return `'${fname}' 파일을 내려받았어요.`;
 }
-$('shotBtn').onclick = async () => {
+async function savePhotoFast() {
   if (typeof mjT === 'function') mjT('save_photo');
   // 사진처럼 저장하기: 지금 시점에서 고해상도(가로 2048px)로 다시 그려요.
   // 렌더할 때만 그림자·해상도·노출을 올리고 방 이름표·선택 테두리는 숨겨요. 끝나면 원래대로 돌려요.
@@ -2217,7 +2272,94 @@ $('shotBtn').onclick = async () => {
     renderer.setPixelRatio(prev.pr); renderer.setSize(prev.w, prev.h, false); camera.aspect = prev.w / prev.h; camera.updateProjectionMatrix(); viewShift();
     btn.disabled = false; btn.textContent = oldTxt;
   }
-};
+}
+// --- 실사 렌더(패스 트레이싱) 분리 모듈 연결 ---
+// 사진 버튼을 누르면 render.html(iframe, three 0.163)을 열고 지금 장면을 그대로 넘겨요.
+// 가구 크기·배치는 장면 JSON 그대로라 정확도가 유지되고, AI 보정은 쓰지 않아요.
+// 실패·미지원·시간 초과면 기존 빠른 사진 저장(savePhotoFast)으로 자동 폴백해요.
+let renderFrame = null, renderReadyTimer = 0;
+function closeRender() {
+  if (renderFrame) { renderFrame.remove(); renderFrame = null; }
+  clearTimeout(renderReadyTimer);
+  window.removeEventListener('message', onRenderMsg);
+}
+function renderPayload() {
+  // 사진에 나오면 안 되는 것(이름표·치수·측정·아바타·선택 테두리·문 열림 표시)을 잠깐 숨기고 복제해요.
+  showAll(); // 1·3인칭에서 카메라를 가려 잠깐 숨긴 벽을 되돌려요 (안 그러면 벽이 빠진 사진이 돼요)
+  const hidden = [];
+  const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar);
+  scene.traverse((o) => { if (o.userData && (o.userData.swing || o.userData.ring)) hide(o); });
+  let json;
+  try {
+    scene.updateMatrixWorld(true); // toJSON은 matrix를 쓰므로 위치·회전이 최신인지 보장해요
+    const clone = scene.clone(true);
+    clone.background = null; clone.environment = null;
+    const drop = [];
+    clone.traverse((o) => { if (o !== clone && !o.visible) drop.push(o); });
+    drop.forEach((o) => o.parent && o.parent.remove(o));
+    json = clone.toJSON();
+  } finally {
+    hidden.forEach((o) => { o.visible = true; });
+  }
+  // 같은 그림 텍스처가 dataURL로 중복돼 페이로드가 커지는 걸 막아요 (설비 윗면 등)
+  if (Array.isArray(json.images) && Array.isArray(json.textures)) {
+    const byUrl = new Map(), remap = new Map(), imgs = [];
+    json.images.forEach((img) => {
+      if (img && img.url && byUrl.has(img.url)) remap.set(img.uuid, byUrl.get(img.url));
+      else { if (img && img.url) byUrl.set(img.url, img.uuid); imgs.push(img); }
+    });
+    json.textures.forEach((t) => { if (t && remap.has(t.image)) t.image = remap.get(t.image); });
+    json.images = imgs;
+  }
+  camera.updateMatrixWorld();
+  const cur = serF(), L = getL().find((o) => o.items === cur);
+  return {
+    type: 'mirijip-render', v: 1, scene: json,
+    camera: {
+      position: camera.position.toArray(),
+      quaternion: camera.quaternion.toArray(),
+      fov: camera.fov,
+      aspect: view.clientWidth / Math.max(1, view.clientHeight),
+    },
+    meta: {
+      title: house.name + (L ? ' · ' + L.name : ''),
+      furnitureCount: furn.length,
+      mode,
+    },
+  };
+}
+function onRenderMsg(e) {
+  if (e.origin !== location.origin || !renderFrame || e.source !== renderFrame.contentWindow) return;
+  const d = e.data || {};
+  if (d.type === 'mirijip-render-ready') {
+    clearTimeout(renderReadyTimer);
+    try { renderFrame.contentWindow.postMessage(renderPayload(), location.origin); }
+    catch (err) { console.warn(err); closeRender(); savePhotoFast(); }
+  } else if (d.type === 'mirijip-render-failed' || d.type === 'mirijip-render-fallback') {
+    closeRender();
+    lMsg('실사 사진 대신 빠른 사진으로 저장할게요.');
+    savePhotoFast();
+  } else if (d.type === 'mirijip-render-closed') {
+    closeRender();
+  }
+  // done/cancelled는 iframe 안에서 처리해요 (저장 버튼·다시 만들기). 닫기는 사용자가 눌러요.
+}
+function openRender() {
+  if (typeof mjT === 'function') mjT('save_photo_render');
+  closeRender();
+  const f = document.createElement('iframe');
+  f.src = 'render.html';
+  f.title = '사진처럼 저장하기';
+  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:60;background:#171310';
+  document.body.appendChild(f);
+  renderFrame = f;
+  window.addEventListener('message', onRenderMsg);
+  // CDN 모듈 로딩 실패 등으로 20초 안에 준비 신호가 없으면 기존 사진 저장으로 폴백해요.
+  renderReadyTimer = setTimeout(() => { closeRender(); lMsg('실사 사진을 불러오지 못해 빠른 사진으로 저장할게요.'); savePhotoFast(); }, 20000);
+}
+$('shotBtn').onclick = openRender;
+
 $('sendBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('share_link', { n: furn.length });
   // 링크 하나에 집 구조와 지금 가구 배치를 담아요. 받은 사람은 링크만 누르면 바로 3D로 봐요
