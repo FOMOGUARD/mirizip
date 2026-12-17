@@ -1418,7 +1418,7 @@ function buildFurn(f) {
     case 'tvset': { const sw = w, sh = Math.min(h - .1, sw * .58); fmesh(g, sw, sh, .05, 0, h - sh / 2, 0, new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .3 }));
       fmesh(g, sw - .02, sh - .02, .002, 0, h - sh / 2, .026, new THREE.MeshStandardMaterial({ map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 }));
       fmesh(g, .08, h - sh, .05, 0, (h - sh) / 2, 0, dark); fmesh(g, Math.min(.5, sw * .4), .02, d, 0, .01, 0, dark); break; }
-    case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: col, roughness: 1, map: RUG_TEX })); break;
+    case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: f.color ? col : 0xffffff, roughness: 1, map: RUG_TEX })); break; // 기본 러그는 무늬 색 그대로 (어두운 기본색을 곱하면 검게 보여요)
     case 'recliner': { fmesh(g, w, .45, d * .55, 0, .225, -d * .1, main); fmesh(g, w, h, .3, 0, h / 2, -d / 2 + .15, main);
       fmesh(g, w * .7, .3, d * .4, 0, .25, d / 2 - d * .2, main); [-1, 1].forEach(k => fmesh(g, .15, .65, d * .55, k * (w / 2 - .075), .325, -d * .1, main)); break; }
     case 'piano': fmesh(g, w, h, d * .55, 0, h / 2, -d / 2 + d * .275, main); fmesh(g, w, .1, d * .45, 0, .72, d / 2 - d * .225, main);
@@ -2363,19 +2363,57 @@ function renderPayload() {
   showAll(); // 1·3인칭에서 카메라를 가려 잠깐 숨긴 벽을 되돌려요 (안 그러면 벽이 빠진 사진이 돼요)
   const hidden = [];
   const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
-  hide(labels); hide(dimG); hide(mGroup); hide(avatar);
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground);
+  Object.values(pets).forEach(hide);
   scene.traverse((o) => { if (o.userData && (o.userData.swing || o.userData.ring)) hide(o); });
+  // 실사 사진은 전체보기(도면) 상태 그대로 찍지 않아요. 벽을 전체 높이로 되돌리고 천장·창틀·
+  // 벽걸이·문짝까지 갖춘 실내 상태로 복제해요. 카메라는 렌더 쪽이 가구 중심 방 안 눈높이로 다시 잡아요.
+  const prevState = { ceil: ceil.visible, upper: upper.visible, hung: hung.visible, doorG: doorG.visible,
+    wallY: wallG.scale.y, tallY: tallG.scale.y,
+    leaves: doorG.children.filter((o) => o.userData.leaf).map((o) => [o, o.visible]) };
+  ceil.visible = true; upper.visible = true; hung.visible = true; doorG.visible = doorsOn_;
+  wallG.scale.y = 1; tallG.scale.y = 1;
+  prevState.leaves.forEach(([o]) => { o.visible = doorsOn_; });
+  // 가구 userData에는 서로를 가리키는 참조(furn<->가구 정보)와 이름표 텍스처가 들어 있어요.
+  // 그대로 복제하면 순환 참조로 실패해 실사 렌더가 캡처로 떨어져요. 복제 동안만 비워 둬요.
+  const savedUserData = [];
+  scene.traverse((o) => {
+    if (o.userData && Object.keys(o.userData).length) {
+      savedUserData.push([o, o.userData]);
+      const keep = {};
+      if (o.userData.swing) keep.swing = true;
+      if (o.userData.ring) keep.ring = true;
+      if (o.userData.renderExclude) keep.renderExclude = true;
+      o.userData = keep;
+    }
+  });
   let json;
   try {
     scene.updateMatrixWorld(true); // toJSON은 matrix를 쓰므로 위치·회전이 최신인지 보장해요
     const clone = scene.clone(true);
     clone.background = null; clone.environment = null;
     const drop = [];
-    clone.traverse((o) => { if (o !== clone && !o.visible) drop.push(o); });
+    clone.traverse((o) => {
+      if (o === clone) return;
+      // 이름표·윤곽선·선택 테두리 같은 선/스프라이트는 사진에 없고, 렌더 쪽이 되읽지도 못해요.
+      if (!o.visible || o.isLine || o.isLineSegments || o.isSprite || o.isPoints) { drop.push(o); return; }
+      // 별 모양(ExtrudeGeometry)도 렌더 쪽이 되읽지 못해 같은 크기의 상자로 바꿔요.
+      if (o.isMesh && o.geometry && o.geometry.type === 'ExtrudeGeometry') {
+        o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox, sz = new THREE.Vector3(); bb.getSize(sz);
+        const ctr = new THREE.Vector3(); bb.getCenter(ctr);
+        o.geometry = new THREE.BoxGeometry(Math.max(sz.x, .01), Math.max(sz.y, .01), Math.max(sz.z, .01));
+        o.geometry.translate(ctr.x, ctr.y, ctr.z);
+      }
+    });
     drop.forEach((o) => o.parent && o.parent.remove(o));
     json = clone.toJSON();
   } finally {
+    savedUserData.forEach(([o, u]) => { o.userData = u; });
     hidden.forEach((o) => { o.visible = true; });
+    ceil.visible = prevState.ceil; upper.visible = prevState.upper; hung.visible = prevState.hung;
+    doorG.visible = prevState.doorG; wallG.scale.y = prevState.wallY; tallG.scale.y = prevState.tallY;
+    prevState.leaves.forEach(([o, v]) => { o.visible = v; });
   }
   // 같은 그림 텍스처가 dataURL로 중복돼 페이로드가 커지는 걸 막아요 (설비 윗면 등)
   if (Array.isArray(json.images) && Array.isArray(json.textures)) {
@@ -2389,7 +2427,9 @@ function renderPayload() {
   }
   camera.updateMatrixWorld();
   const cur = serF(), L = getL().find((o) => o.items === cur);
-  return {
+  // toJSON 결과에 함수 같은 복제 불가능한 값이 섞이면 postMessage가 통째로 실패해요.
+  // JSON 왕복으로 순수 데이터만 남겨요.
+  return JSON.parse(JSON.stringify({
     type: 'mirijip-render', v: 1, scene: json,
     camera: {
       position: camera.position.toArray(),
@@ -2401,8 +2441,19 @@ function renderPayload() {
       title: house.name + (L ? ' · ' + L.name : ''),
       furnitureCount: furn.length,
       mode,
+      // 전체보기·3인칭에서는 지금 카메라(위에서 본 도면)를 쓰지 않고, 렌더 쪽이 가구 중심 방 안
+      // 눈높이 1.5m 실내 사진 구도를 자동으로 잡아요. 1인칭은 이용자가 잡은 시점을 그대로 써요.
+      autoPhoto: mode !== 'fp',
+      ceilingM: H,
+      geo: {
+        bounds: fr.slice(),
+        rooms: rooms.map((r) => ({ name: r.name, pos: r.posMm, rect: r.rectMm || null })),
+        furniture: furn.map((f) => ({ type: f.type, x: f.x, y: f.y, w: f.w, d: f.d, h: f.h, ang: f.ang })),
+        walls,
+        windows: windows.map((w) => ({ rect: w.rectMm, sill: w.sillM || 0 })),
+      },
     },
-  };
+  }));
 }
 function onRenderMsg(e) {
   if (e.origin !== location.origin || !renderFrame || e.source !== renderFrame.contentWindow) return;
@@ -2410,7 +2461,7 @@ function onRenderMsg(e) {
   if (d.type === 'mirijip-render-ready') {
     clearTimeout(renderReadyTimer);
     try { renderFrame.contentWindow.postMessage(renderPayload(), location.origin); }
-    catch (err) { console.warn(err); renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.'); }
+    catch (err) { console.warn('renderPayload fail', err && err.name, err && err.message); renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.'); }
   } else if (d.type === 'mirijip-render-failed' || d.type === 'mirijip-render-fallback') {
     closeRender();
     lMsg('고르신 대로 빠른 캡처 사진으로 저장할게요.');
@@ -2424,7 +2475,7 @@ function openRender() {
   if (typeof mjT === 'function') mjT('save_photo_render');
   closeRender();
   const f = document.createElement('iframe');
-  f.src = 'render.html?v=20261217-render3';
+  f.src = 'render.html?v=20261217-render4';
   f.title = '실사 사진으로 저장하기';
   f.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:60;background:#171310';
   document.body.appendChild(f);
