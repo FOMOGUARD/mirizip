@@ -5,9 +5,9 @@ set -e
 cd "$(dirname "$0")/.."
 git checkout -q main
 rm -rf next && mkdir next
-git archive dev index.html create.html viewer.html about.html css js images samples | tar -x -C next
+git archive dev index.html create.html viewer.html about.html render.html css js images samples | tar -x -C next
 # 시험판 표시 + 검색에 안 나오게
-for f in next/index.html next/create.html next/viewer.html next/about.html; do
+for f in next/index.html next/create.html next/viewer.html next/about.html next/render.html; do
   sed -i 's|<head>|<head>\n<meta name="robots" content="noindex">|' "$f"
   sed -i 's|<body>|<body>\n<div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>|' "$f"
 done

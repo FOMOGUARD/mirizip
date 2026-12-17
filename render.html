@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>사진처럼 저장하기 | 미리집</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background: #171310; color: #fffaf1; }
+  .wrap { display: flex; flex-direction: column; min-height: 100dvh; }
+  .stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; min-height: 0; }
+  canvas#cv { max-width: 100%; max-height: 100%; border-radius: 12px; background: #241d16; box-shadow: 0 8px 32px rgba(0,0,0,.45); }
+  .panel { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); background: #241d16; border-top: 1px solid #3a2f26; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .sub { margin: 0 0 12px; font-size: 13px; color: #cbbfa9; line-height: 1.5; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  label { font-size: 13px; color: #cbbfa9; display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; }
+  select { font: inherit; font-size: 14px; padding: 10px; border-radius: 10px; border: 1px solid #57493a; background: #171310; color: #fffaf1; min-height: 44px; }
+  button { font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 16px; min-height: 48px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .go { background: #e8a04c; color: #2a1c0d; flex: 1 1 160px; }
+  .ghost { background: transparent; color: #fffaf1; border: 1px solid #57493a; }
+  .bar { height: 10px; border-radius: 99px; background: #171310; overflow: hidden; margin: 12px 0 6px; }
+  .bar > i { display: block; height: 100%; width: 0%; background: #e8a04c; transition: width .3s; }
+  .status { font-size: 13px; color: #cbbfa9; min-height: 20px; margin: 0; }
+  .err { color: #ffb4a2; }
+  [hidden] { display: none !important; }
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/",
+ "three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/",
+ "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.4/build/index.module.js",
+ "three-gpu-pathtracer":"https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js"
+}}
+</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage"><canvas id="cv" aria-label="실사 렌더 미리보기"></canvas></div>
+  <div class="panel">
+    <h1>사진처럼 저장하기</h1>
+    <p class="sub">지금 보이는 가구 크기·배치 그대로, 빛 반사까지 계산해서 실제 집 사진처럼 만들어요. 기기 성능에 따라 수십 초 걸릴 수 있고, 중간에 그만둘 수 있어요.</p>
+    <div class="row" id="opts">
+      <label>크기<select id="resSel"></select></label>
+      <label>깨끗함<select id="qSel"></select></label>
+    </div>
+    <div class="bar" id="bar" hidden><i id="barFill"></i></div>
+    <p class="status" id="status" role="status">준비 중이에요…</p>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="go" id="startBtn" disabled>사진 만들기</button>
+      <button type="button" class="ghost" id="saveBtn" hidden>이 사진 저장하기</button>
+      <button type="button" class="ghost" id="cancelBtn" hidden>그만두기</button>
+      <button type="button" class="ghost" id="fastBtn">빠른 사진으로 저장</button>
+      <button type="button" class="ghost" id="closeBtn">닫기</button>
+    </div>
+  </div>
+</div>
+<script>
+  // CDN 모듈 로딩이 실패하면 화면이 멈춘 것처럼 보이지 않게 안내하고, 부모가 있으면 폴백을 요청한다.
+  setTimeout(function () {
+    if (window.__renderBooted) return;
+    var s = document.getElementById('status');
+    s.textContent = '실사 렌더를 불러오지 못했어요. 빠른 사진으로 저장할게요.';
+    s.classList.add('err');
+    if (window.parent !== window) window.parent.postMessage({ type: 'mirijip-render-failed', reason: 'module-load-timeout' }, location.origin);
+  }, 12000);
+</script>
+<script type="module" src="js/render.js"></script>
+</body>
+</html>
