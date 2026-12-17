@@ -9,7 +9,7 @@
   body { margin: 0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background: #171310; color: #fffaf1; }
   .wrap { display: flex; flex-direction: column; min-height: 100dvh; }
   .stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; min-height: 0; }
-  canvas#cv { max-width: 100%; max-height: 100%; border-radius: 12px; background: #241d16; box-shadow: 0 8px 32px rgba(0,0,0,.45); }
+  canvas#renderCv { max-width: 100%; max-height: 100%; border-radius: 12px; background: #241d16; box-shadow: 0 8px 32px rgba(0,0,0,.45); }
   .panel { padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); background: #241d16; border-top: 1px solid #3a2f26; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   .sub { margin: 0 0 12px; font-size: 13px; color: #cbbfa9; line-height: 1.5; }
@@ -38,7 +38,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="stage"><canvas id="cv" aria-label="실사 렌더 미리보기"></canvas></div>
+  <div class="stage"><canvas id="renderCv" aria-label="실사 렌더 미리보기"></canvas></div>
   <div class="panel">
     <h1>실사 사진으로 저장하기</h1>
     <p class="sub">화면 캡처가 아니에요. 지금 보이는 가구 크기·배치 그대로 빛 반사까지 다시 계산해서 실제 집 사진처럼 만들어요. 자동으로 시작되고, 기기 성능에 따라 수십 초 걸릴 수 있어요.</p>
@@ -48,6 +48,7 @@
     </div>
     <div class="bar" id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="barFill"></i></div>
     <p class="status" id="status" role="status" aria-live="polite" aria-atomic="true">준비 중이에요…</p>
+    <p class="status err" id="diag" style="font-size:12px;word-break:break-word"></p>
     <div class="row" style="margin-top:10px">
       <button type="button" class="go" id="startBtn" disabled>사진 만들기</button>
       <button type="button" class="ghost" id="saveBtn" hidden>이 사진 저장하기</button>
@@ -57,7 +58,7 @@
     </div>
   </div>
 </div>
-<script src="js/render-mailbox.js?v=20261217-render5"></script>
+<script src="js/render-mailbox.js?v=20261217-render6"></script>
 <script>
   // 모듈(CDN)이 아직 안 왔어도 닫기·빠른 사진은 바로 눌리게 먼저 연결한다.
   // 모듈이 뜨면 js/render.js가 onclick을 덮어써서 렌더 중단까지 함께 처리한다.
@@ -77,6 +78,10 @@
     };
   })();
   // CDN 모듈 로딩이 실패하면 화면이 멈춘 것처럼 보이지 않게 안내하고, 부모가 있으면 폴백을 요청한다.
+  window.addEventListener('error', function (e) {
+    var d = document.getElementById('diag');
+    if (d) d.textContent = '오류 정보: ' + ((e && e.message) || '알 수 없는 오류') + (e && e.filename ? ' (' + e.filename.split('/').pop() + ')' : '');
+  });
   setTimeout(function () {
     if (window.__renderBooted) return;
     var s = document.getElementById('status');
@@ -84,6 +89,6 @@
     s.classList.add('err');
   }, 12000);
 </script>
-<script type="module" src="js/render.js?v=20261217-render5"></script>
+<script type="module" src="js/render.js?v=20261217-render6"></script>
 </body>
 </html>

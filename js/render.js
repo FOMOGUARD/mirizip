@@ -1,11 +1,10 @@
 // 미리집 실사 렌더 분리 모듈 (render.html 전용)
-// - 본체 viewer(three r147 전역 스크립트)와 버전이 달라 iframe 안에서 three 0.163 모듈로 따로 돈다.
-// - 부모(viewer)가 IndexedDB 전달함에 저장한 장면 JSON(scene.toJSON) + 카메라를 작업 번호로 읽어, 가구 크기·배치 그대로
+// - 본체 viewer(three r147 전역 스크립트)와 버전이 달라 같은 페이지에서 three 0.163 모듈로 따로 돈다.
+// - viewer가 메모리로 직접 넘긴 장면 JSON(scene.toJSON) + 카메라를 받아, 가구 크기·배치 그대로
 //   패스 트레이싱으로 빛만 다시 계산한다. AI 보정 없음.
 // - 실패/미지원/시간 초과면 부모에게 알려 기존 "사진처럼 저장"(고해상도 캡처)으로 폴백한다.
 // - 부모 없이 직접 열면 데모 장면으로 동작한다(실기기 속도 측정용).
 import * as THREE from 'three';
-import './render-mailbox.js';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   RESOLUTIONS, QUALITIES, preset, outputSize, progressPercent, etaSeconds, formatEta,
@@ -16,10 +15,12 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
 const startBtn = $('startBtn'), saveBtn = $('saveBtn'), cancelBtn = $('cancelBtn');
 const fastBtn = $('fastBtn'), closeBtn = $('closeBtn'), resSel = $('resSel'), qSel = $('qSel');
-const inParent = window.parent !== window;
+const inline = window.__mirijipInlineRender || null;
+const inParent = !!inline || window.parent !== window;
 const jobToken = new URLSearchParams(location.search).get('job') || '';
-const mailbox = window.MirijipRenderMailbox;
+const mailbox = window.MirijipRenderMailbox || null;
 window.__renderBooted = true;
+window.__renderBootedRun = inline ? inline.run : 0;
 
 for (const r of RESOLUTIONS) resSel.add(new Option(r.label, r.id));
 for (const q of QUALITIES) qSel.add(new Option(q.label, q.id));
@@ -57,8 +58,13 @@ function focusBtn(btn) {
   if (btn && !btn.hidden && !btn.disabled) btn.focus({ preventScroll: true });
 }
 function post(msg) {
-  // 부모와의 신호도 postMessage 없이 전달함(localStorage)에 남겨요.
+  if (inline && inline.onAction) { inline.onAction(msg); return; }
+  // render.html 단독/옛 iframe 경로에서만 전달함에 남겨요.
   if (inParent && jobToken && mailbox) mailbox.putAction(jobToken, msg.type, msg);
+}
+function diag(err) {
+  const d = $('diag');
+  if (d && err) d.textContent = '오류 정보: ' + (err.name || 'Error') + ' - ' + (err.message || String(err));
 }
 function showIdle(msg, startLabel) {
   barEl.hidden = true;
@@ -75,7 +81,7 @@ function showIdle(msg, startLabel) {
 function acceptPayload(d) {
   const v = validatePayload(d);
   if (!v.ok) {
-    showIdle('장면을 불러오지 못했어요. 빠른 사진으로 저장하거나 닫아 주세요.');
+    showIdle('장면을 불러오지 못했어요. 빠른 사진으로 저장하거나 닫아 주세요.'); diag(new Error(v.reason || '장면 검증 실패'));
     statusEl.classList.add('err');
     focusBtn(fastBtn);
     post({ type: 'mirijip-render-ready' });
@@ -88,7 +94,7 @@ function acceptPayload(d) {
     showIdle('미리보기예요. (실사 렌더 아님)');
     (async () => {
       const { scene, camera, aspect } = await buildScene();
-      const cv = $('cv');
+      const cv = $('renderCv');
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.18;
@@ -113,13 +119,14 @@ function acceptPayload(d) {
   setTimeout(() => { if (!startBtn.disabled && !startBtn.hidden) startBtn.click(); }, 60);
 }
 async function loadPayloadFromMailbox() {
+  if (inline && inline.payload) { acceptPayload(inline.payload); return; }
   if (!jobToken) return;
   // 부모가 저장을 마친 뒤 iframe을 열지만, iOS에서 저장 반영이 늦을 수 있어 잠깐 다시 읽어요.
   for (let i = 0; i < 40 && !payload; i++) {
     try {
       const d = mailbox ? await mailbox.getPayload(jobToken) : null;
       if (d) { acceptPayload(d); return; }
-    } catch (e) { console.warn('render mailbox read fail', e && e.name, e && e.message); }
+    } catch (e) { console.warn('render mailbox read fail', e); diag(e); }
     await new Promise((r) => setTimeout(r, 250));
   }
   if (!payload) {
@@ -132,7 +139,7 @@ loadPayloadFromMailbox();
 
 // 부모 없이 직접 열었거나 1.2초 안에 장면이 안 오면 데모 장면(속도 측정용)으로 연다.
 setTimeout(() => {
-  if (!payload && !inParent && !jobToken) {
+  if (!payload && !inline && !inParent && !jobToken) {
     demo = true;
     showIdle('데모 장면이에요. 실기기에서 속도를 재 보세요. (미리집 화면에서 열면 지금 집이 나와요)');
     focusBtn(startBtn);
@@ -148,7 +155,7 @@ setTimeout(() => {
         // QA용 빠른 미리보기: 패스 트레이싱 없이 같은 장면을 한 번만 그려 구도·소품을 확인해요.
         (async () => {
           const { scene, camera } = await buildScene();
-          const cv = $('cv');
+          const cv = $('renderCv');
           renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
           renderer.toneMappingExposure = 1.18;
@@ -596,7 +603,7 @@ function stopRender() {
   rafId = 0;
   if (pathTracer) { try { pathTracer.dispose(); } catch (e) { /* 무시 */ } pathTracer = null; }
 }
-function fail(reason, msg, runId) {
+function fail(reason, msg, runId, err) {
   if (runId != null && !runGate.isCurrent(runId)) return; // 취소된 이전 실행의 늦은 실패 무시
   if (!state.to('failed')) return;
   runGate.invalidate();
@@ -604,7 +611,7 @@ function fail(reason, msg, runId) {
   stopRender();
   state = createRenderState();
   // 즉시 폴백하면 재시도 화면이 사라진다. 사용자가 다시 시도/빠른 사진/닫기를 고르게 둔다.
-  showIdle(msg || '실사 사진을 만들지 못했어요. 다시 시도하거나 빠른 사진으로 저장해 주세요.', '다시 시도');
+  showIdle(msg || '실사 사진을 만들지 못했어요. 다시 시도하거나 빠른 사진으로 저장해 주세요.', '다시 시도'); diag(err || new Error(reason));
   statusEl.classList.add('err');
   focusBtn(startBtn.disabled ? fastBtn : startBtn);
 }
@@ -630,18 +637,18 @@ startBtn.onclick = () => {
 async function startRender(runId) {
   if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 예약 뒤 취소한 경우
   try {
-    const cv = $('cv');
+    const cv = $('renderCv');
     if (!renderer) {
       renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.18;
       cv.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
-        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할 수 있어요.', activeRunId);
+        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할 수 있어요.', activeRunId, new Error('WebGL context lost'));
       });
     }
     if (!renderer.capabilities.isWebGL2) {
-      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할 수 있어요.', runId);
+      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할 수 있어요.', runId, new Error('WebGL2 unavailable'));
       return;
     }
     const { scene, camera, aspect } = await buildScene();
@@ -669,8 +676,8 @@ async function startRender(runId) {
     setStatus(`사진 만드는 중… 0% (${outW}×${outH})`);
     loop(runId);
   } catch (err) {
-    console.warn('render exception', err && err.name, err && err.message);
-    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할 수 있어요.', runId);
+    console.warn('render exception', err);
+    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할 수 있어요.', runId, err);
   }
 }
 
@@ -679,8 +686,8 @@ function loop(runId) {
   try {
     pathTracer.renderSample();
   } catch (err) {
-    console.warn('renderSample exception', err && err.name, err && err.message);
-    fail('render-exception', undefined, runId);
+    console.warn('renderSample exception', err);
+    fail('render-exception', undefined, runId, err);
     return;
   }
   const samples = Math.floor(pathTracer.samples);
@@ -721,7 +728,7 @@ function finish(runId) {
 // ---------- 저장 (기존 사진 저장과 같은 캡션 바) ----------
 saveBtn.onclick = async () => {
   try {
-    const cv = $('cv');
+    const cv = $('renderCv');
     const bar = Math.round(Math.max(48, outH * 0.06));
     const c = document.createElement('canvas');
     c.width = outW;
