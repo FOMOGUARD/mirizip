@@ -76,9 +76,8 @@
   setTimeout(function () {
     if (window.__renderBooted) return;
     var s = document.getElementById('status');
-    s.textContent = '실사 렌더를 불러오지 못했어요. 빠른 사진으로 저장할게요.';
+    s.textContent = '실사 렌더를 불러오지 못했어요. 빠른 사진으로 저장하거나 닫아 주세요.'; document.getElementById('fastBtn').focus();
     s.classList.add('err');
-    if (window.parent !== window) window.parent.postMessage({ type: 'mirijip-render-failed', reason: 'module-load-timeout' }, location.origin);
   }, 12000);
 </script>
 <script type="module" src="js/render.js"></script>
