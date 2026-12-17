@@ -609,59 +609,93 @@ const MirijipAuto = (() => {
     onStep && onStep('방 이름을 읽는 중이에요');
     const w = await worker('kor');
     await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
-    // 원본·무늬 지운 그림·어두운 글자만 남긴 그림을 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
-    const ocrPasses = [['원본', () => hi], ['무늬제거', () => cleanText(hi)], ['어두운글자', () => binText(hi, 1, 105, 60)], ['절반', () => binText(hi, .5, 140, 80)], ['확대', () => binText(hi, 1.5, 120, 70)]];
-    const ocrResults = [];
-    for (const [label, make] of ocrPasses) {
-      const t0 = performance.now();
-      const r = await w.recognize(make());
-      ocrResults.push(r);
-      if (window.MIRIJIP_DEBUG) (window.MIRIJIP_DEBUG.ocrPasses = window.MIRIJIP_DEBUG.ocrPasses || []).push({ label, ms: Math.round(performance.now() - t0), words: r.data.words.length });
-    }
-    const [r1, r2, r3, r4, r5] = ocrResults;
-    r4.data.words.forEach(wd => { wd.bbox.x0 *= 2; wd.bbox.x1 *= 2; wd.bbox.y0 *= 2; wd.bbox.y1 *= 2; });   // 절반 그림 좌표를 원본으로 되돌려요
-    r5.data.words.forEach(wd => { wd.bbox.x0 /= 1.5; wd.bbox.x1 /= 1.5; wd.bbox.y0 /= 1.5; wd.bbox.y1 /= 1.5; });
-    // 1.5배로 키운 이진화 그림은 마루 위 작은 글자(민락 현·침실2의 '일2', 기준 JPG 현관)를 더 잘 읽어요(실측).
-    // 작은 그림은 한 이름이 두 조각(알 + 파름)으로 읽히기도 해서, 조금 더 멀리 떨어진 조각까지 이어 붙인 것도 함께 봐요
-    const merged = [r1, r2, r3, r4, r5].flatMap(r => mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)));
-    if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
     const out = [];
-    for (const wd of merged) {
-      const t = fixKo(wd.text.replace(/\s/g, '').replace(/^[^가-힣0-9]+/, ''));   // 앞의 잡음 기호(”코니, ~실 등)는 떼요
-      const base = t.replace(/[0-9]/g, '');
-      let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
-      if (!hit && /거실/.test(t) && /침실/.test(t)) hit = '거실/침실';   // 원룸형 '거실/침실' 표기 (소사벌 실측)
-      if (!hit && /(공용|부부)욕실/.test(t)) hit = '욕실';
-      if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
-      if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
-      if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
-      if (!hit && /식당/.test(t)) hit = '주방/식당';
-      if (!hit && base === '코니') hit = '발코니';   // 발코니에서 '발'만 떨어져 읽힌 경우
-      // '실1'처럼 앞 글자가 떨어진 이름은 침실인지 욕실인지 글자만으로 알 수 없어요.
-      // 그대로 넘기면 rooms()가 그 방 넓이로 가려요(넓으면 침실, 좁으면 욕실).
-      if (!hit && /^실[0-9]?$/.test(t)) { out.push({ name: t, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
-      // '실'이 '일/살'로 뭉개져 읽힌 경우(민락 침실2 '일2')도 같은 힌트로 넘겨요.
-      // '욱일'은 욕실 오독이라 넣지 않아요(고산 부부욕실이 침실로 잡혔어요).
-      if (!hit && /^[힘림즐]?일[0-9]?$/.test(t) && t.length >= 2) { out.push({ name: '실' + (t.match(/[0-9]/) || [''])[0], x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
-      if (!hit && /^살[0-9]$/.test(t)) { out.push({ name: '실' + t[1], x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
-      if (!hit && t === '현') hit = '현관';   // 현관의 '관'이 떨어져 '현'만 읽히는 경우(민락·기준 JPG 실측)
-      if (!hit && t.length <= 5 && (/\/당$/.test(t) || /^.\/식/.test(t))) hit = '주방/식당';   // '망/당'·'푸/식'처럼 앞뒤가 뭉개진 주방/식당
-      if (!hit) hit = fuzzyRoom(base);
-      if (!hit) continue;
-      const num = (t.match(/[0-9]/) || [''])[0];
-      const name = hit + (num && /^(침실|욕실|발코니)$/.test(hit) ? num : '');   // 번호는 침실·욕실·발코니만. '주방/식당7' 같은 치수 숫자 잡음 방지
-      out.push({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p });
+    // 이름 후보에 상자·신뢰도·패스 출처를 내부 메타데이터로 함께 넘겨요(집 데이터 스키마는 그대로예요)
+    const mk = (wd, name) => ({ name, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p, box: [wd.bbox.x0 * s2p, wd.bbox.y0 * s2p, wd.bbox.x1 * s2p, wd.bbox.y1 * s2p], conf: wd.confidence, pass: wd.pass, raw: wd.text });
+    const snap = wd => ({ t: wd.text, c: Math.round(wd.confidence), b: [wd.bbox.x0, wd.bbox.y0, wd.bbox.x1, wd.bbox.y1].map(Math.round) });
+    if (window.MIRIJIP_DEBUG) Object.assign(window.MIRIJIP_DEBUG, { kor: [], ocrRaw: [], ocrMerged: [] });
+    // 읽은 단어들을 방 이름 후보로 바꿔 out에 쌓아요 (패스 순서가 곧 중복 제거 우선순위예요)
+    const collect = (merged, coreOnly) => {
+      for (const wd of merged) {
+        const t = fixKo(wd.text.replace(/\s/g, '').replace(/^[^가-힣0-9]+/, '').replace(/[^가-힣0-9]+$/, ''));   // 앞뒤 잡음 기호(”코니, 힘실)) 등)는 떼요
+        const base = t.replace(/[0-9]/g, '');
+        let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
+        if (!hit && /거실/.test(t) && /침실/.test(t)) hit = '거실/침실';   // 원룸형 '거실/침실' 표기 (소사벌 실측)
+        if (!hit && /(공용|부부)욕실/.test(t)) hit = '욕실';
+        if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
+        if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
+        if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
+        if (!hit && /식당/.test(t)) hit = '주방/식당';
+        if (!hit && base === '코니') hit = '발코니';   // 발코니에서 '발'만 떨어져 읽힌 경우
+        // '실1'처럼 앞 글자가 떨어진 이름은 침실인지 욕실인지 글자만으로 알 수 없어요.
+        // 그대로 넘기면 rooms()가 그 방 넓이로 가려요(넓으면 침실, 좁으면 욕실).
+        if (!hit && /^실[0-9]?$/.test(t)) { out.push(mk(wd, t)); continue; }
+        // '실'이 '일/살'로 뭉개져 읽힌 경우(민락 침실2 '일2')도 같은 힌트로 넘겨요.
+        // '욱일'은 욕실 오독이라 넣지 않아요(고산 부부욕실이 침실로 잡혔어요).
+        if (!hit && /^[힘림즐]?일[0-9]?$/.test(t) && t.length >= 2) { out.push(mk(wd, '실' + (t.match(/[0-9]/) || [''])[0])); continue; }
+        if (!hit && /^살[0-9]$/.test(t)) { out.push(mk(wd, '실' + t[1])); continue; }
+        if (!hit && t === '현') hit = '현관';   // 현관의 '관'이 떨어져 '현'만 읽히는 경우(민락·기준 JPG 실측)
+        if (!hit && t.length <= 5 && (/\/당$/.test(t) || /^.\/식/.test(t))) hit = '주방/식당';   // '망/당'·'푸/식'처럼 앞뒤가 뭉개진 주방/식당
+        if (!hit) hit = fuzzyRoom(base);
+        if (!hit) continue;
+        // 블록 패스는 거실·침실 구제 전용이에요: '기실→실외기실' 같은 작은 이름 오인(민락 실측)은 받지 않아요
+        if (coreOnly && !/거실|침실|욕실|현관|주방|식당/.test(hit)) continue;
+        const num = (t.match(/[0-9]/) || [''])[0];
+        const name = hit + (num && /^(침실|욕실|발코니)$/.test(hit) ? num : '');   // 번호는 침실·욕실·발코니만. '주방/식당7' 같은 치수 숫자 잡음 방지
+        out.push(mk(wd, name));
+      }
+    };
+    // 패스 하나 실행: 좌표를 hi 기준으로 되돌리고, 조각을 이어 붙여(0.7배·1.6배) 후보로 쌓아요
+    const runPass = async (label, canvas, coordK, coreOnly) => {
+      const t0 = performance.now();
+      const r = await w.recognize(canvas);
+      if (coordK !== 1) r.data.words.forEach(wd => { wd.bbox.x0 *= coordK; wd.bbox.x1 *= coordK; wd.bbox.y0 *= coordK; wd.bbox.y1 *= coordK; });
+      if (window.MIRIJIP_DEBUG) {
+        (window.MIRIJIP_DEBUG.ocrPasses = window.MIRIJIP_DEBUG.ocrPasses || []).push({ label, ms: Math.round(performance.now() - t0), words: r.data.words.length });
+        // 탈락 지점 확정용 덤프: 패스별 원본 단어(좌표는 hi 기준). 조각 잇기가 단어를 바꾸므로 잇기 전에 찍어요
+        window.MIRIJIP_DEBUG.ocrRaw.push({ pass: label, words: r.data.words.map(snap) });
+      }
+      // 작은 그림은 한 이름이 두 조각(알 + 파름)으로 읽히기도 해서, 조금 더 멀리 떨어진 조각까지 이어 붙인 것도 함께 봐요
+      const merged = mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)).map(wd => Object.assign(wd, { pass: label }));
+      if (window.MIRIJIP_DEBUG) { window.MIRIJIP_DEBUG.kor.push(...merged.map(x => x.text)); window.MIRIJIP_DEBUG.ocrMerged.push(...merged.map(wd => ({ pass: label, ...snap(wd) }))); }
+      collect(merged, coreOnly);
+    };
+    const has = re => out.some(r => re.test(r.name));
+    // 원본·무늬 지운 그림·어두운 글자만 남긴 그림·절반 그림을 읽어요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
+    const half = binText(hi, .5, 140, 80);   // 흐린 글자는 절반 크기가 더 잘 읽히는 양식이 있어요(민락 침실·거실 실측)
+    const passes = [['원본', () => hi, 1], ['무늬제거', () => cleanText(hi), 1], ['어두운글자', () => binText(hi, 1, 105, 60), 1], ['절반', () => half, 2]];
+    for (let i = 0; i < passes.length; i++) {
+      onStep && onStep(`방 이름을 읽는 중이에요 (${i + 1}/5)`);
+      await runPass(passes[i][0], passes[i][1](), passes[i][2]);
+    }
+    // 1.5배 확대는 가장 비싼 패스(면적 2.25배)예요. 핵심 이름이 다 모이고 이름도 충분히 많으면 건너뛰어요.
+    // 확대가 구한 실측(민락 현·침실2, 기준 JPG 현관)은 핵심 이름이 비는 모양이라, 그때는 지금처럼 끝까지 읽어요.
+    const coreAll = has(/거실/) && has(/침실/) && has(/욕실|화장실/) && has(/현관/) && has(/주방|식당/);
+    if (!(coreAll && new Set(out.map(r => r.name)).size >= 9)) {
+      onStep && onStep('방 이름을 읽는 중이에요 (5/5)');
+      await runPass('확대', binText(hi, 1.5, 120, 70), 1 / 1.5);
+    }
+    // 거실·침실이 끝까지 없으면, 흩어진 글자 찾기(psm 11)가 놓친 작은 글자를 블록 단위(psm 6)로 한 번 더 봐요.
+    // 민락 이미지 실측: 절반 그림 psm 6에서 '거실'(86)·'임실1'이 읽혔어요(psm 11 다섯 패스에서는 토큰 자체가 없었어요).
+    if (!has(/거실/) || !has(/침실/)) {
+      onStep && onStep('방 이름을 한 번 더 읽는 중이에요');
+      await w.setParameters({ tessedit_pageseg_mode: '6' });
+      await runPass('절반·블록', half, 2, true);
+      if (!has(/거실/) || !has(/침실/)) await runPass('원본·블록', hi, 1, true);
+      await w.setParameters({ tessedit_pageseg_mode: '11' });
     }
     // 같은 이름 근처 중복 제거 (두 번 읽은 것), 번호 없는 이름 옆에 번호 있는 같은 이름이 있으면 번호 있는 쪽을 써요
     const far = r => out.some(q => q !== r && q.name.startsWith(r.name) && q.name.length > r.name.length && Math.hypot(q.x - r.x, q.y - r.y) < 60);
-    return out.filter((r, i) => !far(r) && !out.some((q, j) => j < i && q.name === r.name && Math.hypot(q.x - r.x, q.y - r.y) < 60));
+    const fin = out.filter((r, i) => !far(r) && !out.some((q, j) => j < i && q.name === r.name && Math.hypot(q.x - r.x, q.y - r.y) < 60));
+    if (window.MIRIJIP_DEBUG) { window.MIRIJIP_DEBUG.ocrNames = fin; window.MIRIJIP_DEBUG.ocrDropped = out.filter(r => !fin.includes(r)); }
+    return fin;
   }
   // 이 글꼴에서 자주 틀리게 읽히는 글자를 바로잡아요 (슬·술→실, 좁→침, 장고→창고 등)
   function fixKo(t) {
     t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩칭]/, '침').replace(/장고$/, '창고').replace(/벌고니|바크니|벌코니|발고니/g, '발코니');
     // 마루 무늬 위 작은 글자에서 자주 나오는 오독 (민락·소사벌 이미지 실측): 힘일/림살→침실, 주망/주밍→주방, 현곤→현관, 빌코니→발코니
-    t = t.replace(/^[힘림즐](일|살|실)/, '침실').replace(/^주[망밍명]/, '주방').replace(/^현곤/, '현관').replace(/^빌코니/, '발코니').replace(/[씨시]당$/, '식당').replace(/\/딩$/, '/당').replace(/^거일/, '거실');
-    if (/^거실?$/.test(t) || t === '거슬') t = '거실';
+    t = t.replace(/^[힘림즐](일|살|실)/, '침실').replace(/^임실/, '침실').replace(/^주[망밍명]/, '주방').replace(/^현곤/, '현관').replace(/^빌코니/, '발코니').replace(/[씨시]당$/, '식당').replace(/\/딩$/, '/당').replace(/^거일/, '거실');
+    if (/^거실?$/.test(t) || t === '거슬' || t === '거위') t = '거실';
     if (/^드?레?스?룸$/.test(t) && t.length >= 2) t = '드레스룸';
     if (/^알?[파퍼][룸름롬]$/.test(t)) t = '알파룸';
     if (/^방\/식/.test(t)) t = '방/식당';
@@ -835,6 +869,12 @@ const MirijipAuto = (() => {
     for (let i = W; i < lab.length - W; i++) { const L = lab[i]; if (L && (lab[i - 1] !== L || lab[i + 1] !== L || lab[i - W] !== L || lab[i + W] !== L)) per[L]++; }
     for (const c of comps) c.nA = c.n + per[c.id] * rr;
     const regs = comps.filter(c => c.nA * A2 >= .8);
+    if (window.MIRIJIP_DEBUG) {
+      const labAt = r => (r.x >= 0 && r.y >= 0 && r.x < W && r.y < H) ? lab[(r.y | 0) * W + (r.x | 0)] : 0;
+      window.MIRIJIP_DEBUG.regs = regs.map(c => ({ cid: c.id, area: Math.round(c.nA * A2 * 100) / 100, box: [c.x0, c.y0, c.x1, c.y1], names: ocr.filter(r => labAt(r) === c.id).map(r => r.name) }));
+      // 어느 덩어리에도 안 들어간 이름(orphan): 중심이 벽·장벽·작은 조각 위에 떨어진 경우예요
+      window.MIRIJIP_DEBUG.orphans = ocr.filter(r => !regs.some(c => c.id === labAt(r))).map(r => ({ name: r.name, x: Math.round(r.x), y: Math.round(r.y), lab: labAt(r), pass: r.pass, raw: r.raw }));
+    }
     const exts = dashExt(P, wall, out, lab, mmPerPx, fx);
     const res = [];
     const kitIds = new Set(fx.filter(f => f.kind === 'counter').map(f => lab[(((f.rect[1] + f.rect[3]) / 2) | 0) * W + (((f.rect[0] + f.rect[2]) / 2) | 0)]).filter(Boolean));
@@ -982,9 +1022,10 @@ const MirijipAuto = (() => {
       const r = res[i];
       // 작은 짐작 욕실(1.6㎡ 미만)이 큰 방 바로 옆에 있으면 설비 선으로 갈라진 조각이에요
       // (민락: 실제 욕실이 둘로 갈라진 1.19㎡ 조각과 발코니 안 1.17㎡ 조각이 욕실 4·5로 나왔어요)
-      if (r.guessed && r.name === '욕실' && r.area > 0 && r.area < 1.6 && res.some(q => q !== r && q.area >= 2 && near(r, q))) { res.splice(i, 1); continue; }
+      // 함께 쓰는 덩어리는 area가 비어 있어도 큰 방이에요(민락 거실·주방 덩어리 옆 욕실 조각 실측)
+      if (r.guessed && r.name === '욕실' && r.area > 0 && r.area < 1.6 && res.some(q => q !== r && (q.area >= 2 || q.shared) && near(r, q))) { res.splice(i, 1); continue; }
       if (!r.guessed || (r.name !== '방' && r.name !== '발코니') || !(r.area > 0 && r.area < 2)) continue;
-      const big = res.some(q => q !== r && q.area >= 2 && near(r, q) && (r.name === '방' ? !q.guessed : base(q.name) === '발코니'));
+      const big = res.some(q => q !== r && (q.area >= 2 || q.shared) && near(r, q) && (r.name === '방' ? !q.guessed : base(q.name) === '발코니'));
       if (big) res.splice(i, 1);
     }
     return res;
