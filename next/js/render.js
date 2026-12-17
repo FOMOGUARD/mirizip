@@ -56,10 +56,10 @@ function focusBtn(btn) {
 function post(msg) {
   if (inParent) window.parent.postMessage(msg, location.origin);
 }
-function showIdle(msg) {
+function showIdle(msg, startLabel) {
   barEl.hidden = true;
   startBtn.hidden = false;
-  startBtn.textContent = '사진 만들기';
+  startBtn.textContent = startLabel || '사진 만들기';
   startBtn.disabled = !payload && !demo;
   saveBtn.hidden = true;
   cancelBtn.hidden = true;
@@ -74,8 +74,9 @@ window.addEventListener('message', (e) => {
   if (d.type !== 'mirijip-render') return;
   const v = validatePayload(d);
   if (!v.ok) {
-    post({ type: 'mirijip-render-failed', reason: v.reason });
-    setStatus('장면을 불러오지 못했어요. 빠른 사진으로 저장할게요.', true);
+    showIdle('장면을 불러오지 못했어요. 빠른 사진으로 저장하거나 닫아 주세요.');
+    statusEl.classList.add('err');
+    focusBtn(fastBtn);
     return;
   }
   payload = d;
@@ -286,9 +287,10 @@ function fail(reason, msg, runId) {
   activeRunId = 0;
   stopRender();
   state = createRenderState();
-  showIdle(msg || '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할게요.');
+  // 즉시 폴백하면 재시도 화면이 사라진다. 사용자가 다시 시도/빠른 사진/닫기를 고르게 둔다.
+  showIdle(msg || '실사 사진을 만들지 못했어요. 다시 시도하거나 빠른 사진으로 저장해 주세요.', '다시 시도');
   statusEl.classList.add('err');
-  post({ type: 'mirijip-render-failed', reason });
+  focusBtn(startBtn.disabled ? fastBtn : startBtn);
 }
 
 startBtn.onclick = () => {
@@ -319,11 +321,11 @@ async function startRender(runId) {
       renderer.toneMappingExposure = 1.12;
       cv.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
-        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할게요.', activeRunId);
+        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할 수 있어요.', activeRunId);
       });
     }
     if (!renderer.capabilities.isWebGL2) {
-      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할게요.', runId);
+      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할 수 있어요.', runId);
       return;
     }
     const { scene, camera, aspect } = await buildScene();
@@ -352,7 +354,7 @@ async function startRender(runId) {
     loop(runId);
   } catch (err) {
     console.warn(err);
-    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할게요.', runId);
+    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할 수 있어요.', runId);
   }
 }
 
@@ -370,7 +372,7 @@ function loop(runId) {
   const now = performance.now();
   const wd = watchdog({ samples, startedAt, now });
   if (wd) {
-    fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할게요. (크기를 줄이면 될 수도 있어요)', runId);
+    fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할 수 있어요. (크기를 줄이면 될 수도 있어요)', runId);
     return;
   }
   const pct = progressPercent(samples, targetSamples);
