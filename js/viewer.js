@@ -2327,24 +2327,17 @@ async function savePhotoFast() {
   }
 }
 // --- 실사 렌더(패스 트레이싱) 분리 모듈 연결 ---
-// 사진 버튼을 누르면 지금 장면을 IndexedDB 전달함에 먼저 저장하고 render.html(iframe, three 0.163)을 열어요.
-// iOS Safari에서 큰 장면을 postMessage로 넘기면 실패할 수 있어 장면 전달에 postMessage를 쓰지 않아요.
+// 사진 버튼을 누르면 같은 페이지 안에서 실사 렌더 모듈(three 0.163)을 바로 불러요.
+// iframe·IndexedDB·postMessage 전달 단계가 없어 iOS에서 장면이 중간에 사라질 곳이 없어요.
 // 가구 크기·배치는 장면 JSON 그대로라 정확도가 유지되고, AI 보정은 쓰지 않아요.
-let renderFrame = null, renderReadyTimer = 0, renderOverlay = null;
-let renderJob = null, renderActionTimer = 0, renderActionSeq = '';
-function closeRender(clearJob = true) {
-  if (renderFrame) { renderFrame.remove(); renderFrame = null; }
+let renderOverlay = null, renderRun = 0;
+function closeRender() {
+  renderRun++;
   if (renderOverlay) { renderOverlay.remove(); renderOverlay = null; }
-  clearTimeout(renderReadyTimer);
-  clearInterval(renderActionTimer);
-  window.removeEventListener('storage', onRenderStorage);
-  if (clearJob && renderJob && window.MirijipRenderMailbox) {
-    MirijipRenderMailbox.clear(renderJob).catch(() => {});
-  }
-  renderJob = null; renderActionSeq = '';
+  if (window.__mirijipInlineRender) delete window.__mirijipInlineRender;
 }
 // 실사 렌더를 못 불러오면 캡처로 몰래 저장하지 않아요. 이유를 보여주고 사용자가 고르게 해요.
-function renderFailedUI(msg) {
+function renderFailedUI(msg, err) {
   closeRender();
   const o = document.createElement('div');
   o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '실사 사진 안내');
@@ -2355,7 +2348,7 @@ function renderFailedUI(msg) {
     + '<button type="button" data-a="retry" style="min-height:52px;border:0;border-radius:12px;background:#e8a04c;color:#2a1c0d;font:inherit;font-weight:700;cursor:pointer">실사 사진 다시 시도하기</button>'
     + '<button type="button" data-a="fast" style="min-height:52px;border:1px solid #57493a;border-radius:12px;background:transparent;color:#fffaf1;font:inherit;cursor:pointer">빠른 캡처 사진으로 저장하기</button>'
     + '<button type="button" data-a="close" style="min-height:52px;border:0;border-radius:12px;background:transparent;color:#cbbfa9;font:inherit;cursor:pointer">닫기</button></div></div>';
-  o.querySelector('p').textContent = msg + ' 빠른 캡처는 지금 3D 화면을 그대로 찍은 사진이에요.';
+  o.querySelector('p').textContent = msg + ' 빠른 캡처는 지금 3D 화면을 그대로 찍은 사진이에요.' + (err ? ' 오류 정보: ' + (err.name || 'Error') + ' - ' + (err.message || String(err)) : '');
   o.addEventListener('click', (e) => {
     const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
     o.remove(); if (renderOverlay === o) renderOverlay = null;
@@ -2470,60 +2463,63 @@ function renderPayload(opts = {}) {
     },
   }));
 }
-function onRenderAction() {
-  if (!renderJob || !window.MirijipRenderMailbox) return;
-  const d = MirijipRenderMailbox.getAction(renderJob);
-  if (!d || !d.type || d.seq === renderActionSeq) return;
-  renderActionSeq = d.seq || '';
-  if (d.type === 'mirijip-render-ready') {
-    clearTimeout(renderReadyTimer);
-  } else if (d.type === 'mirijip-render-fallback') {
-    closeRender();
-    lMsg('고르신 대로 빠른 캡처 사진으로 저장할게요.');
-    savePhotoFast();
-  } else if (d.type === 'mirijip-render-closed') {
-    closeRender();
-  }
-  // done/cancelled는 iframe 안에서 처리해요 (저장 버튼·다시 만들기). 닫기는 사용자가 눌러요.
-}
-function onRenderStorage(e) {
-  if (!renderJob || !window.MirijipRenderMailbox) return;
-  if (e.key === MirijipRenderMailbox.ACTION_PREFIX + renderJob) onRenderAction();
-}
 async function openRender() {
   if (typeof mjT === 'function') mjT('save_photo_render');
   closeRender();
-  if (!window.MirijipRenderMailbox) {
-    renderFailedUI('실사 렌더 전달 파일을 불러오지 못했어요.');
-    return;
-  }
-  const job = MirijipRenderMailbox.makeToken();
-  renderJob = job;
-  try {
-    await MirijipRenderMailbox.cleanupOld();
-    try {
-      await MirijipRenderMailbox.putPayload(job, renderPayload());
-    } catch (firstErr) {
-      // iOS에서 큰 텍스처 장면 저장이 막히면, 그림만 뺀 가벼운 장면으로 한 번 더 시도해요.
-      console.warn('render payload full fail, retry lite', firstErr && firstErr.name, firstErr && firstErr.message);
-      await MirijipRenderMailbox.putPayload(job, renderPayload({ lite: true }));
+  let payload;
+  try { payload = renderPayload(); }
+  catch (err) { console.warn('renderPayload fail', err); renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.', err); return; }
+  const run = ++renderRun;
+  const o = document.createElement('div');
+  o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '실사 사진으로 저장하기');
+  o.style.cssText = 'position:fixed;inset:0;z-index:60;background:#171310;color:#fffaf1;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif';
+  o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><canvas id="renderCv" aria-label="실사 렌더 미리보기" style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"></canvas></div>'
+    + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
+    + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
+    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 자동으로 시작돼요.</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><label style="font-size:13px;color:#cbbfa9;display:flex;flex-direction:column;gap:4px;flex:1 1 150px">크기<select id="resSel" style="font:inherit;font-size:14px;padding:10px;border-radius:10px;border:1px solid #57493a;background:#171310;color:#fffaf1;min-height:44px"></select></label>'
+    + '<label style="font-size:13px;color:#cbbfa9;display:flex;flex-direction:column;gap:4px;flex:1 1 150px">깨끗함<select id="qSel" style="font:inherit;font-size:14px;padding:10px;border-radius:10px;border:1px solid #57493a;background:#171310;color:#fffaf1;min-height:44px"></select></label></div>'
+    + '<div id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;border-radius:99px;background:#171310;overflow:hidden;margin:12px 0 6px"><i id="barFill" style="display:block;height:100%;width:0%;background:#e8a04c;transition:width .3s"></i></div>'
+    + '<p id="status" role="status" aria-live="polite" aria-atomic="true" style="font-size:13px;color:#cbbfa9;min-height:20px;margin:0">실사 렌더를 불러오는 중이에요…</p>'
+    + '<p id="diag" style="font-size:12px;color:#ffb4a2;min-height:16px;margin:2px 0 0;word-break:break-word"></p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+    + '<button type="button" id="startBtn" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">사진 만들기</button>'
+    + '<button type="button" id="saveBtn" hidden style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">이 사진 저장하기</button>'
+    + '<button type="button" id="cancelBtn" hidden style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">그만두기</button>'
+    + '<button type="button" id="fastBtn" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">빠른 캡처 사진으로 저장</button>'
+    + '<button type="button" id="closeBtn" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
+    + '</div></div>';
+  document.body.appendChild(o); renderOverlay = o;
+  const statusEl = o.querySelector('#status'), diagEl = o.querySelector('#diag');
+  // 모듈(CDN)이 아직 안 왔어도 닫기·빠른 캡처는 바로 눌려요. 모듈이 뜨면 render.js가 덮어써요.
+  o.querySelector('#closeBtn').onclick = () => closeRender();
+  o.querySelector('#fastBtn').onclick = () => { closeRender(); savePhotoFast(); };
+  window.__mirijipInlineRender = {
+    payload, run,
+    onAction: (msg) => {
+      if (run !== renderRun) return;
+      if (msg.type === 'mirijip-render-closed') closeRender();
+      else if (msg.type === 'mirijip-render-fallback') { closeRender(); savePhotoFast(); }
+    },
+  };
+  const bootTimer = setTimeout(() => {
+    if (run === renderRun && window.__renderBootedRun !== run) {
+      statusEl.textContent = '실사 렌더 파일이 아직 안 왔어요. 인터넷 연결을 확인하거나 빠른 캡처로 저장해 주세요.';
+      diagEl.textContent = '오류 정보: 렌더 모듈 로딩 20초 초과 (CDN 또는 브라우저 모듈 지원 문제일 수 있어요)';
     }
+  }, 20000);
+  try {
+    // 닫았다 다시 열어도 모듈이 새로 뜨게 실행 번호를 붙여요(장면은 메모리로 직접 전달).
+    await import(new URL('js/render.js?v=20261217-render6&run=' + run, location.href).href);
+    clearTimeout(bootTimer);
   } catch (err) {
-    console.warn('renderPayload fail', err && err.name, err && err.message);
-    renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.');
-    return;
+    clearTimeout(bootTimer);
+    console.warn('render module load fail', err);
+    if (run === renderRun) {
+      statusEl.textContent = '실사 렌더를 불러오지 못했어요. 빠른 캡처로 저장하거나 닫아 주세요.';
+      diagEl.textContent = '오류 정보: ' + (err && err.name || 'Error') + ' - ' + (err && err.message || String(err));
+    }
   }
-  if (renderJob !== job) return; // 저장하는 사이 닫혔으면 열지 않아요
-  const f = document.createElement('iframe');
-  f.src = 'render.html?v=20261217-render5&job=' + encodeURIComponent(job);
-  f.title = '실사 사진으로 저장하기';
-  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:60;background:#171310';
-  document.body.appendChild(f);
-  renderFrame = f;
-  window.addEventListener('storage', onRenderStorage);
-  renderActionTimer = setInterval(onRenderAction, 250);
-  // CDN 모듈 로딩 실패 등으로 25초 안에 준비 신호가 없으면 안내 화면을 보여줘요.
-  renderReadyTimer = setTimeout(() => renderFailedUI('인터넷 연결이 느리거나 렌더 파일을 불러오지 못했어요.'), 25000);
 }
 $('shotBtn').onclick = openRender;
 
@@ -2622,6 +2618,6 @@ function clearView() {
 (function tick() {
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') orbit.update(); else step(dt);
-  sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); requestAnimationFrame(tick);
+  if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); } requestAnimationFrame(tick);
 })();
 })();
