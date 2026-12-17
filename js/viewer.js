@@ -922,7 +922,7 @@ function free(x, z, withFurn = true) {
 const orbit = new THREE.OrbitControls(camera, cv);
 orbit.enableDamping = true; orbit.maxPolarAngle = 1.48; orbit.minDistance = 2; orbit.maxDistance = 30;
 orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (집이 위아래로 뜨거나 가라앉지 않아요)
-orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대 (가구 위에서 시작해도 돼요)
+orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대, 비틀면 회전 (가구 위에서 시작해도 돼요)
 let touched = false;
 cv.addEventListener('pointerdown', () => touched = true, { once: true });
 cv.addEventListener('wheel', () => touched = true, { once: true });
@@ -953,12 +953,14 @@ cv.addEventListener('touchmove', e => {
   if (mode === 'tp' && pinch0.d > 10) setZoom(pinch0.z * pinch0.d / d);
 }, { passive: true });
 cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });
-// 전체 보기: 두 손가락을 함께 상하좌우로 밀면 화면이 그 방향으로 움직이고, 벌리고 오므리면 확대·축소돼요 (동시에 가능해요)
+// 전체 보기: 두 손가락을 함께 상하좌우로 밀면 화면이 그 방향으로 움직이고, 벌리고 오므리면 확대·축소,
+// 서로 반대 방향으로 비틀면(한 손가락은 위로, 한 손가락은 아래로) 집이 그 방향으로 돌아요 (동시에 가능해요)
+const tang = e => Math.atan2(e.touches[1].clientY - e.touches[0].clientY, e.touches[1].clientX - e.touches[0].clientX);
 let pan2 = null;
 cv.addEventListener('touchstart', e => {
   if (mode !== 'ov' || e.touches.length !== 2) return;
-  cancelFDragForPan();   // 가구 위에서 시작했어도 가구 옮기기가 아니라 화면 이동으로 봐요
-  const [cx, d] = tc(e); pan2 = { cx, cy: tcy(e), d };
+  cancelFDragForPan();   // 가구 위에서 시작했어도 가구 옮기기가 아니라 화면 조작으로 봐요
+  const [cx, d] = tc(e); pan2 = { cx, cy: tcy(e), d, a: tang(e), acc: 0 };
 }, { passive: true });
 cv.addEventListener('touchmove', e => {
   if (!pan2 || mode !== 'ov' || e.touches.length !== 2) return;
@@ -979,7 +981,20 @@ cv.addEventListener('touchmove', e => {
     const len = Math.max(orbit.minDistance, Math.min(orbit.maxDistance, off.length() * pan2.d / d));
     camera.position.copy(orbit.target).add(off.setLength(len));
   }
-  pan2 = { cx, cy, d };
+  // 비틀기: 두 손가락을 잇는 선의 각도가 바뀐 만큼, 보는 중심을 축으로 카메라를 돌려요.
+  // 손가락을 시계 방향으로 비틀면 집도 시계 방향으로 돌아 보여요. 중심 이동·간격 변화와는 따로 계산돼서
+  // 함께 밀기(이동)·벌리기(확대)와 겹치지 않아요. 작은 각도 흔들림은 모았다가 0.6도를 넘을 때만 반영해요.
+  const a = tang(e);
+  let da = a - pan2.a; da = Math.atan2(Math.sin(da), Math.cos(da));   // -180~180도로 접어요
+  if (d > 40) {   // 손가락이 너무 가까우면 각도가 흔들려서 믿지 않아요
+    pan2.acc += da;
+    if (Math.abs(pan2.acc) > .01) {
+      const off = camera.position.clone().sub(orbit.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), pan2.acc);
+      camera.position.copy(orbit.target).add(off);
+      pan2.acc = 0;
+    }
+  } else pan2.acc = 0;
+  pan2 = { cx, cy, d, a, acc: pan2.acc };
   camera.lookAt(orbit.target); orbit.update();
 }, { passive: false });
 const pan2End = e => { if (e.touches.length < 2) pan2 = null; };
@@ -990,7 +1005,7 @@ placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>드래그</b> 회전 · <b>휠</b> 확대 · <b>오른쪽 드래그·두 손가락 밀기</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>드래그·두 손가락 비틀기</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>오른쪽 드래그·두 손가락 밀기</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1049,13 +1064,13 @@ MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(f
 placeMeas();
 // 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
 if (MOB.matches) try {
-  if (!localStorage.getItem('mirijip-mhint')) {
-    localStorage.setItem('mirijip-mhint', '1');
+  if (!localStorage.getItem('mirijip-mhint2')) {   // 비틀어 회전이 새로 생겨서, 예전에 본 분께도 한 번만 다시 보여줘요
+    localStorage.setItem('mirijip-mhint2', '1');
     // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
       const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-      mh.textContent = '끌어서 돌리기 · 두 손가락 밀어 이동·벌려 확대 · 가구는 눌러 옮기기';
+      mh.textContent = '끌거나 두 손가락 비틀어 돌리기 · 밀어 이동·벌려 확대 · 가구는 눌러 옮기기';
       view.appendChild(mh);
       const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
       setTimeout(off, 7000); view.addEventListener('pointerdown', off);
