@@ -3,7 +3,7 @@
 <head><meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>사진처럼 저장하기 | 미리집</title>
+<title>실사 사진으로 저장하기 | 미리집</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background: #171310; color: #fffaf1; }
@@ -40,8 +40,8 @@
 <div class="wrap">
   <div class="stage"><canvas id="cv" aria-label="실사 렌더 미리보기"></canvas></div>
   <div class="panel">
-    <h1>사진처럼 저장하기</h1>
-    <p class="sub">지금 보이는 가구 크기·배치 그대로, 빛 반사까지 계산해서 실제 집 사진처럼 만들어요. 기기 성능에 따라 수십 초 걸릴 수 있고, 중간에 그만둘 수 있어요.</p>
+    <h1>실사 사진으로 저장하기</h1>
+    <p class="sub">화면 캡처가 아니에요. 지금 보이는 가구 크기·배치 그대로 빛 반사까지 다시 계산해서 실제 집 사진처럼 만들어요. 자동으로 시작되고, 기기 성능에 따라 수십 초 걸릴 수 있어요.</p>
     <div class="row" id="opts">
       <label>크기<select id="resSel"></select></label>
       <label>깨끗함<select id="qSel"></select></label>
@@ -52,7 +52,7 @@
       <button type="button" class="go" id="startBtn" disabled>사진 만들기</button>
       <button type="button" class="ghost" id="saveBtn" hidden>이 사진 저장하기</button>
       <button type="button" class="ghost" id="cancelBtn" hidden>그만두기</button>
-      <button type="button" class="ghost" id="fastBtn">빠른 사진으로 저장</button>
+      <button type="button" class="ghost" id="fastBtn">빠른 캡처 사진으로 저장</button>
       <button type="button" class="ghost" id="closeBtn">닫기</button>
     </div>
   </div>
@@ -80,6 +80,6 @@
     s.classList.add('err');
   }, 12000);
 </script>
-<script type="module" src="js/render.js"></script>
+<script type="module" src="js/render.js?v=20261217-render3"></script>
 </body>
 </html>

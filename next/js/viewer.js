@@ -2330,11 +2330,33 @@ async function savePhotoFast() {
 // 사진 버튼을 누르면 render.html(iframe, three 0.163)을 열고 지금 장면을 그대로 넘겨요.
 // 가구 크기·배치는 장면 JSON 그대로라 정확도가 유지되고, AI 보정은 쓰지 않아요.
 // 실패·미지원·시간 초과면 기존 빠른 사진 저장(savePhotoFast)으로 자동 폴백해요.
-let renderFrame = null, renderReadyTimer = 0;
+let renderFrame = null, renderReadyTimer = 0, renderOverlay = null;
 function closeRender() {
   if (renderFrame) { renderFrame.remove(); renderFrame = null; }
+  if (renderOverlay) { renderOverlay.remove(); renderOverlay = null; }
   clearTimeout(renderReadyTimer);
   window.removeEventListener('message', onRenderMsg);
+}
+// 실사 렌더를 못 불러오면 캡처로 몰래 저장하지 않아요. 이유를 보여주고 사용자가 고르게 해요.
+function renderFailedUI(msg) {
+  closeRender();
+  const o = document.createElement('div');
+  o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '실사 사진 안내');
+  o.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(23,19,16,.92);color:#fffaf1;display:flex;align-items:center;justify-content:center;padding:20px';
+  o.innerHTML = '<div style="max-width:420px;width:100%"><h2 style="font-size:19px;margin:0 0 8px">실사 사진을 불러오지 못했어요</h2>'
+    + '<p style="font-size:14px;line-height:1.6;color:#cbbfa9;margin:0 0 16px"></p>'
+    + '<div style="display:flex;flex-direction:column;gap:8px">'
+    + '<button type="button" data-a="retry" style="min-height:52px;border:0;border-radius:12px;background:#e8a04c;color:#2a1c0d;font:inherit;font-weight:700;cursor:pointer">실사 사진 다시 시도하기</button>'
+    + '<button type="button" data-a="fast" style="min-height:52px;border:1px solid #57493a;border-radius:12px;background:transparent;color:#fffaf1;font:inherit;cursor:pointer">빠른 캡처 사진으로 저장하기</button>'
+    + '<button type="button" data-a="close" style="min-height:52px;border:0;border-radius:12px;background:transparent;color:#cbbfa9;font:inherit;cursor:pointer">닫기</button></div></div>';
+  o.querySelector('p').textContent = msg + ' 빠른 캡처는 지금 3D 화면을 그대로 찍은 사진이에요.';
+  o.addEventListener('click', (e) => {
+    const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
+    o.remove(); if (renderOverlay === o) renderOverlay = null;
+    if (a === 'retry') openRender(); else if (a === 'fast') savePhotoFast();
+  });
+  document.body.appendChild(o); renderOverlay = o;
+  o.querySelector('[data-a="retry"]').focus();
 }
 function renderPayload() {
   // 사진에 나오면 안 되는 것(이름표·치수·측정·아바타·선택 테두리·문 열림 표시)을 잠깐 숨기고 복제해요.
@@ -2388,10 +2410,10 @@ function onRenderMsg(e) {
   if (d.type === 'mirijip-render-ready') {
     clearTimeout(renderReadyTimer);
     try { renderFrame.contentWindow.postMessage(renderPayload(), location.origin); }
-    catch (err) { console.warn(err); closeRender(); savePhotoFast(); }
+    catch (err) { console.warn(err); renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.'); }
   } else if (d.type === 'mirijip-render-failed' || d.type === 'mirijip-render-fallback') {
     closeRender();
-    lMsg('실사 사진 대신 빠른 사진으로 저장할게요.');
+    lMsg('고르신 대로 빠른 캡처 사진으로 저장할게요.');
     savePhotoFast();
   } else if (d.type === 'mirijip-render-closed') {
     closeRender();
@@ -2402,14 +2424,14 @@ function openRender() {
   if (typeof mjT === 'function') mjT('save_photo_render');
   closeRender();
   const f = document.createElement('iframe');
-  f.src = 'render.html';
-  f.title = '사진처럼 저장하기';
+  f.src = 'render.html?v=20261217-render3';
+  f.title = '실사 사진으로 저장하기';
   f.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:60;background:#171310';
   document.body.appendChild(f);
   renderFrame = f;
   window.addEventListener('message', onRenderMsg);
   // CDN 모듈 로딩 실패 등으로 20초 안에 준비 신호가 없으면 기존 사진 저장으로 폴백해요.
-  renderReadyTimer = setTimeout(() => { closeRender(); lMsg('실사 사진을 불러오지 못해 빠른 사진으로 저장할게요.'); savePhotoFast(); }, 20000);
+  renderReadyTimer = setTimeout(() => renderFailedUI('인터넷 연결이 느리거나 렌더 파일을 불러오지 못했어요.'), 20000);
 }
 $('shotBtn').onclick = openRender;
 
@@ -2445,11 +2467,11 @@ function kakaoSlot() {
   kk.innerHTML = ico('kakao', '<svg viewBox="0 0 24 24" width="26" height="26"><path fill="#191600" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.4 0 .8.1 1.3.1 5 0 9-3.1 9-7s-4-7.2-9-7.2z"/></svg>') + '<span class="sl">카카오톡</span>';
   send.className = shot.className = '';
   send.innerHTML = ico('link', '🔗') + '<span class="sl">링크 복사</span>';
-  shot.innerHTML = ico('photo', '📷') + '<span class="sl">사진처럼 저장</span>';
+  shot.innerHTML = ico('photo', '📷') + '<span class="sl">실사 사진 저장</span>';
   bar.append(kk, send, shot);
   const h = document.createElement('p'); h.className = 'sharehead'; h.textContent = '친구·가족에게 보내기';
   const sub = document.createElement('p'); sub.className = 'ftip sharesub';
-  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>사진 저장</b>: 지금 보이는 화면을 그림 한 장으로 저장해요(3D로는 안 열려요).</span>';
+  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>실사 사진 저장</b>: 빛 반사까지 계산해 실제 집 사진처럼 만들어 저장해요(캡처가 아니에요).</span>';
   if (tip && tip.classList.contains('ftip')) tip.remove();
   row.replaceWith(h, bar, sub);
   kk.onclick = () => {
