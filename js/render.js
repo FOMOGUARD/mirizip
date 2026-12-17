@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   RESOLUTIONS, QUALITIES, preset, outputSize, progressPercent, etaSeconds, formatEta,
-  validatePayload, materialPlan, nodeExcluded, createRenderState, watchdog, safeFileName,
+  validatePayload, materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
 } from './render-core.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,12 +27,31 @@ if (matchMedia('(pointer: coarse)').matches) resSel.value = 'w960'; // 모바일
 let payload = null;       // 부모가 준 장면
 let demo = false;
 let state = createRenderState();
+const runGate = createRunGate(); // 취소 뒤 늦게 깨어난 이전 실행이 새 실행을 건드리지 않게
+let activeRunId = 0; // 컨텍스트 손실 리스너는 한 번만 붙으므로 현재 실행 번호를 따로 들고 있는다
 let renderer = null, pathTracer = null, rafId = 0, startedAt = 0, targetSamples = 0;
 let outW = 0, outH = 0, lastSamples = 0;
 
+let lastStatusAt = null;
 function setStatus(msg, isErr = false) {
   statusEl.textContent = msg;
   statusEl.classList.toggle('err', isErr);
+  lastStatusAt = null; // 다음 진행 문구는 바로 알릴 수 있게
+}
+// 진행 중 문구는 1초 간격으로만 바꿔 스크린리더가 매 프레임 읽지 않게 한다(막대는 매 프레임 움직임).
+function setProgressStatus(msg) {
+  const now = performance.now();
+  if (!statusDue(lastStatusAt, now)) return;
+  lastStatusAt = now;
+  statusEl.textContent = msg;
+  statusEl.classList.remove('err');
+}
+function setProgress(pct) {
+  barFill.style.width = pct + '%';
+  barEl.setAttribute('aria-valuenow', String(pct));
+}
+function focusBtn(btn) {
+  if (btn && !btn.hidden && !btn.disabled) btn.focus({ preventScroll: true });
 }
 function post(msg) {
   if (inParent) window.parent.postMessage(msg, location.origin);
@@ -40,6 +59,7 @@ function post(msg) {
 function showIdle(msg) {
   barEl.hidden = true;
   startBtn.hidden = false;
+  startBtn.textContent = '사진 만들기';
   startBtn.disabled = !payload && !demo;
   saveBtn.hidden = true;
   cancelBtn.hidden = true;
@@ -61,6 +81,7 @@ window.addEventListener('message', (e) => {
   payload = d;
   demo = false;
   showIdle('준비됐어요. 크기와 깨끗함을 고르고 "사진 만들기"를 눌러 주세요.');
+  focusBtn(startBtn);
 });
 post({ type: 'mirijip-render-ready' });
 
@@ -69,29 +90,43 @@ setTimeout(() => {
   if (!payload && !inParent) {
     demo = true;
     showIdle('데모 장면이에요. 실기기에서 속도를 재 보세요. (미리집 화면에서 열면 지금 집이 나와요)');
+    focusBtn(startBtn);
   } else if (!payload) {
     setStatus('집 장면을 기다리는 중이에요…');
   }
 }, 1200);
 
 closeBtn.onclick = () => {
+  runGate.invalidate();
+  activeRunId = 0;
   stopRender();
+  state = createRenderState();
   post({ type: 'mirijip-render-closed' });
-  if (!inParent) setStatus('닫을 창이 없어요. 탭을 닫아 주세요.');
+  if (!inParent) showIdle('닫을 창이 없어요. 탭을 닫아 주세요.');
 };
 fastBtn.onclick = () => {
+  runGate.invalidate();
+  activeRunId = 0;
   stopRender();
+  state = createRenderState();
   if (inParent) post({ type: 'mirijip-render-fallback', reason: 'user-chose-fast' });
-  else setStatus('데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.', true);
+  else showIdle('데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.');
 };
 cancelBtn.onclick = () => {
   if (state.to('cancelled')) {
+    runGate.invalidate();
+    activeRunId = 0;
     stopRender();
     state = createRenderState();
     showIdle('그만뒀어요. 다시 만들거나, 빠른 사진으로 저장할 수 있어요.');
+    focusBtn(startBtn);
     post({ type: 'mirijip-render-cancelled' });
   }
 };
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeBtn.click();
+});
 
 // ---------- 장면 준비 ----------
 function sanitize(scene) {
@@ -244,8 +279,11 @@ function stopRender() {
   rafId = 0;
   if (pathTracer) { try { pathTracer.dispose(); } catch (e) { /* 무시 */ } pathTracer = null; }
 }
-function fail(reason, msg) {
+function fail(reason, msg, runId) {
+  if (runId != null && !runGate.isCurrent(runId)) return; // 취소된 이전 실행의 늦은 실패 무시
   if (!state.to('failed')) return;
+  runGate.invalidate();
+  activeRunId = 0;
   stopRender();
   state = createRenderState();
   showIdle(msg || '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할게요.');
@@ -255,6 +293,8 @@ function fail(reason, msg) {
 
 startBtn.onclick = () => {
   if (!payload && !demo) return;
+  const runId = runGate.begin();
+  activeRunId = runId;
   state = createRenderState();
   if (!state.to('preparing')) return;
   startBtn.hidden = true;
@@ -262,14 +302,15 @@ startBtn.onclick = () => {
   cancelBtn.hidden = false;
   resSel.disabled = qSel.disabled = true;
   barEl.hidden = false;
-  barFill.style.width = '0%';
+  setProgress(0);
   setStatus('장면을 준비하고 있어요… (처음엔 조금 걸려요)');
 
   // UI가 먼저 그려진 뒤 무거운 준비를 시작한다.
-  requestAnimationFrame(() => setTimeout(startRender, 30));
+  requestAnimationFrame(() => setTimeout(() => startRender(runId), 30));
 };
 
-async function startRender() {
+async function startRender(runId) {
+  if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 예약 뒤 취소한 경우
   try {
     const cv = $('cv');
     if (!renderer) {
@@ -278,15 +319,15 @@ async function startRender() {
       renderer.toneMappingExposure = 1.12;
       cv.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
-        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할게요.');
+        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할게요.', activeRunId);
       });
     }
     if (!renderer.capabilities.isWebGL2) {
-      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할게요.');
+      fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할게요.', runId);
       return;
     }
     const { scene, camera, aspect } = await buildScene();
-    if (state.state !== 'preparing') return; // 준비 중에 취소한 경우
+    if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 준비 중에 취소/재시작한 경우
     const size = outputSize(preset(RESOLUTIONS, resSel.value).width, aspect);
     outW = size.width;
     outH = size.height;
@@ -306,22 +347,22 @@ async function startRender() {
     targetSamples = preset(QUALITIES, qSel.value).samples;
     startedAt = performance.now();
     lastSamples = 0;
-    if (!state.to('rendering')) return;
+    if (!runGate.isCurrent(runId) || !state.to('rendering')) return;
     setStatus(`사진 만드는 중… 0% (${outW}×${outH})`);
-    loop();
+    loop(runId);
   } catch (err) {
     console.warn(err);
-    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할게요.');
+    fail('exception', '실사 사진을 만들지 못했어요. 빠른 사진으로 저장할게요.', runId);
   }
 }
 
-function loop() {
-  if (state.state !== 'rendering' || !pathTracer) return;
+function loop(runId) {
+  if (!runGate.isCurrent(runId) || state.state !== 'rendering' || !pathTracer) return;
   try {
     pathTracer.renderSample();
   } catch (err) {
     console.warn(err);
-    fail('render-exception');
+    fail('render-exception', undefined, runId);
     return;
   }
   const samples = Math.floor(pathTracer.samples);
@@ -329,24 +370,25 @@ function loop() {
   const now = performance.now();
   const wd = watchdog({ samples, startedAt, now });
   if (wd) {
-    fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할게요. (크기를 줄이면 될 수도 있어요)');
+    fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할게요. (크기를 줄이면 될 수도 있어요)', runId);
     return;
   }
   const pct = progressPercent(samples, targetSamples);
-  barFill.style.width = pct + '%';
+  setProgress(pct);
   const eta = formatEta(etaSeconds(samples, targetSamples, now - startedAt));
-  setStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples})${eta ? ' · ' + eta : ''}`);
+  setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples})${eta ? ' · ' + eta : ''}`);
   if (samples >= targetSamples) {
-    finish();
+    finish(runId);
     return;
   }
-  rafId = requestAnimationFrame(loop);
+  rafId = requestAnimationFrame(() => loop(runId));
 }
 
-function finish() {
-  if (!state.to('done')) return;
+function finish(runId) {
+  if (!runGate.isCurrent(runId) || !state.to('done')) return;
+  activeRunId = 0;
   stopRender();
-  barFill.style.width = '100%';
+  setProgress(100);
   cancelBtn.hidden = true;
   saveBtn.hidden = false;
   startBtn.hidden = false;
@@ -354,6 +396,7 @@ function finish() {
   startBtn.textContent = '다시 만들기';
   resSel.disabled = qSel.disabled = false;
   setStatus('다 됐어요. "이 사진 저장하기"를 눌러 주세요.');
+  focusBtn(saveBtn);
   post({ type: 'mirijip-render-done', width: outW, height: outH, samples: lastSamples });
 }
 

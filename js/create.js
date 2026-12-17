@@ -536,6 +536,7 @@ function assess(house, ms) {
     if (dup.length) out.push(`같은 이름의 방이 두 번 이상 나왔어요: ${dup.join(', ')}. 방 사이 벽이나 이름을 잘못 읽었을 수 있어요.`);
     if (!rooms.some(r => /욕실|화장실/.test(r.name))) out.push('욕실을 찾지 못했어요.');
     if (!rooms.some(r => /거실|침실|안방/.test(r.name))) out.push('거실이나 침실을 찾지 못했어요.');
+    else if (!rooms.some(r => /거실/.test(r.name))) out.push('거실을 찾지 못했어요. 거실이 다른 방과 하나로 합쳐졌을 수 있어요.');
     // 실외기실·발코니는 도면에서 바깥으로 트여 그려지는 일이 많아서(환기 창살) 빼고 봐요
     const open = rooms.filter((r, i) => ms.length && !ms[i] && !/실외기|발코니|복도/.test(r.name));
     if (open.length) out.push(`벽으로 닫히지 않은 것 같은 곳이 있어요: ${open.map(r => r.name).join(', ')}. 벽이나 창문을 놓쳤을 수 있어요.`);
