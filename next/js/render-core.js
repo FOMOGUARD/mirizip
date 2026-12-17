@@ -151,6 +151,30 @@ export function createRenderState() {
   };
 }
 
+// 실행 세대 토큰: 취소·닫기 뒤 늦게 깨어난 이전 실행이 새 실행을 건드리지 못하게 막는다.
+// begin()으로 받은 번호가 현재 세대일 때만 그 실행의 비동기 콜백을 진행시킨다.
+export function createRunGate() {
+  let current = 0;
+  return {
+    begin() {
+      current += 1;
+      return current;
+    },
+    invalidate() {
+      current += 1;
+      return current;
+    },
+    isCurrent(id) {
+      return id !== 0 && id === current;
+    },
+  };
+}
+
+// 진행 상태 문구는 매 프레임 바뀌면 스크린리더가 시끄럽다. 1초 간격으로만 알린다.
+export function statusDue(lastAt, now, intervalMs = 1000) {
+  return lastAt == null || now - lastAt >= intervalMs;
+}
+
 // 워치독 판단: 첫 샘플 지연/전체 시간 초과면 실패로 보고 기존 사진 저장으로 폴백한다.
 export function watchdog({ samples, startedAt, now }) {
   if (samples <= 0 && now - startedAt > FIRST_SAMPLE_TIMEOUT_MS) return 'first-sample-timeout';
