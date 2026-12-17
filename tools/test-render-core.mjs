@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import {
   outputSize, progressPercent, etaSeconds, validatePayload, dedupeSceneImages,
-  materialPlan, nodeExcluded, createRenderState, watchdog, safeFileName,
+  materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
   FIRST_SAMPLE_TIMEOUT_MS,
 } from '../js/render-core.js';
 
@@ -86,6 +86,25 @@ t('createRenderState: 취소 후 전이 차단', () => {
   const s2 = createRenderState();
   s2.to('preparing'); s2.to('rendering');
   assert.equal(s2.to('done'), true);
+});
+
+t('createRunGate: 취소·재시작 뒤 이전 실행 무효화', () => {
+  const gate = createRunGate();
+  const first = gate.begin();
+  assert.equal(gate.isCurrent(first), true);
+  gate.invalidate(); // 취소/닫기
+  assert.equal(gate.isCurrent(first), false); // 늦게 깨어난 이전 실행은 진행 불가
+  const second = gate.begin(); // 곧바로 재시작해도 이전 실행은 여전히 무효
+  assert.equal(gate.isCurrent(first), false);
+  assert.equal(gate.isCurrent(second), true);
+  assert.equal(gate.isCurrent(0), false);
+});
+
+t('statusDue: 진행 문구는 1초 간격으로만 알린다', () => {
+  assert.equal(statusDue(null, 0), true);
+  assert.equal(statusDue(1000, 1500), false);
+  assert.equal(statusDue(1000, 2000), true);
+  assert.equal(statusDue(1000, 2500, 2000), false);
 });
 
 t('watchdog: 첫 샘플 지연/전체 초과', () => {

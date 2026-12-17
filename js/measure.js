@@ -206,6 +206,7 @@ const MirijipMeasure = (() => {
     { re: /드레스|옷방/, label: '드레스룸', max: 12, min: .8 },                           // 보통 2~8㎡
     { re: /알파/, label: '알파룸', max: 15 },                                   // 보통 4~8㎡
     { re: /침실|안방|^방/, label: '침실', max: 40, min: 3.5, closed: true },             // 큰 안방도 25㎡ 안팎
+    { re: /^주방(\/식당)?$/, label: '주방/식당', max: 25, noSide: true },                  // 보통 8~18㎡. 25㎡ 넘으면 거실·침실이 섞인 것(민락 38㎡ 실측, 경고 없이 지나갔어요)
     { re: /발코니/, label: '발코니', max: 30, min: .8 },
   ];
   const SMALL_VS_LIVING = .6;   // 작은 방(현관·욕실 등)이 거실의 60% 이상이면 이상 (정상 샘플은 25% 이하)
@@ -235,7 +236,7 @@ const MirijipMeasure = (() => {
       else if (a != null && R.min && a < R.min) out.push(`${josa(f.name, '이', '가')} ${a.toFixed(1)}㎡로 너무 작게 잡혔어요(보통 ${josa(R.label, '은', '는')} ${R.min}㎡ 위). 벽이나 설비를 잘못 읽었을 수 있어요. 원본과 겹쳐서 확인해 주세요.`);
       else if (R.small && a != null && living && a >= living * SMALL_VS_LIVING) out.push(`${josa(f.name, '이', '가')} 거실만큼 크게 잡혔어요(${a.toFixed(1)}㎡, 거실 ${living.toFixed(1)}㎡). 원본과 겹쳐서 확인해 주세요.`);
       // 벽 없이 이어진 방의 가로·세로는 옆 공간까지 잰 길이라 길 수 있어요: 한 변 검사는 벽으로 닫힌 방만 해요
-      if (!f.open) for (const [ax, full, word] of [['x', W, '가로'], ['y', H, '세로']]) {
+      if (!f.open && !R.noSide) for (const [ax, full, word] of [['x', W, '가로'], ['y', H, '세로']]) {
         const sp = f[ax]; if (!sp) continue;
         const lim = R.small ? Math.max(full * SMALL_SIDE, SMALL_SIDE_MIN) : full * ROOM_SIDE;
         if (sp.len > lim) { out.push(`${f.name}의 ${word}가 ${(sp.len / 1000).toFixed(2)}m로 집 전체 ${word}(${(full / 1000).toFixed(1)}m)의 대부분을 차지해요. 벽을 놓쳤을 수 있어요.`); break; }

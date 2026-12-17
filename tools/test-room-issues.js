@@ -50,6 +50,10 @@ const cases = [
     name: '현관창고가 거실 넓이로 잡힘', want: /현관창고/,
     make: h => { find(h, /현관창고/).areaM2 = 16; return h; },
   },
+  {
+    name: '거실·침실이 주방/식당 하나로 섞임(민락 38㎡ 주방/식당과 같은 모양)', want: /주방\/식당/,
+    make: h => { h.rooms = h.rooms.filter(r => !/거실|^현관$|현관창고/.test(r.name)); const k = find(h, /주방/); k.src = 'geo'; k.areaM2 = null; return h; },
+  },
 ];
 for (const c of cases) {
   const h = c.make(load(base)), is = M.roomIssues(h);

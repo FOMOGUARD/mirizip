@@ -61,5 +61,13 @@ const W = 100, H = 40;
   const ok=res.length===3; if(!ok)fail++;
   console.log(`${ok?'OK  ':'FAIL'} 조각 덩어리 정리 → 방 ${res.length}곳 (${res.map(r=>r.name).join(', ')})`);
 }
+// 8) 작은 짐작 욕실 조각: 큰 방 옆 1.6㎡ 미만 짐작 욕실은 빼고, 홀로 떨어진 작은 욕실·읽은 욕실은 둬요
+//    (2026-12-17 민락: 욕실이 설비 선으로 갈라진 조각과 발코니 안 조각이 욕실 4·5로 나왔어요)
+{
+  const res=[{name:'욕실',area:2.1,guessed:true,box:[0,0,60,80]},{name:'욕실',area:1.2,guessed:true,box:[65,0,110,40]},{name:'발코니1',area:4,box:[0,100,120,140]},{name:'욕실',area:1.2,guessed:true,box:[10,105,50,135]},{name:'욕실',area:1.2,guessed:true,box:[500,500,540,540]},{name:'욕실',area:1.2,box:[130,0,170,40]}];
+  A.dropFragments(res,10);
+  const ok=res.length===4; if(!ok)fail++;
+  console.log(`${ok?'OK  ':'FAIL'} 작은 짐작 욕실 조각 정리 → 방 ${res.length}곳 (${res.map(r=>r.name+' '+r.area).join(', ')})`);
+}
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

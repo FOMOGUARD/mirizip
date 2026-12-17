@@ -371,7 +371,9 @@ const MirijipAuto = (() => {
         while (a1 + 1 < (horiz ? H : W) && at(e, a1 + 1)) a1++;
         a1++;
         const t = a1 - a0;
-        if (t * mmPerPx < 100 || t * mmPerPx > 450) { if (dbg) dbg.push([r, horiz, dir, 'thick', Math.round(t * mmPerPx)]); continue; }
+        // 바깥벽은 도면에서 45cm 넘게 두껍게 그려지기도 해요(의정부고산 외벽 453mm 실측: 상한 450에 3mm 걸려
+        // 거실·침실 창 틈을 못 찾아 벽 닫힘 경고가 떴어요). 56cm까지는 벽 끝으로 봐요.
+        if (t * mmPerPx < 100 || t * mmPerPx > 560) { if (dbg) dbg.push([r, horiz, dir, 'thick', Math.round(t * mmPerPx)]); continue; }
         let s = e + dir, g = 0, hit = false;
         const maxG = 4600 / mmPerPx, inner0 = a0 + 1, inner1 = a1 - 1;
         // 벽 조각이 잘게 나뉘어 끝에 작은 부스러기가 남았으면, 그 부스러기까지 벽으로 보고 넘어가요
@@ -415,9 +417,11 @@ const MirijipAuto = (() => {
         const darkFrac = dk / nn, outFrac = of / nn, frameFrac = fr / nn, stripes = Math.sqrt(pv);
         if (outFrac > .5 && darkFrac < .02) { if (dbg) dbg.push([rect, 'sky', outFrac, darkFrac]); continue; }
         const len = mm(g), ext = sideA >= 2 || sideB >= 2;
-        // 집 안쪽 틈이라도 창틀(회색 선)로 꽉 차 있으면 방과 발코니 사이 창문이에요
-        const kind = !ext ? (frameFrac >= .28 && stripes >= 12 && len >= 1100 ? 'window' : 'door') : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
-        if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1)]);
+        // 집 안쪽 틈이라도 창틀(회색 선)로 꽉 차 있으면 방과 발코니 사이 창문이에요.
+        // 1.3m 넘는 긴 틈이 창틀로 거의 다 차 있으면(고산 침실1 창·침실3 발코니 창 실측 frame .89/.97,
+        // 줄무늬는 9.5/11.4로 기준 미달) 문일 수 없으니 창으로 봐요. 안 그러면 문 길이 초과로 버려져 벽이 뚫려요.
+        const kind = !ext ? ((frameFrac >= .28 && stripes >= 12 && len >= 1100) || (len > 1300 && frameFrac >= .75) ? 'window' : 'door') : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
+        if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1), sideA, sideB, +darkFrac.toFixed(3), +outFrac.toFixed(2)]);
         if (kind === 'door' && len > 1300 && len < 2600) {
           // 문 옆에 얇게 그린 벽 조각이 벽으로 안 잡혀 틈이 넓어진 경우: 틈을 따라 어두운 정도를 보고
           // 가장 길게 트인 곳만 문으로, 나머지 어두운 곳은 벽으로 채워요
@@ -606,10 +610,12 @@ const MirijipAuto = (() => {
     const w = await worker('kor');
     await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
     // 원본·무늬 지운 그림·어두운 글자만 남긴 그림을 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
-    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi)), r3 = await w.recognize(binText(hi, 1, 105, 60)), r4 = await w.recognize(binText(hi, .5, 140, 80));
+    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi)), r3 = await w.recognize(binText(hi, 1, 105, 60)), r4 = await w.recognize(binText(hi, .5, 140, 80)), r5 = await w.recognize(binText(hi, 1.5, 120, 70));
     r4.data.words.forEach(wd => { wd.bbox.x0 *= 2; wd.bbox.x1 *= 2; wd.bbox.y0 *= 2; wd.bbox.y1 *= 2; });   // 절반 그림 좌표를 원본으로 되돌려요
+    r5.data.words.forEach(wd => { wd.bbox.x0 /= 1.5; wd.bbox.x1 /= 1.5; wd.bbox.y0 /= 1.5; wd.bbox.y1 /= 1.5; });
+    // 1.5배로 키운 이진화 그림은 마루 위 작은 글자(민락 현·침실2의 '일2', 기준 JPG 현관)를 더 잘 읽어요(실측).
     // 작은 그림은 한 이름이 두 조각(알 + 파름)으로 읽히기도 해서, 조금 더 멀리 떨어진 조각까지 이어 붙인 것도 함께 봐요
-    const merged = [r1, r2, r3, r4].flatMap(r => mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)));
+    const merged = [r1, r2, r3, r4, r5].flatMap(r => mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)));
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
     const out = [];
     for (const wd of merged) {
@@ -626,6 +632,12 @@ const MirijipAuto = (() => {
       // '실1'처럼 앞 글자가 떨어진 이름은 침실인지 욕실인지 글자만으로 알 수 없어요.
       // 그대로 넘기면 rooms()가 그 방 넓이로 가려요(넓으면 침실, 좁으면 욕실).
       if (!hit && /^실[0-9]?$/.test(t)) { out.push({ name: t, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
+      // '실'이 '일/살'로 뭉개져 읽힌 경우(민락 침실2 '일2')도 같은 힌트로 넘겨요.
+      // '욱일'은 욕실 오독이라 넣지 않아요(고산 부부욕실이 침실로 잡혔어요).
+      if (!hit && /^[힘림즐]?일[0-9]?$/.test(t) && t.length >= 2) { out.push({ name: '실' + (t.match(/[0-9]/) || [''])[0], x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
+      if (!hit && /^살[0-9]$/.test(t)) { out.push({ name: '실' + t[1], x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
+      if (!hit && t === '현') hit = '현관';   // 현관의 '관'이 떨어져 '현'만 읽히는 경우(민락·기준 JPG 실측)
+      if (!hit && t.length <= 5 && (/\/당$/.test(t) || /^.\/식/.test(t))) hit = '주방/식당';   // '망/당'·'푸/식'처럼 앞뒤가 뭉개진 주방/식당
       if (!hit) hit = fuzzyRoom(base);
       if (!hit) continue;
       const num = (t.match(/[0-9]/) || [''])[0];
@@ -640,7 +652,7 @@ const MirijipAuto = (() => {
   function fixKo(t) {
     t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩칭]/, '침').replace(/장고$/, '창고').replace(/벌고니|바크니|벌코니|발고니/g, '발코니');
     // 마루 무늬 위 작은 글자에서 자주 나오는 오독 (민락·소사벌 이미지 실측): 힘일/림살→침실, 주망/주밍→주방, 현곤→현관, 빌코니→발코니
-    t = t.replace(/^[힘림즐](일|살|실)/, '침실').replace(/^주[망밍]/, '주방').replace(/^현곤/, '현관').replace(/^빌코니/, '발코니').replace(/씨당$/, '식당');
+    t = t.replace(/^[힘림즐](일|살|실)/, '침실').replace(/^주[망밍명]/, '주방').replace(/^현곤/, '현관').replace(/^빌코니/, '발코니').replace(/[씨시]당$/, '식당').replace(/\/딩$/, '/당').replace(/^거일/, '거실');
     if (/^거실?$/.test(t) || t === '거슬') t = '거실';
     if (/^드?레?스?룸$/.test(t) && t.length >= 2) t = '드레스룸';
     if (/^알?[파퍼][룸름롬]$/.test(t)) t = '알파룸';
@@ -853,7 +865,9 @@ const MirijipAuto = (() => {
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx < 1650 && area < 5 && (c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx)) name = '발코니';   // 집 가장자리의 좁고 긴 곳
         else if (area >= 2) {
-          name = '방';
+          // 이름 못 읽은 큰 방(6㎡ 이상, 조리대·욕실 설비 없음)은 침실일 때가 대부분이에요
+          // (민락 침실2·3, 고산 침실1·2(6.43㎡)가 '방 1·2'로만 나왔어요). 거실은 보통 주방과 트여 있어 위에서 잡혀요.
+          name = area >= 6 ? '침실' : '방';
           // 이름표 없이 X로만 그려진 실외기실(의정부고산 59B 왼쪽 칸, 약 4.9㎡): 집 가장자리에 있고
           // 바닥이 목재색(따뜻함 큼)이 아니라 흰색·회색이면 실외기실로 짐작해요. 이미 읽은 실외기실이 있으면 안 해요.
           const edge = c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx;
@@ -863,8 +877,11 @@ const MirijipAuto = (() => {
             if (n && warm / n < 12 && sat / n < 25) name = '실외기실';
           }
         }
-        // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리)
-        if ((name === '발코니' || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
+        // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리).
+        // 다만 깊이 1.4m 이하의 얕은 가장자리 칸은 발코니예요(기준 JPG 발코니 1.09m 깊이가 거실 문 때문에
+        // 다용도실로 바뀌었어요). 다용도실은 세탁기가 들어가야 해서 그보다 깊어요.
+        const minDim = Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx;
+        if (((name === '발코니' && minDim > 1400) || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
         if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1], cid: c.id });
       }
     }
@@ -878,8 +895,17 @@ const MirijipAuto = (() => {
       // 작은 조각을 '주방·거실'로 짐작했는데 읽은 거실·주방이 따로 있으면 그 조각은 중복이에요 (청주 이미지 실측 2.4㎡ 조각)
       else if (r.guessed && r.name === '주방·거실' && r.area > 0 && r.area < 5 && res.some(q => !q.guessed && /거실|주방/.test(q.name))) res.splice(i, 1);
     }
-    // 번호 없는 침실('실'로만 읽힌 경우)에 빈 번호 붙이기: 침실1·2가 있으면 침실3으로
-    for (const r of res) if (r.name === '침실' && res.some(q => /^침실\d$/.test(q.name))) { for (let k = 1; k < 6; k++) if (!res.some(q => q.name === '침실' + k)) { r.name = '침실' + k; break; } }
+    // 욕실 과다 짐작 정리: 한 집에 욕실이 4곳 넘게 나올 일은 드물어요(민락에서 설비 오인식으로 5곳).
+    // 읽은 이름은 두고, 가장 작은 짐작 욕실(2.5㎡ 미만)부터 빼서 3곳까지만 남겨요.
+    while (res.filter(r => /^욕실/.test(r.name)).length > 3) {
+      const cand = res.filter(r => r.guessed && r.name === '욕실' && r.area > 0 && r.area < 2.5).sort((a, b) => a.area - b.area)[0];
+      if (!cand) break;
+      res.splice(res.indexOf(cand), 1);
+    }
+    // 번호 없는 침실('실'로만 읽혔거나 크게 짐작한 경우)에 빈 번호 붙이기: 넓은 쪽부터, 침실1·3이 있으면 침실2로.
+    // 번호 있는 침실이 없고 번호 없는 침실이 여럿이면 넓은 쪽부터 1·2·3으로 구분해요.
+    const bedPlain = res.filter(r => r.name === '침실').sort((a, b) => (b.area || 0) - (a.area || 0));
+    if (bedPlain.length > 1 || res.some(q => /^침실\d$/.test(q.name))) for (const r of bedPlain) { for (let k = 1; k < 7; k++) if (!res.some(q => q.name === '침실' + k)) { r.name = '침실' + k; break; } }
     // 짐작한 욕실에 번호 붙이기: 읽은 이름에 욕실1이 있으면 욕실2로
     for (const r of res) if (r.guessed && r.name === '욕실') { for (let k = 1; k < 5; k++) if (!res.some(q => q.name === '욕실' + k)) { if (res.some(q => /^욕실\d$/.test(q.name))) r.name = '욕실' + k; break; } }
     // 같은 이름은 번호를 붙여 구분해요
@@ -946,6 +972,9 @@ const MirijipAuto = (() => {
     const near = (a, b) => a.box && b.box && a.box[0] - gap < b.box[2] && b.box[0] - gap < a.box[2] && a.box[1] - gap < b.box[3] && b.box[1] - gap < a.box[3];
     for (let i = res.length - 1; i >= 0; i--) {
       const r = res[i];
+      // 작은 짐작 욕실(1.6㎡ 미만)이 큰 방 바로 옆에 있으면 설비 선으로 갈라진 조각이에요
+      // (민락: 실제 욕실이 둘로 갈라진 1.19㎡ 조각과 발코니 안 1.17㎡ 조각이 욕실 4·5로 나왔어요)
+      if (r.guessed && r.name === '욕실' && r.area > 0 && r.area < 1.6 && res.some(q => q !== r && q.area >= 2 && near(r, q))) { res.splice(i, 1); continue; }
       if (!r.guessed || (r.name !== '방' && r.name !== '발코니') || !(r.area > 0 && r.area < 2)) continue;
       const big = res.some(q => q !== r && q.area >= 2 && near(r, q) && (r.name === '방' ? !q.guessed : base(q.name) === '발코니'));
       if (big) res.splice(i, 1);
