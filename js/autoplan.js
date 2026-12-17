@@ -819,6 +819,7 @@ const MirijipAuto = (() => {
       const proper = names.filter(n => !/^실\d?$/.test(n.name));
       let useNames = proper.length ? proper : [...new Map(names.map(n => { const nm = (area >= 4.5 ? '침실' : '욕실') + n.name.slice(1); return [nm, { ...n, name: nm }]; })).values()];
       if (useNames.some(n => /\d$/.test(n.name))) useNames = useNames.filter(n => /\d$/.test(n.name) || !useNames.some(q => q.name.startsWith(n.name) && q !== n));   // '실'과 '실3'이 같은 방에 있으면 번호 있는 쪽만
+      useNames = [...new Map(useNames.map(n => [n.name, n])).values()];   // 같은 덩어리에서 같은 이름을 두 번 읽으면 한 번만 (이미지에서 '주방/식당'이 두 번 나온 실측)
       // 덩어리 안에서 가장 넓게 트인 곳을 이름표 자리로 써요
       let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
@@ -856,6 +857,8 @@ const MirijipAuto = (() => {
     for (let i = res.length - 1; i >= 0; i--) {
       const r = res[i], wet = r.name === '욕실';   // 변기·욕조가 있는 칸은 옆 방 이름이 가까워도 욕실로 남겨요
       if (r.guessed && r.name !== '실외기실' && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR && (!wet || /욕실|화장실/.test(q.name)))) res.splice(i, 1);
+      // 작은 조각을 '주방·거실'로 짐작했는데 읽은 거실·주방이 따로 있으면 그 조각은 중복이에요 (청주 이미지 실측 2.4㎡ 조각)
+      else if (r.guessed && r.name === '주방·거실' && r.area > 0 && r.area < 5 && res.some(q => !q.guessed && /거실|주방/.test(q.name))) res.splice(i, 1);
     }
     // 번호 없는 침실('실'로만 읽힌 경우)에 빈 번호 붙이기: 침실1·2가 있으면 침실3으로
     for (const r of res) if (r.name === '침실' && res.some(q => /^침실\d$/.test(q.name))) { for (let k = 1; k < 6; k++) if (!res.some(q => q.name === '침실' + k)) { r.name = '침실' + k; break; } }

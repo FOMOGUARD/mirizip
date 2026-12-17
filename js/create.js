@@ -262,6 +262,7 @@ async function runAuto(userCrop) {
     prog(0, 'run'); await tick();
     // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
     let wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
+    const wideCrop = { ...S.crop };
     await makeImages(wide ? WIDE_MAX : HI_MAX);
     if (!userCrop && wide) {
       // 페이지 전체(펼침면 PDF·캡처 이미지): 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요.
@@ -277,6 +278,21 @@ async function runAuto(userCrop) {
     let sc = { ok: false };
     try { sc = await scaleRead(); } catch (e) { console.warn(e); }
     if (!alive()) return;
+    if (!sc.ok && !S.page && !userCrop && !wide && wideCrop.w * wideCrop.h > S.src.width * S.src.height * .3) {
+      // 이미지 여백 25%는 치수 숫자를 넣기 위한 것이지만, 옆 표·큰 제목까지 들어오면 숫자 읽기가 통째로 실패해요
+      // (의정부고산 전체 페이지 이미지 실측: 숫자 0개). 여백을 4%로 좁혀 한 번 더 읽고, 그래도 안 되면 원래 여백으로 돌아가요.
+      const keepCrop = { ...S.crop };
+      S.crop = { ...wideCrop }; await makeImages(WIDE_MAX);
+      const pk2 = planPick();
+      if (pk2.box && cropTo(pk2.box, .04)) {
+        await makeImages(HI_MAX); if (!alive()) return;
+        let sc2 = { ok: false };
+        try { sc2 = await scaleRead(); } catch (e) { console.warn(e); }
+        if (!alive()) return;
+        if (sc2.ok) { sc = sc2; draw(); }
+        else { S.crop = keepCrop; await makeImages(HI_MAX); if (!alive()) return; draw(); }
+      } else { S.crop = keepCrop; await makeImages(HI_MAX); if (!alive()) return; draw(); }
+    }
     if (sc.ok && sc.region && !planCropped) {
       // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
       // 숫자를 일부만 읽어도 집이 잘리지 않게, 집 벽 덩어리가 있는 곳까지 꼭 포함해요
@@ -374,7 +390,7 @@ function askCrop(why) {
 }
 // 숫자 읽기. PDF는 그대로예요. 이미지는 늘린 그림이 흐려서 가는 눈금을 놓칠 수 있어,
 // 원래 크기로도 한 번 더 읽어 보고 숫자가 더 많이 맞는 쪽을 써요.
-const IMG_TICK = { dark: 160 };   // 이미지의 치수 눈금은 흐려서 회색으로 보여요: 조금 더 밝은 선까지 눈금으로 봐요
+const IMG_TICK = { dark: 160, tick: .9 };   // 이미지의 치수 눈금은 흐리고 짧아요(숫자 키와 비슷): 회색 선까지, 짧은 눈금도 눈금으로 봐요. 실측: 기준 JPG 전체 페이지에서 눈금 길이 기준 1.4면 구간 눈금을 놓쳐 전체 폭으로 잡혔고 .9에서 자동 축척이 됐어요
 async function scaleRead() {
   if (S.page) return MirijipAuto.readScale(S.hi);
   const a = await MirijipAuto.readScale(S.hi, null, IMG_TICK);
