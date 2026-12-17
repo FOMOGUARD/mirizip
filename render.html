@@ -57,19 +57,23 @@
     </div>
   </div>
 </div>
+<script src="js/render-mailbox.js?v=20261217-render5"></script>
 <script>
   // 모듈(CDN)이 아직 안 왔어도 닫기·빠른 사진은 바로 눌리게 먼저 연결한다.
   // 모듈이 뜨면 js/render.js가 onclick을 덮어써서 렌더 중단까지 함께 처리한다.
   (function () {
     var inParent = window.parent !== window;
+    var job = new URLSearchParams(location.search).get('job') || '';
     var status = document.getElementById('status');
+    function signal(type, extra) {
+      return !!(inParent && job && window.MirijipRenderMailbox &&
+        window.MirijipRenderMailbox.putAction(job, type, extra));
+    }
     document.getElementById('closeBtn').onclick = function () {
-      if (inParent) window.parent.postMessage({ type: 'mirijip-render-closed' }, location.origin);
-      else status.textContent = '닫을 창이 없어요. 탭을 닫아 주세요.';
+      if (!signal('mirijip-render-closed')) status.textContent = '닫을 창이 없어요. 탭을 닫아 주세요.';
     };
     document.getElementById('fastBtn').onclick = function () {
-      if (inParent) window.parent.postMessage({ type: 'mirijip-render-fallback', reason: 'user-chose-fast' }, location.origin);
-      else status.textContent = '데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.';
+      if (!signal('mirijip-render-fallback', { reason: 'user-chose-fast' })) status.textContent = '데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.';
     };
   })();
   // CDN 모듈 로딩이 실패하면 화면이 멈춘 것처럼 보이지 않게 안내하고, 부모가 있으면 폴백을 요청한다.
@@ -80,6 +84,6 @@
     s.classList.add('err');
   }, 12000);
 </script>
-<script type="module" src="js/render.js?v=20261217-render4"></script>
+<script type="module" src="js/render.js?v=20261217-render5"></script>
 </body>
 </html>

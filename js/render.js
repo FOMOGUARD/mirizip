@@ -1,10 +1,11 @@
 // 미리집 실사 렌더 분리 모듈 (render.html 전용)
 // - 본체 viewer(three r147 전역 스크립트)와 버전이 달라 iframe 안에서 three 0.163 모듈로 따로 돈다.
-// - 부모(viewer)가 postMessage로 장면 JSON(scene.toJSON) + 카메라를 넘기면, 가구 크기·배치 그대로
+// - 부모(viewer)가 IndexedDB 전달함에 저장한 장면 JSON(scene.toJSON) + 카메라를 작업 번호로 읽어, 가구 크기·배치 그대로
 //   패스 트레이싱으로 빛만 다시 계산한다. AI 보정 없음.
 // - 실패/미지원/시간 초과면 부모에게 알려 기존 "사진처럼 저장"(고해상도 캡처)으로 폴백한다.
 // - 부모 없이 직접 열면 데모 장면으로 동작한다(실기기 속도 측정용).
 import * as THREE from 'three';
+import './render-mailbox.js';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   RESOLUTIONS, QUALITIES, preset, outputSize, progressPercent, etaSeconds, formatEta,
@@ -16,6 +17,8 @@ const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
 const startBtn = $('startBtn'), saveBtn = $('saveBtn'), cancelBtn = $('cancelBtn');
 const fastBtn = $('fastBtn'), closeBtn = $('closeBtn'), resSel = $('resSel'), qSel = $('qSel');
 const inParent = window.parent !== window;
+const jobToken = new URLSearchParams(location.search).get('job') || '';
+const mailbox = window.MirijipRenderMailbox;
 window.__renderBooted = true;
 
 for (const r of RESOLUTIONS) resSel.add(new Option(r.label, r.id));
@@ -54,7 +57,8 @@ function focusBtn(btn) {
   if (btn && !btn.hidden && !btn.disabled) btn.focus({ preventScroll: true });
 }
 function post(msg) {
-  if (inParent) window.parent.postMessage(msg, location.origin);
+  // 부모와의 신호도 postMessage 없이 전달함(localStorage)에 남겨요.
+  if (inParent && jobToken && mailbox) mailbox.putAction(jobToken, msg.type, msg);
 }
 function showIdle(msg, startLabel) {
   barEl.hidden = true;
@@ -67,19 +71,18 @@ function showIdle(msg, startLabel) {
   if (msg) setStatus(msg);
 }
 
-// ---------- 부모와 통신 ----------
-window.addEventListener('message', (e) => {
-  if (e.origin !== location.origin || e.source !== window.parent) return;
-  const d = e.data || {};
-  if (d.type !== 'mirijip-render') return;
+// ---------- 부모와 통신 (IndexedDB 전달함) ----------
+function acceptPayload(d) {
   const v = validatePayload(d);
   if (!v.ok) {
     showIdle('장면을 불러오지 못했어요. 빠른 사진으로 저장하거나 닫아 주세요.');
     statusEl.classList.add('err');
     focusBtn(fastBtn);
+    post({ type: 'mirijip-render-ready' });
     return;
   }
   payload = d;
+  post({ type: 'mirijip-render-ready' });
   demo = false;
   if (new URLSearchParams(location.search).has('preview')) {
     showIdle('미리보기예요. (실사 렌더 아님)');
@@ -108,12 +111,28 @@ window.addEventListener('message', (e) => {
     ? '실사 사진을 바로 만들기 시작해요. 전체보기에서 눌렀어도 가구 중심 방 안 눈높이 구도로 바꿔 찍어요.'
     : '실사 사진을 바로 만들기 시작해요. 화면 캡처가 아니라 빛 반사까지 계산하는 중이에요.');
   setTimeout(() => { if (!startBtn.disabled && !startBtn.hidden) startBtn.click(); }, 60);
-});
-post({ type: 'mirijip-render-ready' });
+}
+async function loadPayloadFromMailbox() {
+  if (!jobToken) return;
+  // 부모가 저장을 마친 뒤 iframe을 열지만, iOS에서 저장 반영이 늦을 수 있어 잠깐 다시 읽어요.
+  for (let i = 0; i < 40 && !payload; i++) {
+    try {
+      const d = mailbox ? await mailbox.getPayload(jobToken) : null;
+      if (d) { acceptPayload(d); return; }
+    } catch (e) { console.warn('render mailbox read fail', e && e.name, e && e.message); }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (!payload) {
+    showIdle('집 장면을 불러오지 못했어요. 빠른 캡처 사진으로 저장하거나 닫아 주세요.');
+    statusEl.classList.add('err');
+    focusBtn(fastBtn);
+  }
+}
+loadPayloadFromMailbox();
 
 // 부모 없이 직접 열었거나 1.2초 안에 장면이 안 오면 데모 장면(속도 측정용)으로 연다.
 setTimeout(() => {
-  if (!payload && !inParent) {
+  if (!payload && !inParent && !jobToken) {
     demo = true;
     showIdle('데모 장면이에요. 실기기에서 속도를 재 보세요. (미리집 화면에서 열면 지금 집이 나와요)');
     focusBtn(startBtn);

@@ -2327,15 +2327,21 @@ async function savePhotoFast() {
   }
 }
 // --- 실사 렌더(패스 트레이싱) 분리 모듈 연결 ---
-// 사진 버튼을 누르면 render.html(iframe, three 0.163)을 열고 지금 장면을 그대로 넘겨요.
+// 사진 버튼을 누르면 지금 장면을 IndexedDB 전달함에 먼저 저장하고 render.html(iframe, three 0.163)을 열어요.
+// iOS Safari에서 큰 장면을 postMessage로 넘기면 실패할 수 있어 장면 전달에 postMessage를 쓰지 않아요.
 // 가구 크기·배치는 장면 JSON 그대로라 정확도가 유지되고, AI 보정은 쓰지 않아요.
-// 실패·미지원·시간 초과면 기존 빠른 사진 저장(savePhotoFast)으로 자동 폴백해요.
 let renderFrame = null, renderReadyTimer = 0, renderOverlay = null;
-function closeRender() {
+let renderJob = null, renderActionTimer = 0, renderActionSeq = '';
+function closeRender(clearJob = true) {
   if (renderFrame) { renderFrame.remove(); renderFrame = null; }
   if (renderOverlay) { renderOverlay.remove(); renderOverlay = null; }
   clearTimeout(renderReadyTimer);
-  window.removeEventListener('message', onRenderMsg);
+  clearInterval(renderActionTimer);
+  window.removeEventListener('storage', onRenderStorage);
+  if (clearJob && renderJob && window.MirijipRenderMailbox) {
+    MirijipRenderMailbox.clear(renderJob).catch(() => {});
+  }
+  renderJob = null; renderActionSeq = '';
 }
 // 실사 렌더를 못 불러오면 캡처로 몰래 저장하지 않아요. 이유를 보여주고 사용자가 고르게 해요.
 function renderFailedUI(msg) {
@@ -2358,7 +2364,7 @@ function renderFailedUI(msg) {
   document.body.appendChild(o); renderOverlay = o;
   o.querySelector('[data-a="retry"]').focus();
 }
-function renderPayload() {
+function renderPayload(opts = {}) {
   // 사진에 나오면 안 되는 것(이름표·치수·측정·아바타·선택 테두리·문 열림 표시)을 잠깐 숨기고 복제해요.
   showAll(); // 1·3인칭에서 카메라를 가려 잠깐 숨긴 벽을 되돌려요 (안 그러면 벽이 빠진 사진이 돼요)
   const hidden = [];
@@ -2425,9 +2431,18 @@ function renderPayload() {
     json.textures.forEach((t) => { if (t && remap.has(t.image)) t.image = remap.get(t.image); });
     json.images = imgs;
   }
+  if (opts.lite) {
+    // 저장 공간/메모리가 부족한 기기용 가벼운 장면: 그림 텍스처(dataURL)만 빼고
+    // 가구 크기·배치·색은 그대로 둬요. 실사 렌더 자체는 계속할 수 있어요.
+    delete json.images; delete json.textures;
+    (json.materials || []).forEach((m) => {
+      if (!m) return;
+      Object.keys(m).forEach((k) => { if (k === 'map' || /Map$/.test(k)) delete m[k]; });
+    });
+  }
   camera.updateMatrixWorld();
   const cur = serF(), L = getL().find((o) => o.items === cur);
-  // toJSON 결과에 함수 같은 복제 불가능한 값이 섞이면 postMessage가 통째로 실패해요.
+  // toJSON 결과에 함수 같은 값이 섞이면 저장/복원이 실패해요.
   // JSON 왕복으로 순수 데이터만 남겨요.
   return JSON.parse(JSON.stringify({
     type: 'mirijip-render', v: 1, scene: json,
@@ -2455,14 +2470,14 @@ function renderPayload() {
     },
   }));
 }
-function onRenderMsg(e) {
-  if (e.origin !== location.origin || !renderFrame || e.source !== renderFrame.contentWindow) return;
-  const d = e.data || {};
+function onRenderAction() {
+  if (!renderJob || !window.MirijipRenderMailbox) return;
+  const d = MirijipRenderMailbox.getAction(renderJob);
+  if (!d || !d.type || d.seq === renderActionSeq) return;
+  renderActionSeq = d.seq || '';
   if (d.type === 'mirijip-render-ready') {
     clearTimeout(renderReadyTimer);
-    try { renderFrame.contentWindow.postMessage(renderPayload(), location.origin); }
-    catch (err) { console.warn('renderPayload fail', err && err.name, err && err.message); renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.'); }
-  } else if (d.type === 'mirijip-render-failed' || d.type === 'mirijip-render-fallback') {
+  } else if (d.type === 'mirijip-render-fallback') {
     closeRender();
     lMsg('고르신 대로 빠른 캡처 사진으로 저장할게요.');
     savePhotoFast();
@@ -2471,18 +2486,44 @@ function onRenderMsg(e) {
   }
   // done/cancelled는 iframe 안에서 처리해요 (저장 버튼·다시 만들기). 닫기는 사용자가 눌러요.
 }
-function openRender() {
+function onRenderStorage(e) {
+  if (!renderJob || !window.MirijipRenderMailbox) return;
+  if (e.key === MirijipRenderMailbox.ACTION_PREFIX + renderJob) onRenderAction();
+}
+async function openRender() {
   if (typeof mjT === 'function') mjT('save_photo_render');
   closeRender();
+  if (!window.MirijipRenderMailbox) {
+    renderFailedUI('실사 렌더 전달 파일을 불러오지 못했어요.');
+    return;
+  }
+  const job = MirijipRenderMailbox.makeToken();
+  renderJob = job;
+  try {
+    await MirijipRenderMailbox.cleanupOld();
+    try {
+      await MirijipRenderMailbox.putPayload(job, renderPayload());
+    } catch (firstErr) {
+      // iOS에서 큰 텍스처 장면 저장이 막히면, 그림만 뺀 가벼운 장면으로 한 번 더 시도해요.
+      console.warn('render payload full fail, retry lite', firstErr && firstErr.name, firstErr && firstErr.message);
+      await MirijipRenderMailbox.putPayload(job, renderPayload({ lite: true }));
+    }
+  } catch (err) {
+    console.warn('renderPayload fail', err && err.name, err && err.message);
+    renderFailedUI('지금 집 장면을 실사 렌더로 넘기지 못했어요.');
+    return;
+  }
+  if (renderJob !== job) return; // 저장하는 사이 닫혔으면 열지 않아요
   const f = document.createElement('iframe');
-  f.src = 'render.html?v=20261217-render4';
+  f.src = 'render.html?v=20261217-render5&job=' + encodeURIComponent(job);
   f.title = '실사 사진으로 저장하기';
   f.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:60;background:#171310';
   document.body.appendChild(f);
   renderFrame = f;
-  window.addEventListener('message', onRenderMsg);
-  // CDN 모듈 로딩 실패 등으로 20초 안에 준비 신호가 없으면 기존 사진 저장으로 폴백해요.
-  renderReadyTimer = setTimeout(() => renderFailedUI('인터넷 연결이 느리거나 렌더 파일을 불러오지 못했어요.'), 20000);
+  window.addEventListener('storage', onRenderStorage);
+  renderActionTimer = setInterval(onRenderAction, 250);
+  // CDN 모듈 로딩 실패 등으로 25초 안에 준비 신호가 없으면 안내 화면을 보여줘요.
+  renderReadyTimer = setTimeout(() => renderFailedUI('인터넷 연결이 느리거나 렌더 파일을 불러오지 못했어요.'), 25000);
 }
 $('shotBtn').onclick = openRender;
 
