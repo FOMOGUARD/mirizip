@@ -488,6 +488,30 @@ windows.forEach(w => {
     const hm = Math.min(HEAD - .25, Math.max(sill + .25, (sill + HEAD) / 2));
     box(seg(k % 2 ? a + 50 : b - 60, k % 2 ? a + 60 : b - 50, lane[0] - 12, lane[0]), hm - .07, hm + .07, M.handle, upper, false);
   }
+  // 넓은 창(거실 등)에는 속커튼을 양쪽에 모아 달아요: 자연광이 부드럽게 번져 실제 집처럼 보여요.
+  // 전체보기에서는 창틀과 함께 숨겨져(upper) 도면이 가려지지 않아요.
+  if (L >= 1500 && sill < .7) {
+    const inSign = horiz ? (CY > (r[1] + r[3]) / 2 ? 1 : -1) : (CX > (r[0] + r[2]) / 2 ? 1 : -1);
+    const off = (T / 2 + 130) / 1000; // 벽 안쪽으로 13cm 띄워요
+    const cxm = wx((r[0] + r[2]) / 2), czm = wz((r[1] + r[3]) / 2), Lm = L / 1000;
+    const rodY = Math.min(H - .06, HEAD + .07);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, Lm + .24, 12), M.handle);
+    rod.position.set(horiz ? cxm : cxm + inSign * off, rodY, horiz ? czm + inSign * off : czm);
+    rod.rotation.z = horiz ? Math.PI / 2 : 0; rod.rotation.x = horiz ? 0 : Math.PI / 2; upper.add(rod);
+    const sheer = new THREE.MeshStandardMaterial({ color: 0xfdfaf2, roughness: .95, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false });
+    [-1, 1].forEach(sd => {
+      const pw = Lm * .24, ph = rodY - .03;
+      const geo = new THREE.PlaneGeometry(pw, ph, 28, 1);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) / pw * Math.PI * 9) * .045);
+      geo.computeVertexNormals();
+      const panel = new THREE.Mesh(geo, sheer);
+      const along = sd * (Lm / 2 - pw / 2 + .04);
+      panel.position.set(horiz ? cxm + along : cxm + inSign * off, ph / 2 + .02, horiz ? czm + inSign * off : czm + along);
+      if (!horiz) panel.rotation.y = Math.PI / 2;
+      panel.renderOrder = 3; upper.add(panel);
+    });
+  }
 });
 
 // ---------- 문: 문틀과 문 위 벽 ----------
@@ -1262,6 +1286,7 @@ const FTYPES = {
   tvset: { cat: 1, n: 'TV (스탠드)', m: 'tvset', w: 145, d: 30, h: 95, c: 0x222326 }, rug: { cat: 1, n: '러그·카펫', m: 'rug', w: 200, d: 140, h: 1, c: 0xd9cfc0 },
   recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x4b4d52 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b },
   lamp: { cat: 1, n: '스탠드 조명', m: 'lamp', w: 40, d: 40, h: 160, c: 0xf3efe6 }, plant: { cat: 1, n: '화분', m: 'plant', w: 45, d: 45, h: 120, c: 0x5f8a58 },
+  art: { cat: 1, n: '액자·벽그림', m: 'art', w: 80, d: 6, h: 110, c: 0xe8e0d0 },
   xtree: { cat: 1, n: '크리스마스 트리', m: 'xtree', w: 90, d: 90, h: 180, c: 0x1e4d2a },
   fridge1: { cat: 2, n: '일반 냉장고(위아래)', m: 'fridge1', w: 70, d: 75, h: 180, c: 0xdfe2e5 }, fridge: { cat: 2, n: '양문형 냉장고', m: 'fridge', w: 91, d: 93, h: 180, c: 0xdfe2e5 },
   fridge4: { cat: 2, n: '4도어 냉장고', m: 'fridge4', w: 91, d: 93, h: 185, c: 0xdfe2e5 }, kimchi: { cat: 2, n: '김치냉장고(스탠드)', m: 'fridge4', w: 80, d: 80, h: 185, c: 0xe6e2dc },
@@ -1307,11 +1332,35 @@ const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f1ec'; x.fi
 const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#e8dcc8'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 46; i++) { const y = Math.random() * h; x.strokeStyle = `rgba(140,105,70,${.12 + Math.random() * .22})`; x.lineWidth = .6 + Math.random() * 1.6;
     x.beginPath(); x.moveTo(0, y); for (let px = 0; px <= w; px += 16) x.lineTo(px, y + Math.sin(px * .05 + i) * 2.2); x.stroke(); } }, [1, 1]);
-const RUG_TEX = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#efe7da'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(150,130,105,${Math.random() * .14})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
-  x.strokeStyle = 'rgba(164,120,84,.55)'; x.lineWidth = 5; x.strokeRect(14, 14, w - 28, h - 28);
-  x.strokeStyle = 'rgba(138,154,123,.5)'; x.lineWidth = 2; x.strokeRect(28, 28, w - 56, h - 56);
-  x.fillStyle = 'rgba(164,120,84,.35)'; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.save(); x.translate(48 + i * 23, 48 + j * 23); x.rotate(Math.PI / 4); x.fillRect(-3, -3, 6, 6); x.restore(); } }, [1, 1]);
+const RUG_TEX = canvasTex(512, 384, (x, w, h) => { x.fillStyle = '#e9e2d4'; x.fillRect(0, 0, w, h);
+  const tri = (pts, c) => { x.fillStyle = c; x.beginPath(); pts.forEach(([px, py], i) => i ? x.lineTo(px * w, py * h) : x.moveTo(px * w, py * h)); x.closePath(); x.fill(); };
+  tri([[0,1],[.34,.28],[.52,1]], '#4a4d55'); tri([[.34,.28],[.58,.62],[.52,1]], '#d9a13b');
+  tri([[.58,.62],[.86,.18],[1,.72],[.72,1],[.52,1]], '#8d929c'); tri([[.86,.18],[1,0],[1,.72]], '#e5ddcb');
+  tri([[0,0],[.3,0],[.34,.28],[0,.62]], '#c9c2b2'); tri([[.3,0],[.62,0],[.58,.62],[.34,.28]], '#f0e9da');
+  tri([[.62,0],[.86,.18],[.58,.62]], '#5d6068'); tri([[0,.62],[.34,.28],[0,1]], '#d9a13b');
+  x.strokeStyle = 'rgba(90,80,65,.35)'; x.lineWidth = 2;
+  for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(0, i * h / 25); x.lineTo(w, i * h / 25 + 14); x.stroke(); }
+  for (let i = 0; i < 5200; i++) { x.fillStyle = `rgba(90,75,55,${Math.random() * .1})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } }, [1, 1]);
+// TV 화면: 산·들판 풍경이 켜진 화면 (검은 화면보다 실제 집 사진처럼 보여요)
+const TV_TEX = canvasTex(512, 288, (x, w, h) => {
+  const sky = x.createLinearGradient(0, 0, 0, h * .62); sky.addColorStop(0, '#7fb2dd'); sky.addColorStop(.7, '#d9e9f4'); sky.addColorStop(1, '#f4e8d2');
+  x.fillStyle = sky; x.fillRect(0, 0, w, h);
+  const mtn = (base, peak, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, base);
+    [[.14,peak+.1],[.3,peak],[.45,peak+.16],[.62,peak+.02],[.78,peak+.14],[1,peak+.06]].forEach(([px,py]) => x.lineTo(px*w, py*h));
+    x.lineTo(w, base); x.closePath(); x.fill(); };
+  mtn(h*.66, h*.2, '#8d7d95'); mtn(h*.72, h*.34, '#6d6a7d');
+  x.fillStyle = 'rgba(255,255,255,.85)';
+  [[.3,.2],[.62,.36]].forEach(([px,py]) => { x.beginPath(); x.moveTo(px*w-26, py*h+16); x.lineTo(px*w, py*h-4); x.lineTo(px*w+30, py*h+18); x.lineTo(px*w+8, py*h+12); x.lineTo(px*w-6, py*h+20); x.closePath(); x.fill(); });
+  const field = x.createLinearGradient(0, h*.62, 0, h); field.addColorStop(0, '#c8a34e'); field.addColorStop(1, '#8f7a34');
+  x.fillStyle = field; x.beginPath(); x.moveTo(0, h*.72); x.quadraticCurveTo(w*.5, h*.58, w, h*.7); x.lineTo(w, h); x.lineTo(0, h); x.closePath(); x.fill();
+  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(70,60,25,${Math.random()*.25})`; x.fillRect(Math.random()*w, h*.68+Math.random()*h*.3, 3, 2); }
+}, [1, 1]);
+// 액자 그림: 추상 아치·붓결
+const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#d9a13b'; x.beginPath(); x.arc(w*.62, h*.42, w*.26, Math.PI, 0); x.lineTo(w*.88, h*.78); x.lineTo(w*.36, h*.78); x.closePath(); x.fill();
+  x.fillStyle = 'rgba(125,148,168,.75)'; x.beginPath(); x.ellipse(w*.36, h*.34, w*.24, h*.1, -.5, 0, 7); x.fill();
+  x.strokeStyle = 'rgba(70,60,45,.6)'; x.lineWidth = 3; x.beginPath(); x.moveTo(w*.18, h*.86); x.quadraticCurveTo(w*.5, h*.74, w*.84, h*.88); x.stroke();
+}, [1, 1]);
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const main = new THREE.MeshStandardMaterial({ color: col, roughness: .72, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
@@ -1365,16 +1414,18 @@ function buildFurn(f) {
       [p1, p2].forEach(q => fmesh(g, q[2] - q[0], tk, q[3] - q[1], (q[0] + q[2]) / 2, h - tk / 2, (q[1] + q[3]) / 2, main));
       if (t.m === 'ldesk') [[p1[0] + .03, p1[1] + .03], [p1[0] + .03, p1[3] - .03], [p1[2] - .03, p1[1] + .03], [p2[0] + .03, p2[3] - .03], [p2[2] - .03, p2[3] - .03]].forEach(([x, z]) => fmesh(g, .04, h - .03, .04, x, (h - .03) / 2, z, dark));
       break; }
-    case 'coffee': fmesh(g, w, .04, d, 0, h - .02, 0, woodM); fmesh(g, .22, .025, .16, -w * .22, h + .013, 0, accent); fcyl(g, .045, .06, .14, w * .26, h + .07, 0, accent2, 16); fmesh(g, w - .08, .02, d - .08, 0, h * .3, 0, main); legs(h - .04, .04, .04, main); break;
+    case 'coffee': { const top = fcyl(g, .5, .5, .025, 0, h - .013, 0, new THREE.MeshPhysicalMaterial({ color: 0xdfe9e6, roughness: .08, metalness: 0, transparent: true, opacity: .55 }), 40); top.scale.set(w, 1, d); fmesh(g, .22, .025, .16, -w * .22, h + .013, 0, accent); fcyl(g, .045, .06, .14, w * .26, h + .07, 0, accent2, 16); fmesh(g, w - .08, .02, d - .08, 0, h * .3, 0, main); legs(h - .04, .04, .04, main); break; }
     case 'tvset': { const sw = w, sh = Math.min(h - .1, sw * .58); fmesh(g, sw, sh, .05, 0, h - sh / 2, 0, new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .3 }));
-      fmesh(g, sw - .02, sh - .02, .002, 0, h - sh / 2, .026, new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: .05, metalness: .4 }));
+      fmesh(g, sw - .02, sh - .02, .002, 0, h - sh / 2, .026, new THREE.MeshStandardMaterial({ map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 }));
       fmesh(g, .08, h - sh, .05, 0, (h - sh) / 2, 0, dark); fmesh(g, Math.min(.5, sw * .4), .02, d, 0, .01, 0, dark); break; }
     case 'rug': fmesh(g, w, Math.max(h, .01), d, 0, Math.max(h, .01) / 2, 0, new THREE.MeshStandardMaterial({ color: col, roughness: 1, map: RUG_TEX })); break;
     case 'recliner': { fmesh(g, w, .45, d * .55, 0, .225, -d * .1, main); fmesh(g, w, h, .3, 0, h / 2, -d / 2 + .15, main);
       fmesh(g, w * .7, .3, d * .4, 0, .25, d / 2 - d * .2, main); [-1, 1].forEach(k => fmesh(g, .15, .65, d * .55, k * (w / 2 - .075), .325, -d * .1, main)); break; }
     case 'piano': fmesh(g, w, h, d * .55, 0, h / 2, -d / 2 + d * .275, main); fmesh(g, w, .1, d * .45, 0, .72, d / 2 - d * .225, main);
       fmesh(g, w - .1, .015, .16, 0, .78, d / 2 - .1, soft); fmesh(g, .06, .72, d * .45, -w / 2 + .03, .36, d / 2 - d * .225, main); fmesh(g, .06, .72, d * .45, w / 2 - .03, .36, d / 2 - d * .225, main); break;
-    case 'lamp': fcyl(g, .15, .17, .03, 0, .015, 0, dark); fcyl(g, .012, .012, h - .3, 0, (h - .3) / 2, 0, metal); fcyl(g, Math.min(w, d) * .35, Math.min(w, d) * .5, .3, 0, h - .15, 0, new THREE.MeshStandardMaterial({ color: 0xfff1d8, roughness: .9, emissive: 0xffc98a, emissiveIntensity: .55 })); break;
+    case 'lamp': { for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 + .5, leg = fcyl(g, .011, .011, h - .18, Math.cos(a) * .13, (h - .18) / 2, Math.sin(a) * .13, metal, 10); leg.rotation.z = Math.cos(a) * .17; leg.rotation.x = -Math.sin(a) * .17; }
+      fcyl(g, Math.min(w, d) * .34, Math.min(w, d) * .46, .32, 0, h - .16, 0, new THREE.MeshStandardMaterial({ color: col, roughness: .95, emissive: 0xffc98a, emissiveIntensity: .5, side: THREE.DoubleSide }));
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 10), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffd9a0, emissiveIntensity: 2.2 })); bulb.position.y = h - .2; g.add(bulb); break; }
     case 'plant': fcyl(g, Math.min(w, d) * .3, Math.min(w, d) * .24, Math.min(.4, h * .35), 0, Math.min(.4, h * .35) / 2, 0, new THREE.MeshStandardMaterial({ color: 0xe7e2da, roughness: .8 }));
       { const potH = Math.min(.4, h * .35), greens = [0x5f8a58, 0x6f9a63, 0x4e7a4c, 0x7fae72];
         fcyl(g, .025, .035, h - potH, 0, potH + (h - potH) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: .9 }), 10);
@@ -1383,6 +1434,8 @@ function buildFurn(f) {
           leaf.scale.set(w * (.42 + (k % 3) * .1), (h - potH) * .34, d * (.42 + ((k + 1) % 3) * .1));
           leaf.position.set(Math.cos(a) * rr * w, potH + (h - potH) * (.35 + (k % 4) * .17), Math.sin(a) * rr * d);
           leaf.castShadow = true; g.add(leaf); } } break;
+    case 'art': { const fh = Math.min(h, 1.1), fw = w; fmesh(g, fw, fh, .035, 0, fh / 2 + .25, 0, woodM);
+      fmesh(g, fw - .07, fh - .07, .012, 0, fh / 2 + .25, .02, new THREE.MeshStandardMaterial({ map: ART_TEX, roughness: .85 })); break; }
     case 'xtree': { // 크리스마스 트리: 원뿔을 층층이 쌓고 별·장식 구슬·조명 점을 달아요. 가로·깊이·높이를 바꾸면 그 크기에 맞춰 다시 만들어져요
       const mn = Math.min(w, d), potH = Math.min(.3, h * .15), y0 = potH * .8, y1 = h * .9;
       const leafM = [0, .035, -.03].map(dl => { const c2 = col.clone(); c2.offsetHSL(0, 0, dl); return new THREE.MeshStandardMaterial({ color: c2, roughness: .95 }); });
