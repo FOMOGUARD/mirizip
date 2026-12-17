@@ -55,7 +55,7 @@ async function load(file) {
   kind.hidden = false;
   kind.className = 'kind' + (isPdf ? '' : ' img');
   kind.textContent = isPdf ? '📄 PDF 파일이에요. 도면의 치수까지 자동으로 읽어서 가장 정확해요.'
-    : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(베타). 이미지는 치수 확인이 필요할 수 있어요. 숫자를 못 읽으면 숫자 하나만 직접 알려 주시면 돼요.' : '';
+    : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(시험 중). 이미지는 치수 확인이 필요할 수 있어요. 숫자를 못 읽으면 숫자 하나만 직접 알려 주시면 돼요.' : '';
   if (!kind.textContent) kind.hidden = true;
   S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
@@ -66,7 +66,8 @@ async function load(file) {
       const N = pdf.numPages, scan = ++S.scanId;
       // 쪽마다 주택형(44A 등)·평면도 여부를 글자층에서 먼저 읽어요(빠름). 평면도로 보이는 쪽은 앞에 모아 보여줘요.
       const info = [];
-      if (N > 1) { msg1.textContent = 'PDF 쪽을 살펴보는 중이에요…'; for (let i = 1; i <= N; i++) { try { info[i] = await MirijipPages.textInfo(await pdf.getPage(i)); } catch (e) { info[i] = null; } } }
+      // 쪽마다 글자층 읽기는 서로 기다릴 필요가 없어 한꺼번에 해요(쪽이 많을수록 썸네일이 빨리 떠요)
+      if (N > 1) { msg1.textContent = 'PDF 쪽을 살펴보는 중이에요…'; await Promise.all(Array.from({ length: N }, (_, k) => k + 1).map(async i => { try { info[i] = await MirijipPages.textInfo(await pdf.getPage(i)); } catch (e) { info[i] = null; } })); }
       const all = Array.from({ length: N }, (_, k) => k + 1), plans = all.filter(i => info[i] && info[i].plan);
       const front = plans.length && plans.length < N;
       const order = front ? [...plans, ...all.filter(i => !plans.includes(i))] : all;
@@ -548,7 +549,7 @@ function summarize() {
   const n = kd => S.opens.filter(o => o.kind === kd).length;
   // 요약을 그릴 때마다 진행 표시도 같은 개수로 맞춰요(어느 경로로 S.opens가 바뀌어도 두 숫자가 어긋나지 않게)
   prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
-  const cnt = {}; S.A.fx.forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });
+  const cnt = {}; (house ? house.fixtures : S.A.fx).forEach(f => { cnt[f.kind] = (cnt[f.kind] || 0) + 1; });   // 걸러낸 뒤 실제 집에 들어가는 설비만 세요
   const fx = Object.keys(KIND).filter(kd => cnt[kd]).map(kd => KIND[kd] + (cnt[kd] > 1 ? ' ' + cnt[kd] : '')).join(', ');
   const rows = [
     ...(S.risky && A.W > 0 ? [['집 크기', `약 ${A.W.toFixed(1)}m × ${A.H.toFixed(1)}m`]] : []),
@@ -740,12 +741,21 @@ async function readAreaTable(page) {
 function matchTable(rooms, tbl) {
   const used = new Set();
   for (const r of rooms) { const k = normName(r.name), v = tbl.rooms[k]; if (v) { r.geoArea = r.area; r.area = v; r.fromPdf = true; used.add(k); } }
-  const left = Object.entries(tbl.rooms).filter(([k]) => !used.has(k) && !/발코니|합계|^계$/.test(k));
+  // 번호만 못 읽은 방(침실)이 하나, 표에 남은 같은 이름 번호(침실3)가 하나면 그 번호로 확정해요
+  for (const base of ['침실', '욕실']) {
+    const un = rooms.filter(r => r.name === base && !r.fromPdf && r.area);
+    const keys = Object.keys(tbl.rooms).filter(k => !used.has(k) && new RegExp('^' + base + '\\d$').test(k));
+    if (un.length === 1 && keys.length === 1) { const r = un[0]; r.geoArea = r.area; r.name = keys[0]; r.area = tbl.rooms[keys[0]]; r.fromPdf = true; r.byArea = true; used.add(keys[0]); }
+  }
+  const left = Object.entries(tbl.rooms).filter(([k]) => !used.has(k) && !/발코니|합계|^계$|^기타/.test(k));   // '기타'는 방 이름이 아니라서 넓이로 붙이지 않아요
   const pairs = [];
   for (const r of rooms) {
-    if (r.fromPdf || !r.guessed || !r.area) continue;
+    if (r.fromPdf || !r.area) continue;
+    // 이름 없는 방(짐작)과, 번호만 못 읽은 방(침실→침실3)만 표 이름으로 채워요
+    if (!r.guessed && !left.some(([k]) => k.startsWith(r.name) && k !== r.name)) continue;
     const pre = r.area - (r.ext || 0);
     for (const [k, v] of left) {
+      if (!r.guessed && !k.startsWith(r.name)) continue;
       if (/^욕실/.test(r.name) !== /^욕실/.test(k)) continue;   // 욕실은 욕실끼리만
       const e = Math.abs(pre / v - 1); if (e < .2) pairs.push({ r, k, v, e });
     }

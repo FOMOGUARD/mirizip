@@ -601,13 +601,17 @@ const MirijipAuto = (() => {
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.kor = merged.map(w => w.text);
     const out = [];
     for (const wd of merged) {
-      const t = fixKo(wd.text.replace(/\s/g, ''));
+      const t = fixKo(wd.text.replace(/\s/g, '').replace(/^[^가-힣0-9]+/, ''));   // 앞의 잡음 기호(”코니, ~실 등)는 떼요
       const base = t.replace(/[0-9]/g, '');
       let hit = ROOM_WORDS.find(r => base === r || (base.length >= 2 && r.startsWith(base) && base.length >= r.length - 1));
       if (!hit && /방\/식당|주방/.test(t)) hit = '주방/식당';
       if (!hit && /^침실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '침실';
       if (!hit && /^욕실?[0-9]?$/.test(t) && /[0-9실]/.test(t.slice(1))) hit = '욕실';
       if (!hit && /식당/.test(t)) hit = '주방/식당';
+      if (!hit && base === '코니') hit = '발코니';   // 발코니에서 '발'만 떨어져 읽힌 경우
+      // '실1'처럼 앞 글자가 떨어진 이름은 침실인지 욕실인지 글자만으로 알 수 없어요.
+      // 그대로 넘기면 rooms()가 그 방 넓이로 가려요(넓으면 침실, 좁으면 욕실).
+      if (!hit && /^실[0-9]?$/.test(t)) { out.push({ name: t, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p }); continue; }
       if (!hit) hit = fuzzyRoom(base);
       if (!hit) continue;
       const num = (t.match(/[0-9]/) || [''])[0];
@@ -620,7 +624,7 @@ const MirijipAuto = (() => {
   }
   // 이 글꼴에서 자주 틀리게 읽히는 글자를 바로잡아요 (슬·술→실, 좁→침, 장고→창고 등)
   function fixKo(t) {
-    t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩]/, '침').replace(/장고$/, '창고');
+    t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩칭]/, '침').replace(/장고$/, '창고').replace(/벌고니|바크니|벌코니|발고니/g, '발코니');
     if (/^거실?$/.test(t) || t === '거슬') t = '거실';
     if (/^드?레?스?룸$/.test(t) && t.length >= 2) t = '드레스룸';
     if (/^알?[파퍼][룸름롬]$/.test(t)) t = '알파룸';
@@ -811,33 +815,50 @@ const MirijipAuto = (() => {
       const names = ocr.filter(r => at(r.x, r.y));
       const inside = f => at((f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2) || f.parts.some(p => at((p[0] + p[2]) / 2, (p[1] + p[3]) / 2));
       const kinds = fx.filter(inside).map(f => f.kind), area = c.nA * A2;
+      // '실1' 힌트: 제대로 읽은 이름이 같은 덩어리에 있으면 버리고, 없으면 넓이로 침실/욕실을 가려요
+      const proper = names.filter(n => !/^실\d?$/.test(n.name));
+      let useNames = proper.length ? proper : [...new Map(names.map(n => { const nm = (area >= 4.5 ? '침실' : '욕실') + n.name.slice(1); return [nm, { ...n, name: nm }]; })).values()];
+      if (useNames.some(n => /\d$/.test(n.name))) useNames = useNames.filter(n => /\d$/.test(n.name) || !useNames.some(q => q.name.startsWith(n.name) && q !== n));   // '실'과 '실3'이 같은 방에 있으면 번호 있는 쪽만
       // 덩어리 안에서 가장 넓게 트인 곳을 이름표 자리로 써요
       let cx = 0, cy = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) if (lab[y * W + x] === c.id) { cx += x; cy += y; }
       const n4 = Math.max(1, c.n / 4); cx /= n4; cy /= n4;
       if (!at(cx, cy)) { const n = names[0]; if (n) { cx = n.x; cy = n.y; } }
-      const box = [c.x0, c.y0, c.x1, c.y1], shared = names.length > 1;
+      const box = [c.x0, c.y0, c.x1, c.y1], shared = useNames.length > 1;
       // 발코니 확장 부분: 함께 쓰는 덩어리면 점선에 가장 가까운 이름의 방에 붙여요
-      const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !names.length || names.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
-      if (names.length) names.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: names.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared, cid: c.id }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
+      const myExt = exts.filter(e => e.comp === c.id), mine = n => myExt.filter(e => !useNames.length || useNames.reduce((a, q) => Math.hypot(q.x - e.x, q.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? q : a) === n), extOf = n => mine(n).reduce((a, e) => a + e.ext, 0), zonesOf = n => mine(n).map(e => e.zone);
+      if (useNames.length) useNames.forEach(n => { const no = /실외기|발코니|다용도|피난|창고|현관|욕실|화장실/.test(n.name); res.push({ name: n.name, x: n.x, y: n.y, area: useNames.length === 1 ? area : null, ext: no ? 0 : extOf(n), zones: no ? [] : zonesOf(n), box, shared, cid: c.id }); });   // 발코니·실외기 등은 확장하지 않는 곳이에요
       else {
         let name = null;
-        if ((kinds.includes('tub') || kinds.includes('toilet')) && area < 9) name = '욕실';   // 욕실은 넓어도 9㎡ 안쪽이에요
+        if ((kinds.includes('tub') || kinds.includes('toilet') || kinds.includes('basin')) && !kinds.includes('counter') && area < 9) name = '욕실';   // 욕실은 넓어도 9㎡ 안쪽이에요. 세면대만 읽혀도 욕실이에요(JPG에서 변기가 세면대로 읽히는 경우)
         else if (kinds.includes('counter') || area >= 25) name = '주방·거실';
         else if (kinds.includes('shaft') && area < 2.5) name = null;
         else if (Math.min(c.x1 - c.x0, c.y1 - c.y0) * mmPerPx < 1650 && area < 5 && (c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx)) name = '발코니';   // 집 가장자리의 좁고 긴 곳
-        else if (area >= 2) name = '방';
+        else if (area >= 2) {
+          name = '방';
+          // 이름표 없이 X로만 그려진 실외기실(의정부고산 59B 왼쪽 칸, 약 4.9㎡): 집 가장자리에 있고
+          // 바닥이 목재색(따뜻함 큼)이 아니라 흰색·회색이면 실외기실로 짐작해요. 이미 읽은 실외기실이 있으면 안 해요.
+          const edge = c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx;
+          if (area < 6.5 && edge && !ocr.some(r => /실외기/.test(r.name))) {
+            let n = 0, warm = 0, sat = 0;
+            for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) { const i = y * W + x; if (lab[i] === c.id) { n++; warm += P.warm[i]; sat += P.sat[i]; } }
+            if (n && warm / n < 12 && sat / n < 25) name = '실외기실';
+          }
+        }
         // 주방과 문으로 바로 이어진 좁은 곳은 발코니보다 다용도실일 때가 많아요 (세탁기·보일러 자리)
         if ((name === '발코니' || (name === '방' && area < 5)) && nextToKitchen(c.id)) name = '다용도실';
         if (name && at(cx, cy)) res.push({ name, x: cx, y: cy, area, ext: extOf(null), zones: zonesOf(null), guessed: true, box: [c.x0, c.y0, c.x1, c.y1], cid: c.id });
       }
     }
     joinSame(res, opens, lab, W, H, rr);
+    dropFragments(res, mmPerPx);
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
     const nearR = 1800 / mmPerPx;
     for (let i = res.length - 1; i >= 0; i--) {
       const r = res[i], wet = r.name === '욕실';   // 변기·욕조가 있는 칸은 옆 방 이름이 가까워도 욕실로 남겨요
-      if (r.guessed && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR && (!wet || /욕실|화장실/.test(q.name)))) res.splice(i, 1);
+      if (r.guessed && r.name !== '실외기실' && res.some(q => !q.guessed && Math.hypot(q.x - r.x, q.y - r.y) < nearR && (!wet || /욕실|화장실/.test(q.name)))) res.splice(i, 1);
     }
+    // 번호 없는 침실('실'로만 읽힌 경우)에 빈 번호 붙이기: 침실1·2가 있으면 침실3으로
+    for (const r of res) if (r.name === '침실' && res.some(q => /^침실\d$/.test(q.name))) { for (let k = 1; k < 6; k++) if (!res.some(q => q.name === '침실' + k)) { r.name = '침실' + k; break; } }
     // 짐작한 욕실에 번호 붙이기: 읽은 이름에 욕실1이 있으면 욕실2로
     for (const r of res) if (r.guessed && r.name === '욕실') { for (let k = 1; k < 5; k++) if (!res.some(q => q.name === '욕실' + k)) { if (res.some(q => /^욕실\d$/.test(q.name))) r.name = '욕실' + k; break; } }
     // 같은 이름은 번호를 붙여 구분해요
@@ -845,6 +866,9 @@ const MirijipAuto = (() => {
     for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실' || r.name === '발코니')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
     const k = {};
     for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
+    // 이름 읽은 발코니가 둘 이상이면(발코니-1·-2의 번호를 못 읽은 경우) 왼쪽부터 번호를 붙여요
+    const bal = res.filter(r => r.name === '발코니');
+    if (bal.length > 1) bal.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '발코니' + (i + 1); });
     return res;
   }
 
@@ -887,6 +911,22 @@ const MirijipAuto = (() => {
       res.splice(res.indexOf(drop), 1);
       o.joins = true;
     }
+  }
+
+  // 조각 덩어리 정리: 벽·설비 선 때문에 실제 방 옆에 작은 칸이 따로 잡히면 이름 없는 '방'·'발코니'로 짐작돼
+  // 방 수가 늘어요. 이름 짐작한 작은 칸(2㎡ 미만)이
+  // 같은 종류의 큰 방 바로 옆(상자 간격 60cm 이내)에 붙어 있을 때만 조각으로 보고 빼요.
+  // 이름을 읽은 방과 홀로 떨어진 작은 칸(진짜 작은 발코니일 수 있어요)은 그대로 둬요.
+  function dropFragments(res, mmPerPx) {
+    const base = n => n.replace(/[\s0-9]/g, ''), gap = 600 / mmPerPx;
+    const near = (a, b) => a.box && b.box && a.box[0] - gap < b.box[2] && b.box[0] - gap < a.box[2] && a.box[1] - gap < b.box[3] && b.box[1] - gap < a.box[3];
+    for (let i = res.length - 1; i >= 0; i--) {
+      const r = res[i];
+      if (!r.guessed || (r.name !== '방' && r.name !== '발코니') || !(r.area > 0 && r.area < 2)) continue;
+      const big = res.some(q => q !== r && q.area >= 2 && near(r, q) && (r.name === '방' ? !q.guessed : base(q.name) === '발코니'));
+      if (big) res.splice(i, 1);
+    }
+    return res;
   }
 
   // ---------- 모두 합쳐서 집 정보 만들기 ----------
@@ -941,6 +981,18 @@ const MirijipAuto = (() => {
   function sane(fx, rooms, mmPerPx) {
     const named = rooms.filter(r => r.name && !/^방 \d+$/.test(r.name));
     if (!named.length) return fx;
+    // 변기는 욕실 안에만 있어요. 욕실 상자(조금 넓혀서) 밖에 있는 변기 모양은 가구·타일 오인식으로 보고 빼고,
+    // 욕실 하나에는 변기 1개만 남겨요(가장 가까운 것). 욕실을 하나도 못 찾았으면 이 검사는 건너뛰어요.
+    const wetRooms = rooms.filter(r => WETN.test(r.name) && r.box);
+    if (wetRooms.length) {
+      const pad = 300 / mmPerPx, keepToilet = new Set();
+      for (const wr of wetRooms) {
+        const inside = fx.filter(f => f.kind === 'toilet' && (() => { const cx = (f.rect[0] + f.rect[2]) / 2, cy = (f.rect[1] + f.rect[3]) / 2; return cx >= wr.box[0] - pad && cx <= wr.box[2] + pad && cy >= wr.box[1] - pad && cy <= wr.box[3] + pad; })());
+        inside.sort((a, b) => Math.hypot((a.rect[0] + a.rect[2]) / 2 - wr.x, (a.rect[1] + a.rect[3]) / 2 - wr.y) - Math.hypot((b.rect[0] + b.rect[2]) / 2 - wr.x, (b.rect[1] + b.rect[3]) / 2 - wr.y));
+        if (inside[0]) keepToilet.add(inside[0]);
+      }
+      fx = fx.filter(f => f.kind !== 'toilet' || keepToilet.has(f));
+    }
     const lim = 1300 / mmPerPx;   // 이름 글씨가 설비 바로 곁(1.3m 안)에 있을 때만 그 방 이름으로 판단해요
     return fx.filter(f => {
       if (!['toilet', 'tub', 'basin', 'counter'].includes(f.kind)) return true;
@@ -1049,5 +1101,5 @@ const MirijipAuto = (() => {
   }
   // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.
   const newWorker = lang => Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
-  return { newWorker, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { newWorker, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, dropFragments, analyze, roomArea, toHouse, rects, pixels, walls };
 })();
