@@ -53,5 +53,13 @@ const W = 100, H = 40;
   const lab = grid(150, H, [[0, 45, 1], [55, 95, 2], [105, 150, 3]]);
   check('틈 두 개로 세 조각', [room('발코니', 1, 0, 45, H, true), room('발코니', 2, 55, 95, H), room('발코니 2', 3, 105, 150, H, true)], [{ kind: 'door', rect: [45, 0, 55, 40] }, { kind: 'window', rect: [95, 0, 105, 40] }], lab, 150, H, 1, true);
 }
+
+// 7) 조각 덩어리: 큰 발코니 옆 작은 짐작 발코니·이름 읽은 방 옆 작은 짐작 방은 빼고, 홀로 떨어진 작은 발코니는 둬요
+{
+  const res=[{name:'발코니1',area:4,box:[0,0,100,40]},{name:'발코니',area:1.2,guessed:true,box:[105,0,130,40]},{name:'침실1',area:10,box:[0,50,100,90]},{name:'방',area:1.5,guessed:true,box:[105,50,130,90]},{name:'발코니',area:1.2,guessed:true,box:[500,500,530,540]}];
+  A.dropFragments(res,10);
+  const ok=res.length===3; if(!ok)fail++;
+  console.log(`${ok?'OK  ':'FAIL'} 조각 덩어리 정리 → 방 ${res.length}곳 (${res.map(r=>r.name).join(', ')})`);
+}
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

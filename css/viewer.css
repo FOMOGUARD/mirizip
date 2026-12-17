@@ -13,7 +13,7 @@ button,a,summary,select,input{touch-action:manipulation}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;pointer-events:auto;box-shadow:0 1px 2px rgb(0 0 0/.08)}
-.seg button,.tog{font:inherit;font-size:14px;font-weight:500;border:0;background:transparent;color:var(--ink);padding:9px 13px;border-radius:9px;cursor:pointer;min-height:40px;white-space:nowrap}
+.seg button,.tog{font:inherit;font-size:14px;font-weight:500;border:0;background:transparent;color:var(--ink);padding:9px 13px;border-radius:9px;cursor:pointer;min-height:44px;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--acc);color:var(--accink)}
 .seg button:hover:not([aria-pressed=true]){background:var(--chip)}
 .tog{background:var(--bg);border:1px solid var(--line);pointer-events:auto;box-shadow:0 1px 2px rgb(0 0 0/.08)}
@@ -42,7 +42,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
 th{color:var(--mute);font-size:13px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.go{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;min-height:32px}
+.go{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;min-height:44px}
 .go:hover{border-color:var(--acc);color:var(--acc)}
 .meas{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--chip)}
 .meas strong{font-size:26px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
@@ -87,7 +87,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .sbody .lay{margin-top:4px;padding-top:4px;border-top:0}
 .furn>.ftip:nth-of-type(2){display:none}
 .sbody details#roomsBox{margin-top:6px}
-.seg button,.tog{padding:8px 10px;font-size:13px;min-height:40px}
+.seg button,.tog{padding:8px 10px;font-size:13px;min-height:44px}
 .hint{display:none}
 .joy{width:104px;height:104px;bottom:16px;left:calc(16px + env(safe-area-inset-left,0px))}
 .joy i{width:44px;height:44px;margin:-22px 0 0 -22px}
@@ -96,7 +96,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .view .meas{position:absolute;left:12px;bottom:12px;width:min(340px,calc(100% - 140px));padding:8px 12px;margin:0;z-index:3;box-shadow:0 6px 20px rgb(0 0 0/.18);background:var(--bg)}
 .view .meas strong{font-size:20px}
 .view .meas p{display:none}
-.view .meas button{margin:0 0 0 8px;min-height:30px}
+.view .meas button{margin:0 0 0 8px;min-height:44px}
 .view .meas{display:flex;align-items:center;flex-wrap:wrap}
 .view .meas[hidden]{display:none}
 .ftip br{display:none}
@@ -129,9 +129,9 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .frow3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .furn label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
 .furn .opt{font-size:11px}
-.furn input,.furn select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;min-height:38px;width:100%;box-sizing:border-box}
+.furn input,.furn select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;min-height:44px;width:100%;box-sizing:border-box}
 .furn input:focus,.furn select:focus{outline:2px solid var(--acc);outline-offset:-1px}
-.fadd{font:inherit;font-weight:700;font-size:15px;width:100%;min-height:42px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);cursor:pointer}
+.fadd{font:inherit;font-weight:700;font-size:15px;width:100%;min-height:44px;border:0;border-radius:10px;background:var(--acc);color:var(--accink);cursor:pointer}
 .fsel{margin-top:12px;padding:10px 12px;border:1px solid var(--acc);border-radius:12px;background:var(--chip)}
 .fsel strong{font-size:15px}
 .fsel span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -145,15 +145,15 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
 .ftool{position:absolute;left:0;top:0;display:flex;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
 .ftool[hidden],.extbox[hidden]{display:none}
-.ftool button{font:inherit;font-size:13px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:38px;touch-action:none}
+.ftool button{font:inherit;font-size:13px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:44px;touch-action:none}
 .ftool button:hover{background:var(--chip)}
 .ftool #fSpin{color:var(--acc);cursor:grab}
 .ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
 .ftool #fTrash{color:light-dark(#b42318,#ff8a80)}
 .furn .fone{margin-bottom:8px}
-.fcol,.fpic{display:flex;align-items:center;gap:6px;min-height:38px}
-.furn input[type=color]{width:46px;min-height:36px;padding:2px;flex:none}
-.furn input[type=file]{font-size:12px;padding:4px;min-height:36px;min-width:0;flex:1}
+.fcol,.fpic{display:flex;align-items:center;gap:6px;min-height:44px}
+.furn input[type=color]{width:46px;min-height:44px;padding:2px;flex:none}
+.furn input[type=file]{font-size:12px;padding:4px;min-height:44px;min-width:0;flex:1}
 .fpic img{width:38px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
 .fcancel{width:100%;margin-top:6px}
 #rooms td{white-space:nowrap;padding-left:4px;padding-right:4px}#rooms td:first-child{padding-left:0}#rooms .go{padding:6px 9px}thead th{white-space:nowrap}
@@ -184,7 +184,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .fxbox li.off .nm{color:var(--mute)}
 .fxpop{position:absolute;transform:translate(-50%,-120%);display:flex;align-items:center;gap:4px;padding:4px 4px 4px 12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;font-size:13px;white-space:nowrap}
 .fxpop[hidden]{display:none}
-.fxpop button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:36px}
+.fxpop button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:44px}
 .fxpop #fxPopX{color:var(--mute);font-weight:500}
 .fxpop button:hover{background:var(--chip)}
 .meas[hidden]{display:none}
@@ -205,19 +205,19 @@ details.fold[open]>summary{margin-bottom:4px}
 .wallpop .wpmsg{margin:6px 0 0;font-size:13px;color:#c0392b}
 .wallpop .wpmsg:empty{display:none}
 .wallpop .wpbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
-.wallpop .wpbtn button{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px;border-radius:10px;cursor:pointer;min-height:38px}
+.wallpop .wpbtn button{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px;border-radius:10px;cursor:pointer;min-height:44px}
 .wallpop .wpbtn .go{background:var(--acc);border-color:var(--acc);color:#fff}
 .editnote button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);cursor:pointer;padding:2px 4px}
 .dimtip{margin-top:8px}
 .dimbar{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:max-content;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--bg);border:2px solid var(--acc);border-radius:14px;box-shadow:0 6px 20px rgb(0 0 0/.18);padding:8px 8px 8px 14px;z-index:3;font-size:14px}
 .dimbar[hidden]{display:none}
-.dimbar button{flex-shrink:0;font:inherit;font-weight:700;border:0;background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:38px}
+.dimbar button{flex-shrink:0;font:inherit;font-weight:700;border:0;background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:44px}
 .dimbtn{font:inherit;font-weight:700;border:1px solid var(--acc);background:transparent;color:var(--acc);padding:7px 12px;border-radius:10px;cursor:pointer;margin-bottom:6px}
 .dimbtn[aria-pressed=true]{background:var(--acc);color:#fff}
 .vmenu{position:relative;pointer-events:auto}
 .vpanel{position:absolute;top:calc(100% + 6px);left:0;min-width:230px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgb(0 0 0/.18);padding:6px;z-index:5}
 .vpanel[hidden]{display:none}
-.vitem{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink);padding:10px 10px;border-radius:9px;cursor:pointer;min-height:42px}
+.vitem{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink);padding:10px 10px;border-radius:9px;cursor:pointer;min-height:44px}
 .vitem[hidden]{display:none}
 .vitem:hover{background:var(--chip)}
 .vitem i{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none;transition:background .15s}
