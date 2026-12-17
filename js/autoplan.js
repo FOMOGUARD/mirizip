@@ -610,7 +610,15 @@ const MirijipAuto = (() => {
     const w = await worker('kor');
     await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
     // 원본·무늬 지운 그림·어두운 글자만 남긴 그림을 읽고 합쳐요 (글꼴·바닥색에 따라 읽히는 쪽이 달라요)
-    const r1 = await w.recognize(hi), r2 = await w.recognize(cleanText(hi)), r3 = await w.recognize(binText(hi, 1, 105, 60)), r4 = await w.recognize(binText(hi, .5, 140, 80)), r5 = await w.recognize(binText(hi, 1.5, 120, 70));
+    const ocrPasses = [['원본', () => hi], ['무늬제거', () => cleanText(hi)], ['어두운글자', () => binText(hi, 1, 105, 60)], ['절반', () => binText(hi, .5, 140, 80)], ['확대', () => binText(hi, 1.5, 120, 70)]];
+    const ocrResults = [];
+    for (const [label, make] of ocrPasses) {
+      const t0 = performance.now();
+      const r = await w.recognize(make());
+      ocrResults.push(r);
+      if (window.MIRIJIP_DEBUG) (window.MIRIJIP_DEBUG.ocrPasses = window.MIRIJIP_DEBUG.ocrPasses || []).push({ label, ms: Math.round(performance.now() - t0), words: r.data.words.length });
+    }
+    const [r1, r2, r3, r4, r5] = ocrResults;
     r4.data.words.forEach(wd => { wd.bbox.x0 *= 2; wd.bbox.x1 *= 2; wd.bbox.y0 *= 2; wd.bbox.y1 *= 2; });   // 절반 그림 좌표를 원본으로 되돌려요
     r5.data.words.forEach(wd => { wd.bbox.x0 /= 1.5; wd.bbox.x1 /= 1.5; wd.bbox.y0 /= 1.5; wd.bbox.y1 /= 1.5; });
     // 1.5배로 키운 이진화 그림은 마루 위 작은 글자(민락 현·침실2의 '일2', 기준 JPG 현관)를 더 잘 읽어요(실측).

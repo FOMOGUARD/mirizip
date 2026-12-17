@@ -61,4 +61,11 @@ t('진행바·상태 문구에 스크린리더용 속성이 있다', () => {
   assert.match(html, /id="status"[^>]*role="status"[^>]*aria-live="polite"/);
 });
 
+t('실패 시 즉시 폴백하지 않고 다시 시도 화면을 유지한다', () => {
+  const js = readFileSync(new URL('../js/render.js', import.meta.url), 'utf8');
+  assert.match(js, /'다시 시도'/);
+  assert.doesNotMatch(js, /mirijip-render-failed/);
+  assert.doesNotMatch(html, /mirijip-render-failed/);
+});
+
 console.log(`\n${n} tests passed`);
