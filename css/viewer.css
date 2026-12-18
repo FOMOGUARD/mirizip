@@ -143,9 +143,9 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
-.ftool{position:absolute;left:0;top:0;display:flex;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
+.ftool{position:absolute;left:0;top:0;display:flex;gap:2px;padding:3px;width:max-content;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
 .ftool[hidden],.extbox[hidden]{display:none}
-.ftool button{font:inherit;font-size:13px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;min-height:44px;touch-action:none}
+.ftool button{font:inherit;font-size:12.5px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:6px 7px;border-radius:7px;cursor:pointer;min-height:44px;touch-action:none}
 .ftool button:hover{background:var(--chip)}
 .ftool #fSpin{color:var(--acc);cursor:grab}
 .ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -255,13 +255,16 @@ details.fold[open]>summary{margin-bottom:4px}
 .fhist .go{display:inline-flex;align-items:center;gap:4px}
 #fForm input[aria-invalid=true]{border-color:#d92d20;outline:2px solid rgb(217 45 32/.25)}
 /* 고른 가구 이름·크기·걸림 여부 (도구 상자 윗줄) */
-.ftool{flex-wrap:wrap;max-width:min(92vw,420px)}
-.finfo{flex-basis:100%;font-size:13px;padding:4px 8px 6px;border-bottom:1px solid var(--line);white-space:normal;line-height:1.4}
+.ftool{flex-wrap:wrap;max-width:min(86vw,340px)}   /* 도면을 덜 가리게 좁고 낮게 (2026-12-18 실기기 QA: 카드가 화면 폭을 다 차지했어요) */
+.finfo{flex-basis:100%;display:flex;align-items:center;gap:4px;font-size:12px;padding:2px 6px 3px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;line-height:1.25}
+.finfo b{overflow:hidden;text-overflow:ellipsis}
+.finfo .sz{flex:none}
 .finfo span{color:var(--mute)}
 /* 도구 상자 안 잠깐 안내(예: 복사할 빈 자리가 없을 때) */
-.fnote{flex-basis:100%;margin:2px 0 0;padding:6px 8px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.4;white-space:normal;background:light-dark(#fff4e5,#3a2a12);color:light-dark(#9a3412,#fdba74)}
+.fnote{flex-basis:100%;margin:2px 0 0;padding:5px 6px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.4;white-space:normal;background:light-dark(#fff4e5,#3a2a12);color:light-dark(#9a3412,#fdba74)}
 .fnote[hidden]{display:none}
-.finfo .st{display:block;font-weight:700}
+.finfo .st{margin-left:auto;padding-left:6px;font-weight:700;flex:none}
+@media(max-width:380px){.finfo .sz{display:none}.ftool button{padding:6px 5px}}
 .finfo.ok .st{color:light-dark(#15803d,#6fdd8b)}
 .finfo.bad .st{color:light-dark(#b42318,#ff8a80)}
 /* 면적 표: 재지 못한 칸(이유는 아래 안내), 벽 없이 이어진 공간 표시 */

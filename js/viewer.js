@@ -1038,7 +1038,7 @@ placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>한 손가락 밀기</b> 이동 · <b>두 손가락 비틀기·마우스 드래그</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>한 손가락 밀기</b> 이동 · <b>가구 탭</b> 고르기 · <b>천천히 끌기·길게 누르기</b> 가구 옮기기 · <b>두 손가락 비틀기·마우스 드래그</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1097,13 +1097,13 @@ MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(f
 placeMeas();
 // 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
 if (MOB.matches) try {
-  if (!localStorage.getItem('mirijip-mhint3')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
-    localStorage.setItem('mirijip-mhint3', '1');
+  if (!localStorage.getItem('mirijip-mhint4')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
+    localStorage.setItem('mirijip-mhint4', '1');
     // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
       const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-      mh.textContent = '한 손가락 밀어 이동 · 두 손가락 비틀어 돌리기·벌려 확대 · 가구는 눌러 옮기기';
+      mh.textContent = '한 손가락 밀어 이동 · 가구는 탭해 고르고 천천히 끌거나 길게 눌러 옮기기 · 두 손가락 비틀어 돌리기';
       view.appendChild(mh);
       const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
       setTimeout(off, 7000); view.addEventListener('pointerdown', off);
@@ -1614,7 +1614,7 @@ function selLabel() {
   const el = $('fInfo'), f = selF; if (!el || !f) return;
   const bad = f.bad && f.bad.length;
   el.textContent = ''; const b = document.createElement('b'), sz = document.createElement('span'), st = document.createElement('span');
-  b.textContent = f.name; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요';
+  b.textContent = f.name; sz.className = 'sz'; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요';
   el.append(b, sz, st); el.className = 'finfo ' + (bad ? 'bad' : 'ok');
 }
 function paintF(f) {
@@ -1824,28 +1824,68 @@ addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(doc
 restoring = true;
 try { (JSON.parse(localStorage.getItem(FKEY) || '[]') || []).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
-// 끌어서 옮기기: 가구를 누르면 화면 회전 대신 가구가 바닥을 따라 움직여요
-const fRay = new THREE.Raycaster(); let fDrag = null;
+// 끌어서 옮기기: 마우스는 누른 채 바로 끌고, 전체 보기 터치는 의도를 먼저 가려요.
+// 가구가 많은 화면에서 시점을 옮기려다 가구를 건드리는 일이 잦아서예요(2026-12-18 실기기 QA).
+//  · 빠른 스와이프 = 시점 이동(가구 선택도 안 바뀜)  · 탭 = 가구 고르기
+//  · 천천히 끌기·길게 누르기 = 가구 옮기기 (이미 고른 가구는 조금만 천천히 끌어도 옮겨져요)
+const fRay = new THREE.Raycaster(); let fDrag = null, fPend = null;
 function rayAt(e) { const r = cv.getBoundingClientRect(); fRay.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); return fRay; }
-let tapAt = null;
-cv.addEventListener('pointerdown', e => {
-  if (measuring) return;
-  const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
-  if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
-  const f = hit.object.userData.furn.userData.f; selectF(f);
-  // 휴대폰: 시트가 열린 채 가구를 누르면 끄는 동안은 시트를 흐리게 해 3D가 비쳐 보이게 하고, 손을 떼면 시트를 내려요
-  // (끄는 중에 3D 크기가 바뀌면 가구가 손가락 밑에서 튀어서, 내리는 건 손을 뗀 뒤에 해요)
+const F_GESTURE = { movePx: 14, fastMs: 130, selectedFastMs: 80, holdMs: 260 };
+function furnGestureIntent(dist, moveMs, selected) {
+  if (dist < F_GESTURE.movePx) return 'wait';
+  return moveMs <= (selected ? F_GESTURE.selectedFastMs : F_GESTURE.fastMs) ? 'pan' : 'drag';
+}
+function clearFPend() { if (fPend) { clearTimeout(fPend.timer); fPend = null; } }
+function sheetGhostOnDrag() {
+  // 휴대폰: 시트가 열린 채 가구를 끌면 끄는 동안은 시트를 흐리게 해 3D가 비쳐 보이게 하고, 손을 떼면 시트를 내려요
   if (MOB.matches && sheet.classList.contains('open')) {
     sheet.classList.add('ghost');
     const up = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); sheet.classList.remove('ghost'); sheetClose(); };
     addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   }
-  if (f.lock) { tapAt = null; return; }   // 고정된 가구는 고르기만 되고, 화면은 평소처럼 돌아가요
-  const p = new THREE.Vector3(); if (!fRay.ray.intersectPlane(plane, p)) return;
+}
+function startFDrag(f, e) {
+  selectF(f); sheetGhostOnDrag();
+  if (f.lock) return false;
+  const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return false;
   fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY), sx0: f.x, sy0: f.y };
-  orbit.enabled = false; cv.setPointerCapture(e.pointerId); e.stopImmediatePropagation(); e.preventDefault();
+  orbit.enabled = false; try { cv.setPointerCapture(e.pointerId); } catch (err) { }
+  dragTip(f); return true;
+}
+function pickupFPend(e) {   // 판단이 '가구 옮기기'로 나면, 기다리는 동안 살짝 움직인 시점을 원래대로 돌리고 가구를 잡아요
+  const q = fPend; clearFPend(); if (!q) return;
+  camera.position.copy(q.camPos); orbit.target.copy(q.camTgt); camera.lookAt(orbit.target);
+  if (q.f.lock) { selectF(q.f); return; }
+  if (startFDrag(q.f, e) && navigator.vibrate) navigator.vibrate(10);
+}
+let tapAt = null;
+cv.addEventListener('pointerdown', e => {
+  if (measuring) return;
+  if (!e.isPrimary || fPend || fDrag) { clearFPend(); return; }   // 두 번째 손가락은 화면 조작(두 손가락 처리)으로 넘겨요
+  const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
+  if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
+  const f = hit.object.userData.furn.userData.f;
+  if (e.pointerType === 'mouse' || mode !== 'ov') {   // 마우스·1·3인칭은 기존처럼 바로 잡아요
+    tapAt = null;
+    if (startFDrag(f, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
+    return;
+  }
+  // 터치 전체 보기: 아직 고르지도 잡지도 않아요. 스와이프면 OrbitControls가 시점을 옮기고,
+  // 탭·천천히 끌기·길게 누르기일 때만 아래에서 가구를 골라요.
+  tapAt = null;
+  const q = fPend = { f, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moveT: 0, selected: f === selF, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
+  q.timer = setTimeout(() => { if (fPend === q) pickupFPend({ clientX: q.lx, clientY: q.ly, pointerId: q.id }); }, F_GESTURE.holdMs);
 }, { capture: true });
 cv.addEventListener('pointermove', e => {
+  if (fPend && e.pointerId === fPend.id) {
+    const q = fPend; q.lx = e.clientX; q.ly = e.clientY;
+    const dist = Math.hypot(e.clientX - q.x, e.clientY - q.y), now = performance.now();
+    if (dist > 3 && !q.moveT) q.moveT = now;
+    const intent = furnGestureIntent(dist, q.moveT ? now - q.moveT : 0, q.selected);
+    if (intent === 'pan') clearFPend();          // 빠른 스와이프: 시점 이동 그대로, 가구 선택은 안 건드려요
+    else if (intent === 'drag') { pickupFPend(e); e.stopImmediatePropagation(); }
+    return;
+  }
   if (!fDrag || e.pointerId !== fDrag.id) return;
   const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return;
   // 벽을 뚫고 지나가지 않게 조금씩 옮기며 밀어내요 (문 열린 곳으로는 지나갈 수 있어요)
@@ -1862,12 +1902,22 @@ cv.addEventListener('pointermove', e => {
   e.stopImmediatePropagation();
 }, { capture: true });
 const fEnd = e => {
+  if (fPend && e.pointerId === fPend.id) {
+    const q = fPend, dist = Math.hypot(e.clientX - q.x, e.clientY - q.y);
+    clearFPend();
+    if (dist < 10 && performance.now() - q.t < 450) {   // 탭: 가구만 골라요 (기다리는 동안 시점이 살짝 움직였으면 되돌려요)
+      camera.position.copy(q.camPos); orbit.target.copy(q.camTgt); camera.lookAt(orbit.target);
+      selectF(q.f); if (MOB.matches && sheet.classList.contains('open')) sheetClose();
+    }
+    return;
+  }
   if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring) { const ds = dimAt(e); if (ds) { const sd = { ...ds.sp }; showWallPop(ds.ax, sd.at, [sd]); tapAt = null; return; } } if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
-  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF(); e.stopImmediatePropagation();
+  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF();
 };
-cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; fEnd(e); }, { capture: true });
+cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; clearFPend(); fEnd(e); }, { capture: true });
 // 두 손가락 화면 이동이 시작되면 가구 옮기기는 없던 일로 해요 (가구는 원래 자리로, 화면 이동이 우선이에요)
 function cancelFDragForPan() {
+  clearFPend();
   if (!fDrag) return;
   const f = fDrag.f; f.x = fDrag.sx0; f.y = fDrag.sy0; placeF(f); paintF(f);
   fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF();
