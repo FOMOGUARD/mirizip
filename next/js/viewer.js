@@ -145,23 +145,23 @@ const wx = x => (x - CX) / 1000, wz = y => (y - CY) / 1000;
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer:coarse)').matches ? 1.75 : 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.16;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, .03, 120);
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
-let skyTex = null, mode = 'ov', doll = false;
-const skyCol = () => { scene.background = doll ? new THREE.Color(0xf6f1e7) : mode !== 'ov' && skyTex ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };   // 1·3인칭에서는 다크 모드여도 창밖은 밝은 하늘
+let skyTex = null, mode = 'ov', doll = params.get('doll') !== '0', dollReady = false, dollStageBuilt = null;   // 기본 전체보기는 미니어처 스타일, ?doll=0이면 예전 보기
+const skyCol = () => { scene.background = doll && mode === 'ov' ? new THREE.Color(0xf6f1e7) : mode !== 'ov' && skyTex ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };   // 1·3인칭에서는 다크 모드여도 창밖은 밝은 하늘
 skyCol();
 darkQ.addEventListener('change', skyCol);
 
 const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
 const hemi = new THREE.HemisphereLight(0xfff4e0, 0xcbb59a, .62); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b8, .95); sun.position.set(-5, 8, 6);
-sun.castShadow = true; sun.shadow.mapSize.set(matchMedia('(pointer:coarse)').matches ? 1024 : 2048, matchMedia('(pointer:coarse)').matches ? 1024 : 2048); sun.shadow.radius = 4; sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.00035; sun.shadow.normalBias = .015;
 const sc = Math.max(FW, FD) / 2 + 1; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
-const sun2 = new THREE.DirectionalLight(0xffffff, .25); sun2.position.set(5, 6, -6); scene.add(sun2);
+const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
 
 // ---------- 재질 ----------
 function canvasTex(w, h, draw, rep) {
@@ -197,8 +197,11 @@ const glassTex = canvasTex(256, 256, (x, w, h) => {
 });
 // 1·3인칭에서 창밖으로 보이는 하늘
 skyTex = canvasTex(4, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7fa9d4'); g.addColorStop(.55, '#cfe0ee'); g.addColorStop(1, '#e9eef2'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+const wallTex = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#f8f1e6'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 16) { x.fillStyle = 'rgba(190,165,130,.07)'; x.fillRect(i, 0, 5, h); }
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(120,95,65,${Math.random() * .035})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [3, 1]);
 const M = {
-  wall: new THREE.MeshStandardMaterial({ color: 0xf7efe3, roughness: .96 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94 }),
   wallTop: new THREE.MeshBasicMaterial({ color: 0x2b2d31 }),
   base: new THREE.MeshStandardMaterial({ color: 0xe8ddcb, roughness: .6 }),
   frame: new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: .4 }),
@@ -226,7 +229,7 @@ const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
 
 // ---------- 바닥: 평면도 색을 보고 나무 마루·타일로 다시 그려요 (글씨와 점선은 지워져요) ----------
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: .5 });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: .38, metalness: .02 });
 let floorTex = null; const topMats = [];
 const img = new Image();
 img.onload = () => {
@@ -434,7 +437,7 @@ function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, ro
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe9dfd0 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; scene.add(ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; ground.receiveShadow = true; scene.add(ground);
 
 // wallG: 벽(벽 낮추기 때 낮아져요), struct: 설비, tallG: 키 큰 붙박이장, hung: 벽에 거는 것(상부장·거울), upper: 문·창 위 벽과 창틀, doorG: 방문
 const struct = new THREE.Group(), upper = new THREE.Group(), wallG = new THREE.Group(), tallG = new THREE.Group(), hung = new THREE.Group(), doorG = new THREE.Group();
@@ -843,8 +846,8 @@ function makeLabels() {
 function labelDepth() { labels.children.forEach(s => { s.material.depthTest = mode !== 'ov'; s.renderOrder = mode === 'ov' ? 10 : 0; s.center.set(.5, .5); if (s.userData.main) { useLabel(s, s.userData.main); s.scale.set(s.userData.base, s.userData.base * s.userData.main.ratio, 1); } }); }
 // 전체 보기 이름표 크기: 멀리서도 이름이 최소 lblMin()(글자 높이), 가까이 당겨도 LBL_MAX_PX를 넘지 않게 맞추고,
 // 이름표끼리 겹치면 작은 방 이름표를 위·아래로 비켜 놓고, 화면 가장자리에 걸리면 안쪽으로 당겨요.
-const LBL_MAX_PX = 26, LBL_TIGHT_PX = 12;   // TIGHT: 좁은 곳에서 이웃과 겹칠 때만 쓰는 가장 작은 글자
-const lblMin = () => MOB.matches ? 16 : 18;   // 이름 글자 최소 높이(px): 휴대폰 16, 큰 화면 18
+const LBL_MAX_PX = 26, LBL_TIGHT_PX = 12; const lblMax = () => doll && mode === 'ov' ? 20 : LBL_MAX_PX;   // TIGHT: 좁은 곳에서 이웃과 겹칠 때만 쓰는 가장 작은 글자
+const lblMin = () => doll && mode === 'ov' ? (MOB.matches ? 13 : 15) : MOB.matches ? 16 : 18;   // 이름 글자 최소 높이(px): 휴대폰 16, 큰 화면 18
 const lv = new THREE.Vector3();
 function useLabel(sp, v) { if (sp.material.map !== v.map) { sp.material.map = v.map; sp.material.needsUpdate = true; } sp.userData.cur = v; }
 function sizeLabels() {
@@ -854,7 +857,7 @@ function sizeLabels() {
     sp.getWorldPosition(lv); const p = lv.clone().project(camera); lv.applyMatrix4(camera.matrixWorldInverse);
     // 이름 글자 높이 = 이름표 너비 × 64/512. 이 높이가 lblMin()~LBL_MAX_PX 안에 들게 키우거나 줄여요
     const ppm = f / Math.max(.1, -lv.z), nat = sp.userData.base * ppm * LBL_NAME / 512;
-    const wpx = sp.userData.base * ppm * Math.max(lmin, Math.min(LBL_MAX_PX, nat)) / nat;   // 이름표 전체 너비(px)
+    const wpx = sp.userData.base * ppm * Math.max(lmin, Math.min(lblMax(), nat)) / nat;   // 이름표 전체 너비(px)
     return { sp, wpx, x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * Hh, off: p.z > 1, ppm };
   }).sort((a, b) => b.sp.userData.big - a.sp.userData.big);
   const setL = (L, v, x, y, s1) => { const sp = L.sp, wp = L.wpx * s1, w = wp / L.ppm; useLabel(sp, v); sp.scale.set(w, w * v.ratio, 1); sp.center.set(.5 - (x - L.x) / wp, .5 + (y - L.y) / (wp * v.ratio)); };
@@ -964,9 +967,9 @@ let touched = false;
 cv.addEventListener('pointerdown', () => touched = true, { once: true });
 cv.addEventListener('wheel', () => touched = true, { once: true });
 function fitOverview() {
-  if (doll) { // 미니어처: 첨부 이미지처럼 대각선 위에서 내려다보는 아이소메트릭 구도
+  if (doll && mode === 'ov') { // 기본 미니어처: 첨부 이미지처럼 대각선 위에서 내려다보는 아이소메트릭 구도
     const v = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(v) * camera.aspect);
-    const d = Math.max((FW / 2 + 1.4) / Math.tan(hf), (FD / 2 + 1.7) / Math.tan(v)) * .98;
+    const d = Math.max((FW / 2 + 1.15) / Math.tan(hf), (FD / 2 + 1.45) / Math.tan(v)) * .96;
     orbit.target.set(0, 0, 0); camera.position.set(d * .58, d * .82, d * .58); camera.lookAt(orbit.target); orbit.update(); return;
   }
   const v = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(v) * camera.aspect);
@@ -1130,8 +1133,9 @@ function setMode(m) {
   if (mode === 'ov' && m !== 'ov') ovPos = camera.position.clone();
   if (m === 'ov' && mode !== 'ov' && ovPos) { camera.position.copy(ovPos); camera.lookAt(orbit.target); }
   mode = m; skyCol(); nearLabels(); for (const k in btn) btn[k].setAttribute('aria-pressed', k === m);
-  orbit.enabled = m === 'ov'; camera.fov = m === 'fp' ? who.fov : doll && m === 'ov' ? 38 : 60; camera.updateProjectionMatrix();
-  ceil.visible = m === 'fp' && !low; showAvatar(); showAll(); lamp.intensity = m === 'ov' ? 0 : .75; sun.intensity = doll && m === 'ov' ? 1.15 : m === 'ov' ? .7 : .3; hemi.intensity = doll && m === 'ov' ? .78 : m === 'ov' ? .65 : .6;
+  orbit.enabled = m === 'ov'; camera.fov = m === 'fp' ? who.fov : doll && m === 'ov' ? 36 : 60; camera.updateProjectionMatrix();
+  ceil.visible = m === 'fp' && !low; showAvatar(); showAll(); lamp.intensity = m === 'ov' ? 0 : .75;
+  if (dollReady) syncDollVisual(); else { sun.intensity = m === 'ov' ? .95 : .3; hemi.intensity = m === 'ov' ? .72 : .6; }
   joy.hidden = !(coarse && m !== 'ov');
   labels.children.forEach(s => s.material.opacity = m === 'fp' ? .85 : 1); labelDepth(); placeLabels(); labels.children.forEach(sp => sp.scale.multiplyScalar(m === 'fp' ? .5 : 1));   // labelDepth가 원래 크기로 되돌린 뒤 1인칭은 반으로
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[m]) + (m !== 'ov' && who.hint ? ' · ' + who.hint : '');
@@ -1147,7 +1151,7 @@ function setLow(on) {
 // 1·3인칭에서 카메라 바로 앞의 방 이름표는 화면을 가리니 잠깐 숨겨요
 const lblTmp = new THREE.Vector3();
 function nearLabels() { labels.children.forEach(s => { s.getWorldPosition(lblTmp); s.visible = mode === 'ov' || lblTmp.distanceTo(camera.position) > 2.2; }); }
-function placeLabels() { labels.position.y = mode === 'fp' ? .6 : mode === 'tp' ? .75 : (low ? -.6 : 0); }
+function placeLabels() { labels.position.y = mode === 'fp' ? .6 : mode === 'tp' ? .75 : (doll && mode === 'ov' ? -.72 : low ? -.6 : 0); }
 let doorsOn_ = true;
 function setDoors(on) { showAll(); doorsOn_ = on; tDoor.setAttribute('aria-pressed', !on); doorG.visible = on; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = on && !low; }); try { refreshF(); } catch (e) { } }
 const tDoor = $('t-door'); tDoor.onclick = () => setDoors(!doorsOn_);
@@ -1177,7 +1181,7 @@ if (house.extZones && house.extZones.length) { tExt.hidden = false; tExt.onclick
 if (params.get('ext') === '1' && house.extZones && house.extZones.length) { extG.visible = true; tExt.setAttribute('aria-pressed', true); }
 labelDepth();
 btn.ov.onclick = () => setMode('ov'); btn.fp.onclick = () => setMode('fp'); btn.tp.onclick = () => setMode('tp');
-tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => { if (doll && typeof setDoll === 'function') setDoll(false); else setLow(!low); };
+tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => { if (doll && mode === 'ov' && typeof setDoll === 'function') { setDoll(false); setLow(true); } else setLow(!low); };
 hintEl.innerHTML = HINTS.ov;
 if (params.get('low') === '1') setLow(true);
 // 확인용: ?pose=x,y(mm),방향(도),fp|tp
@@ -1828,6 +1832,7 @@ function endEdit() { editing = null; $('fSubmit').textContent = '집에 놓기';
 $('fCancel').onclick = endEdit;
 $('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
+  if (dollReady && doll && mode === 'ov' && dollStageBuilt !== (furn.length === 0)) buildDollhouse();
   furn.forEach(paintF); selLabel();
   fList.textContent = '';
   furn.forEach(f => {
@@ -1970,7 +1975,6 @@ restoring = false; lastS = serF(); histBtns();
 // 실제 가구(furn)는 건드리지 않아요. 가구가 비어 있으면 예시 배치까지 깔고,
 // 이미 배치한 집이면 작은 소품과 주방·욕실 디테일만 더해 겹침을 피합니다.
 const dollG = new THREE.Group(); dollG.visible = false; scene.add(dollG);
-let dollLabelsPrev = null;
 const dollMat = (c, rough = .85) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough });
 function dollBox(w, h, d, x, y, z, mat, ry = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; dollG.add(m); return m; }
 function dollCyl(r0, r1, h, x, y, z, mat, seg = 24) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; dollG.add(m); return m; }
@@ -1991,17 +1995,25 @@ function dollVase(x, y, y0) { // 꽃병: 작은 화병 + 꽃송이
     const s = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), dollMat(c, .95)); s.position.set(wx(x) + dx, y0 + dy, wz(y) + dz); s.castShadow = true; dollG.add(s); });
   const leaf = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), dollMat(0x6f9a63, .95)); leaf.scale.set(1.2, .7, 1.2); leaf.position.set(wx(x), y0 + .24, wz(y)); dollG.add(leaf);
 }
+function dollBooks(x, y, y0, ry = 0) { // 책 더미: 색이 다른 책 3권
+  [[0, .018, 0, 0x8a9a7b], [.012, .052, .008, 0xc98a6b], [-.008, .084, -.006, 0xe6dcc8]].forEach(([dx, dy, dz, c], i) =>
+    dollBox(.24 - i * .025, .032, .17 - i * .015, wx(x) + dx, y0 + dy, wz(y) + dz, dollMat(c, .9), ry + (i - 1) * .12)); }
+function dollBowl(x, y, y0) { // 과일 그릇
+  dollCyl(.16, .1, .07, wx(x), y0 + .035, wz(y), dollMat(0xf3ead9, .45));
+  [[-.07, 0, 0xe8a13c], [.06, .04, 0xd95f4b], [0, -.07, 0xa9b87a], [.02, .07, 0xf2d38a]].forEach(([dx, dz, c]) => {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 12), dollMat(c, .65)); f.position.set(wx(x) + dx, y0 + .1, wz(y) + dz); f.castShadow = true; dollG.add(f); }); }
+function dollThrow(x, y, y0, ry, c = 0xe8dccb) { dollBox(.62, .035, .42, wx(x), y0, wz(y), dollMat(c, 1), ry); dollBox(.62, .16, .035, wx(x), y0 - .08, wz(y) + .2, dollMat(c, 1), ry); }
 function buildDollhouse() {
   dollG.clear();
   // 미니어처 받침판: 집 모양 아래 크림색 슬래브
   const slab = dollBox(FW + .7, .12, FD + .7, 0, -.07, 0, dollMat(0xf3ead9, .9)); slab.castShadow = false;
   dollBox(FW + .78, .035, FD + .78, 0, -.145, 0, dollMat(0xe4d5bd, .9)).castShadow = false;
-  const stage = furn.length === 0;
+  const stage = furn.length === 0; dollStageBuilt = stage;
   const living = dollRoom(/거실/), kitchen = dollRoom(/주방|식당/), bed1 = dollRoom(/침실1|안방/), bed2 = dollRoom(/침실2/), alpha = dollRoom(/알파|서재/), entryR = dollRoom(/현관$/);
   if (stage) {
     if (living) { const { cx, cy } = living;
-      dollPlace('rug', cx, cy + 250, 0, { w: 250, d: 180, h: 1, color: '#e9e2d4' });
-      dollPlace('sofa', cx - 650, cy + 250, 90, { w: 215, d: 92, h: 85, color: '#8a9a7b' }); // 세이지 소파, TV 쪽을 봐요
+      dollPlace('rug', cx, cy + 250, 0, { w: 250, d: 180, h: 1, color: '#dfd2bd' });
+      dollPlace('sofa', cx - 650, cy + 250, 90, { w: 215, d: 92, h: 85, color: '#71865f' }); // 세이지 소파, TV 쪽을 봐요
       dollPlace('coffee', cx + 150, cy + 250, 90, { w: 105, d: 58, h: 38, color: '#b98f62' });
       dollVase(cx + 150, cy + 250, .4);
       dollPlace('tv', cx + 1250, cy + 250, -90, { w: 180, d: 40, h: 45, color: '#c9a77c' });
@@ -2009,13 +2021,15 @@ function buildDollhouse() {
       dollPlace('lamp', cx - 1250, cy - 650, 0, { w: 38, d: 38, h: 155 });
       dollPlant(cx + 1150, cy - 800, 1.15); dollPlant(cx - 1300, cy + 1050, .9);
       dollPlace('sofa1', cx + 650, cy + 1050, 145, { w: 78, d: 80, h: 82, color: '#e6dcc8' });
+      dollBooks(cx + 150, cy - 80, .4, .2); dollThrow(cx - 650, cy - 250, .62, Math.PI / 2, 0xf0e4d2);
+      dollPlace('art', living.bb[0] + 500, cy - 900, 90, { w: 70, d: 6, h: 95 });
     }
     if (kitchen) { const { cx, cy } = kitchen;
       dollPlace('table', cx + 250, cy + 250, 0, { w: 150, d: 85, h: 73, color: '#c9a77c' });
       [[-450, -650, 0], [250, -650, 0], [950, -650, 0], [-450, 1150, 180], [250, 1150, 180], [950, 1150, 180]].forEach(([dx, dy, a]) =>
         dollPlace('chair', cx + dx, cy + dy, a, { w: 45, d: 50, h: 85, color: '#e6dcc8' }));
-      dollVase(cx + 250, cy + 250, .74);
-      dollPlace('fridge4', kitchen.bb[0] + 650, kitchen.bb[1] + 650, 0, { color: '#dfe2e5' });
+      dollVase(cx + 250, cy + 250, .74); dollBowl(cx - 150, cy + 250, .74); dollBooks(cx + 650, cy + 250, .74, -.15);
+      dollPlace('fridge4', kitchen.bb[0] + 650, kitchen.bb[1] + 650, 0, { h: 172, color: '#d8dde2' });
     }
     if (bed1) { const { cx, cy } = bed1;
       dollPlace('rug', cx, cy + 500, 0, { w: 220, d: 170, h: 1, color: '#e9e2d4' });
@@ -2023,19 +2037,19 @@ function buildDollhouse() {
       dollPlace('night', cx - 1050, cy - 650, 180, {}); dollPlace('night', cx + 1050, cy - 650, 180, {});
       dollPlace('lamp', cx - 1050, cy - 650, 0, { w: 28, d: 28, h: 48, y: .5 });
       dollPlace('lamp', cx + 1050, cy - 650, 0, { w: 28, d: 28, h: 48, y: .5 });
-      dollPlant(bed1.bb[2] - 450, bed1.bb[3] - 450, .95);
+      dollPlant(bed1.bb[2] - 450, bed1.bb[3] - 450, .95); dollBooks(cx - 1050, cy - 500, .52); dollThrow(cx, cy + 850, .58, 0, 0xdde3d2);
     }
     if (bed2) { const { cx, cy } = bed2;
       dollPlace('rug', cx, cy + 450, 0, { w: 160, d: 150, h: 1, color: '#f0e4d2' });
       dollPlace('bedS', cx + 650, cy + 250, 180, { color: '#e6dcc8' });
       dollPlace('desk', cx - 750, cy - 650, 180, { w: 115, d: 58, h: 73 });
       dollPlace('chair', cx - 750, cy - 50, 0, { w: 45, d: 50, h: 85, color: '#e6dcc8' });
-      dollPlace('shelf', bed2.bb[2] - 350, cy - 650, -90, { w: 90, d: 30, h: 150 });
+      dollPlace('shelf', bed2.bb[2] - 350, cy - 650, -90, { w: 90, d: 30, h: 150 }); dollBooks(cx - 750, cy - 650, .74);
     }
     if (alpha) { const { cx, cy } = alpha;
       dollPlace('playmat', cx, cy + 450, 0, { w: 170, d: 140, h: 3, color: '#e8dccb' });
       dollPlace('desk', cx - 550, cy - 600, 180, { w: 115, d: 58, h: 73 });
-      dollPlace('office', cx - 550, cy, 0, {});
+      dollPlace('office', cx - 550, cy, 0, { color: '#7a7f8c' });
       dollPlace('shelf', alpha.bb[2] - 350, cy - 450, -90, { w: 90, d: 30, h: 150 });
       dollPlant(alpha.bb[0] + 420, alpha.bb[3] - 420, .9);
     }
@@ -2044,7 +2058,10 @@ function buildDollhouse() {
     if (living) { dollPlant(living.bb[2] - 420, living.bb[1] + 420, 1.05); dollPlace('lamp', living.bb[0] + 420, living.bb[1] + 420, 0, { w: 38, d: 38, h: 155 }); }
     if (bed1) dollPlant(bed1.bb[2] - 420, bed1.bb[3] - 420, .9);
   }
-  if (entryR) dollPlant(entryR.bb[0] + 380, entryR.bb[1] + 380, .75);
+  if (entryR) { dollPlant(entryR.bb[0] + 380, entryR.bb[1] + 380, .75);
+    dollPlace('rug', entryR.cx, entryR.cy + 350, 0, { w: 120, d: 70, h: 1, color: '#e9e2d4' });
+    dollBox(.34, .12, .24, wx(entryR.bb[2] - 420), .06, wz(entryR.bb[1] + 420), dollMat(0xc9a77c, .8), .15);
+    dollBox(.3, .1, .22, wx(entryR.bb[2] - 430), .17, wz(entryR.bb[1] + 430), dollMat(0xe6dcc8, .85), -.1); }
   // 주방 설비 디테일: 싱크볼·수전·인덕션·냄비·도마·꽃병 (싱크대 상판 위)
   fixtures.filter(f => f.kind === 'counter').forEach(f => {
     const r = f.rectMm, horiz = r[2] - r[0] >= r[3] - r[1], L = horiz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return;
@@ -2063,6 +2080,9 @@ function buildDollhouse() {
     dollCyl(.115, .115, .018, wx(hx) + .13, 1.02, wz(hy) + .11, dollMat(0xcbb59a, .5), 24);
     const [bx, by] = at(.88); dollBox(.3, .02, .2, wx(bx), .9, wz(by), dollMat(0xc9a77c, .6), horiz ? 0 : Math.PI / 2); // 도마
     const [vx, vy] = at(.5, -120); dollVase(vx, vy, .88);
+    const [kx, ky] = at(.12, -80); dollCyl(.075, .09, .2, wx(kx), .99, wz(ky), dollMat(0xe8e4dc, .3), 24); // 전기포트
+    dollBox(.16, .025, .16, wx(kx), 1.1, wz(ky), dollMat(0x9da2a8, .3));
+    const [ux, uy] = at(.82, 110); [[0, 0, 0xc98a6b], [.11, .05, 0x8a9a7b]].forEach(([dx, dz, c]) => dollCyl(.04, .035, .09, wx(ux) + dx, .935, wz(uy) + dz, dollMat(c, .5), 18)); // 머그컵
   });
   // 욕실 디테일: 샤워 유리 파티션·샤워기·수건·매트·작은 화분
   rooms.forEach((r, i) => { if (!/욕실|화장실/.test(r.name)) return;
@@ -2077,6 +2097,8 @@ function buildDollhouse() {
     dollBox(.5, .02, .02, wx(bb[0] + 450), .78, wz(bb[1] + 90), M.handle);                                    // 수건걸이
     dollBox(.42, .5, .025, wx(bb[0] + 450), .52, wz(bb[1] + 105), dollMat(0xf3ead9, 1));                      // 수건
     dollPlant(bb[0] + 300, bb[3] - 300, .45);
+    [[0, 0x8a9a7b], [.09, 0xe6dcc8], [.18, 0xc98a6b]].forEach(([dx, c]) => dollCyl(.032, .032, .16, wx(bb[2] - 420) + dx, .92, wz(bb[1] + 260), dollMat(c, .55), 14)); // 세면용품
+    const mir = dollBox(.62, .72, .025, wx(bb[0] + 650), .72, wz(bb[1] + 95), M.mirror); mir.castShadow = false;
   });
   // 넓은 창 속커튼: 낮은 벽 위로 살짝 올라오는 높이까지만
   windows.forEach(w => { const r = w.rectMm, horiz = r[2] - r[0] >= r[3] - r[1], L = (horiz ? r[2] - r[0] : r[3] - r[1]) / 1000;
@@ -2094,32 +2116,40 @@ function buildDollhouse() {
       panel.renderOrder = 3; dollG.add(panel); });
   });
 }
-function setDoll(on) {
-  doll = on; const b = $('t-doll'); if (b) b.setAttribute('aria-pressed', on);
+function syncDollVisual() {
+  const on = doll && mode === 'ov';
+  const b = $('t-doll'); if (b) b.setAttribute('aria-pressed', doll);
   if (on) {
-    if (mode !== 'ov') setMode('ov');
-    buildDollhouse(); dollG.visible = true;
-    low = true; tLow.setAttribute('aria-pressed', true);
-    wallG.scale.y = tallG.scale.y = .38; upper.visible = hung.visible = false;
+    if (dollStageBuilt !== (furn.length === 0)) buildDollhouse();
+    dollG.visible = true;
+    wallG.scale.y = tallG.scale.y = .34; upper.visible = hung.visible = false;
     doorG.children.forEach(o => { if (o.userData.leaf) o.visible = false; });
     ceil.visible = false;
-    if (dollLabelsPrev === null) dollLabelsPrev = labels.visible;
-    labels.visible = false;
-    camera.fov = 38; camera.updateProjectionMatrix();
-    sun.color.set(0xffdfae); sun.intensity = 1.15; sun.position.set(-7, 9, 7); hemi.intensity = .78;
-    renderer.toneMappingExposure = 1.18; ground.material.color.set(0xf1e7d6); M.wallTop.color.set(0xe9dfcf);
-    skyCol(); fitOverview();
-    if (typeof mjT === 'function') mjT('dollhouse_on', { staged: furn.length === 0 });
+    camera.fov = 36; camera.updateProjectionMatrix();
+    sun.color.set(0xffdfae); sun.intensity = 1.08; sun.position.set(-7, 9.5, 7); sun2.intensity = .28; hemi.intensity = .66;
+    renderer.toneMappingExposure = 1.08; ground.material.color.set(0xeadfc9); M.wallTop.color.set(0xdccbb2); floorMat.color.set(0xe9d2ae);
   } else {
     dollG.visible = false;
-    camera.fov = 60; camera.updateProjectionMatrix();
-    sun.color.set(0xffe3b8); ground.material.color.set(0xe9dfd0); M.wallTop.color.set(0x2b2d31); renderer.toneMappingExposure = 1.12;
-    if (dollLabelsPrev !== null) { labels.visible = dollLabelsPrev; dollLabelsPrev = null; }
-    setLow(false); setMode(mode); skyCol(); fitOverview();
+    wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
+    doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; });
+    ceil.visible = mode === 'fp' && !low;
+    camera.fov = mode === 'fp' ? who.fov : 60; camera.updateProjectionMatrix();
+    sun.color.set(0xffe3b8); sun.intensity = mode === 'ov' ? .95 : .3; sun.position.set(-5, 8, 6); sun2.intensity = .32; hemi.intensity = mode === 'ov' ? .72 : .6;
+    ground.material.color.set(0xe9dfd0); M.wallTop.color.set(0x2b2d31); renderer.toneMappingExposure = 1.16; floorMat.color.set(0xffffff);
   }
+  tLow.setAttribute('aria-pressed', low && !on);
+  skyCol(); placeLabels();
 }
-{ const b = $('t-doll'); if (b) b.onclick = () => setDoll(!doll);
-  if (params.get('doll') === '1') setTimeout(() => setDoll(true), 60); }
+function setDoll(on) {
+  doll = on;
+  if (on && mode !== 'ov') setMode('ov');
+  syncDollVisual(); fitOverview();
+  if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: furn.length === 0 });
+}
+dollReady = true;
+{ const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
+  if (doll && mode === 'ov') setTimeout(() => { syncDollVisual(); if (!touched) fitOverview(); }, 0);
+  else syncDollVisual(); }
 // 끌어서 옮기기: 마우스는 누른 채 바로 끌고, 전체 보기 터치는 의도를 먼저 가려요.
 // 가구가 많은 화면에서 시점을 옮기려다 가구를 건드리는 일이 잦아서예요(2026-12-18 실기기 QA).
 //  · 빠른 스와이프 = 시점 이동(가구 선택도 안 바뀜)  · 탭 = 가구 고르기
@@ -2676,7 +2706,7 @@ async function makeRasterPhoto() {
   showAll();
   const hidden = [];
   const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
-  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground);
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground); hide(dollG);
   Object.values(pets).forEach(hide);
   scene.traverse((o) => {
     if (o.userData && (o.userData.swing || o.userData.ring)) hide(o);
@@ -2899,7 +2929,7 @@ function renderPayload(opts = {}) {
   showAll(); // 1·3인칭에서 카메라를 가려 잠깐 숨긴 벽을 되돌려요 (안 그러면 벽이 빠진 사진이 돼요)
   const hidden = [];
   const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
-  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground);
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground); hide(dollG);
   Object.values(pets).forEach(hide);
   scene.traverse((o) => { if (o.userData && (o.userData.swing || o.userData.ring)) hide(o); });
   // 실사 사진은 전체보기(도면) 상태 그대로 찍지 않아요. 벽을 전체 높이로 되돌리고 천장·창틀·
