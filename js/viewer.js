@@ -1333,8 +1333,18 @@ if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKE
 let selF = null, fid = 1, dupFrom = null;   // dupFrom: 방금 복사한 원본(도구 상자가 둘 다 가리지 않게)
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
-// 둥근 쿠션: 상자 대신 납작한 타원체로 모서리 곡선을 살려요 (외형 크기는 그대로)
-function fcush(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(.5, 24, 16), mat); m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+// 둥근 쿠션: 모서리만 둥근 상자(라운드 박스)예요. 타원체는 동그랗게 보여 쿠션답지 않았어요.
+// 일반 BufferGeometry라 실사 렌더 쪽(r163)도 정점 데이터 그대로 되읽어요. 외형 크기는 그대로예요.
+function fcush(g, w, h, d, x, y, z, mat) {
+  const r = Math.min(w, h, d) * .42, geo = new THREE.BoxGeometry(w, h, d, 6, 6, 6), pos = geo.attributes.position;
+  const inner = [w / 2 - r, h / 2 - r, d / 2 - r], v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i);
+    c.set(Math.max(-inner[0], Math.min(inner[0], v.x)), Math.max(-inner[1], Math.min(inner[1], v.y)), Math.max(-inner[2], Math.min(inner[2], v.z)));
+    const diff = v.clone().sub(c); if (diff.lengthSq() > 1e-9) v.copy(c).add(diff.normalize().multiplyScalar(r));
+    pos.setXYZ(i, v.x, v.y, v.z); }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
+}
 // 접지 그림자(AO 느낌): 가구 아래 부드러운 어둠을 깔아 바닥에 붙어 보이게
 const CONTACT_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
   const g = x.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(60,45,30,.34)'); g.addColorStop(.7, 'rgba(60,45,30,.16)'); g.addColorStop(1, 'rgba(60,45,30,0)');
@@ -1378,7 +1388,7 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const main = new THREE.MeshStandardMaterial({ color: col, roughness: .85, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
-  const woodM = new THREE.MeshStandardMaterial({ color: col, roughness: .48, map: WOOD_TEX });
+  const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX }); // 원목은 분류색(초록 등)이 아니라 나무색으로
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
   const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
@@ -1386,14 +1396,44 @@ function buildFurn(f) {
   const line = (x, y, z, lw, lh) => fmesh(g, lw, lh, .006, x, y, z, dark);
   const handleV = (x, y, len = .18) => fmesh(g, .015, len, .02, x, y, d / 2 + .012, metal);
   const handleH = (x, y, len = .14) => fmesh(g, len, .015, .02, x, y, d / 2 + .012, metal);
+  // 절차 모델 디테일: 같은 색의 명암 변형·이음새(파이핑)·테이퍼 다리로 박스 느낌을 줄여요.
+  // 모든 부품은 가구 외형(w×d×h) 안에 넣어 치수·충돌 판정은 그대로예요.
+  const shade = (mat, dl, rough) => { const m = mat.clone(); m.color = mat.color.clone(); m.color.offsetHSL(0, 0, dl); if (rough != null) m.roughness = rough; return m; };
+  const mainD = shade(main, -.055), mainL = shade(main, .045), seamM = shade(main, -.16, .95), woodD = shade(woodM, -.07, .42);
+  const pipeX = (len, x, y, z, mat = seamM, r = .006) => { const m = fcyl(g, r, r, len, x, y, z, mat, 8); m.rotation.z = Math.PI / 2; return m; };
+  const pipeZ = (len, x, y, z, mat = seamM, r = .006) => { const m = fcyl(g, r, r, len, x, y, z, mat, 8); m.rotation.x = Math.PI / 2; return m; };
+  const pipeY = (len, x, y, z, mat = seamM, r = .006) => fcyl(g, r, r, len, x, y, z, mat, 8);
+  // 아래로 갈수록 가늘어지고 살짝 벌어지는 원목 다리 (모던 가구 느낌)
+  const taperLegs = (top, inset = .07, mat = woodD) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const leg = fcyl(g, .024, .013, top, a * (w / 2 - inset), top / 2, b * (d / 2 - inset), mat, 12);
+    leg.rotation.z = -a * .06; leg.rotation.x = b * .06; } };
+  // 상판 베벨: 넓은 판 아래 좁은 판을 겹쳐 모서리가 얇아 보이게
+  const bevelTop = (tw, td, y, th, mat = woodM) => { fmesh(g, tw, th * .55, td, 0, y - th * .275, 0, mat); fmesh(g, tw - .05, th * .45, td - .05, 0, y - th * .775, 0, shade(mat, -.04)); };
   const bedBody = (fh, withHead) => {
-    const mt = Math.min(.25, Math.max(.12, h * .3)), hb = withHead ? Math.min(.08, d * .1) : 0;
-    fmesh(g, w, fh, d, 0, fh / 2, 0, main); fmesh(g, w - .06, mt, d - hb - .06, 0, fh + mt / 2, hb / 2, soft);
-    if (withHead) fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, main);
+    const mt = Math.min(.25, Math.max(.12, h * .3)), hb = withHead ? Math.min(.09, d * .1) : 0, legH = Math.min(.09, fh * .35);
+    taperLegs(legH, .08, woodD);
+    fmesh(g, w, fh - legH, d, 0, legH + (fh - legH) / 2, 0, main);                       // 프레임
+    fmesh(g, w - .02, .025, d - .02, 0, fh - .012, 0, mainD);                            // 프레임 상단 그림자선
+    [-1, 1].forEach(k => fmesh(g, .018, fh - legH - .04, d - .1, k * (w / 2 - .009), legH + (fh - legH) / 2, 0, mainD)); // 옆판 결
+    const mz = hb / 2, md = d - hb - .05;
+    fcush(g, w - .05, mt, md, 0, fh + mt / 2, mz, soft);                                 // 매트리스(둥근 모서리)
+    pipeX(w - .08, 0, fh + mt - .015, mz + md / 2 - .02, shade(soft, -.14), .007);       // 매트리스 파이핑
+    [-1, 1].forEach(k => pipeZ(md - .06, k * (w / 2 - .045), fh + mt - .015, mz, shade(soft, -.14), .007));
+    if (withHead) { const hh = h - fh; fmesh(g, w, h, hb, 0, h / 2, -d / 2 + hb / 2, mainD);
+      const np2 = Math.max(2, Math.round(w / .42)), pw2 = (w - .06) / np2;              // 패딩 헤드보드 패널+세로 이음새
+      for (let k = 0; k < np2; k++) { const cx = -w / 2 + .03 + pw2 * (k + .5);
+        fcush(g, pw2 - .018, hh - .04, .055, cx, fh + hh / 2, -d / 2 + hb + .012, main);
+        if (k) pipeY(hh - .08, cx - pw2 / 2, fh + hh / 2, -d / 2 + hb + .035, seamM, .005); } }
     const pw = w > 1.2 ? w * .38 : w * .72, np = w > 1.2 ? 2 : 1;
-    for (let k = 0; k < np; k++) fcush(g, pw, .13, Math.min(.42, d * .21), np === 1 ? 0 : (k ? 1 : -1) * w * .24, fh + mt + .055, -d / 2 + hb + .26, soft);
-    fcush(g, w - .02, .09, d * .6, 0, fh + mt + .04, d * .16, new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX }));
-    fmesh(g, w - .04, .035, d * .16, 0, fh + mt + .075, d * .36, accent2);   // 발치 스로우 담요
+    for (let k = 0; k < np; k++) { const px = np === 1 ? 0 : (k ? 1 : -1) * w * .24, py = fh + mt + .04, pz = -d / 2 + hb + .27;
+      const pil = fcush(g, pw, .14, Math.min(.44, d * .22), px, py, pz, soft); pil.rotation.x = -.14;
+      const fl = fcush(g, pw + .035, .035, Math.min(.47, d * .235), px, py - .045, pz + .01, shade(soft, -.05)); fl.rotation.x = -.14; } // 베개 플랜지
+    const duvet = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX });
+    fcush(g, w - .02, .1, d * .58, 0, Math.min(fh + mt + .045, h - .055), d * .17, duvet);                   // 이불
+    fcush(g, w - .04, .055, d * .17, 0, Math.min(fh + mt + .085, h - .03), -d * .055, shade(duvet, .03));   // 이불 접힌 단
+    for (let k = 1; k < 4; k++) pipeZ(d * .5, -w / 2 + w * k / 4, fh + mt + .092, d * .18, shade(duvet, -.12), .005); // 이불 퀼팅선
+    const thr = fcush(g, w - .04, .04, d * .15, 0, Math.min(fh + mt + .085, h - .025), d * .37, accent2); thr.rotation.y = .012; // 발치 스로우
+    for (let k = 0; k < 9; k++) pipeZ(.045, -w / 2 + .08 + (w - .16) * k / 8, fh + mt + .07, d * .37 + d * .075 - .01, shade(accent2, -.12), .004); // 스로우 술
   };
   switch (t.m) {
     case 'bed': bedBody(Math.min(.3, h * .35), true); break;
@@ -1407,23 +1447,44 @@ function buildFurn(f) {
     case 'vanity': { const th = .03, top = Math.min(.75, h); fmesh(g, w, th, d, 0, top - th / 2, 0, main); legs(top - th, .03, .04, main);
       fmesh(g, w * .3, .18, d - .04, w * .32, top - .12, 0, main); handleH(w * .32, top - .12, .08);
       if (h > top + .1) { fmesh(g, w * .6, h - top - .05, .03, 0, top + (h - top) / 2, -d / 2 + .03, main); fmesh(g, w * .55, h - top - .1, .01, 0, top + (h - top) / 2, -d / 2 + .05, M.mirror); } break; }
-    case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3), ah = Math.min(h, sh + .2);
-      legs(.07, .05, .035, woodM);
-      fmesh(g, w, sh * .55, d, 0, .07 + sh * .275, 0, main);
-      fmesh(g, w, h - .07, bd, 0, .07 + (h - .07) / 2, -d / 2 + bd / 2, main);
-      [-1, 1].forEach(k => { fmesh(g, arm, ah - .07, d, k * (w / 2 - arm / 2), .07 + (ah - .07) / 2, 0, main);
-        const roll = fcyl(g, arm * .42, arm * .42, d - .04, k * (w / 2 - arm / 2), ah, 0, main, 18); roll.rotation.x = Math.PI / 2; });
+    case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3), ah = Math.min(h, sh + .2), legH = .09;
+      taperLegs(legH, .08, woodD);
+      fmesh(g, w, sh * .55, d, 0, legH + sh * .275, 0, main);                            // 베이스
+      pipeX(w - arm * 2 - .04, 0, legH + sh * .55 - .01, d / 2 - .012, seamM, .006);     // 베이스 앞 이음새
+      fmesh(g, w, h - legH, bd, 0, legH + (h - legH) / 2, -d / 2 + bd / 2, main);        // 등받이 프레임
+      [-1, 1].forEach(k => { fmesh(g, arm, ah - legH, d, k * (w / 2 - arm / 2), legH + (ah - legH) / 2, 0, main);
+        const roll = fcyl(g, arm * .42, arm * .42, d - .04, k * (w / 2 - arm / 2), ah, 0, mainL, 18); roll.rotation.x = Math.PI / 2;
+        fcush(g, arm - .03, ah - legH - .16, .035, k * (w / 2 - arm / 2), legH + (ah - legH) / 2 - .02, d / 2 - .018, mainD); // 팔걸이 앞 패널
+        pipeZ(d - .1, k * (w / 2 - .012), ah - .045, 0, seamM, .005); });                // 팔걸이 옆 파이핑
       const iw = w - arm * 2, n = Math.max(1, Math.round(iw / .62)), cw = iw / n;
       for (let k = 0; k < n; k++) { const cx = -iw / 2 + cw * (k + .5);
-        fcush(g, cw - .02, sh * .46, d - bd - .02, cx, .07 + sh * .76, bd / 2 + .01, main);            // 좌석 쿠션(둥근 모서리)
-        const bc = fcush(g, cw - .02, h - sh - .02, .16, cx, sh + (h - sh) / 2 + .03, -d / 2 + bd + .05, main); bc.rotation.x = -.1; }  // 등 쿠션
-      if (w >= 1.4) { const p1 = fcush(g, .38, .38, .14, -iw / 2 + .24, sh + .2, -d / 2 + bd + .16, accent); p1.rotation.set(-.18, .15, .08);
-        const p2 = fcush(g, .36, .36, .14, iw / 2 - .23, sh + .19, -d / 2 + bd + .16, accent2); p2.rotation.set(-.18, -.12, -.06); }
+        fcush(g, cw - .018, sh * .46, d - bd - .02, cx, legH + sh * .76, bd / 2 + .01, mainL);   // 좌석 쿠션
+        pipeX(cw - .07, cx, legH + sh * .97, d / 2 - .035, seamM, .006);                 // 좌석 앞 파이핑
+        if (k) pipeZ(d - bd - .12, cx - cw / 2, legH + sh * .95, bd / 2 + .01, seamM, .005); // 쿠션 사이 이음새
+        const bc = fcush(g, cw - .018, h - sh - .02, .17, cx, sh + (h - sh) / 2 + .005, -d / 2 + bd + .055, mainL); bc.rotation.x = -.12; // 등 쿠션(기울기)
+        const bp = pipeX(cw - .08, cx, h - .035, -d / 2 + bd + .075, seamM, .006); bp.rotation.x = -.12; }
+      if (w >= 1.4) { const p1 = fcush(g, .38, .38, .14, -iw / 2 + .24, sh + .22, -d / 2 + bd + .17, accent); p1.rotation.set(-.18, .15, .08);
+        pipeX(.3, -iw / 2 + .24, sh + .39, -d / 2 + bd + .235, shade(accent, -.15), .005);
+        const p2 = fcush(g, .36, .36, .14, iw / 2 - .23, sh + .21, -d / 2 + bd + .17, accent2); p2.rotation.set(-.18, -.12, -.06); }
       break; }
-    case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18;
-      fmesh(g, w, sh, sd, 0, sh / 2, -d / 2 + sd / 2, main); fmesh(g, w, h, bd, 0, h / 2, -d / 2 + bd / 2, main);
-      const cw = Math.min(.95, w * .4); fmesh(g, cw, sh, d - sd, w / 2 - cw / 2, sh / 2, d / 2 - (d - sd) / 2, main);
-      fmesh(g, arm, sh + .2, sd, -w / 2 + arm / 2, (sh + .2) / 2, -d / 2 + sd / 2, main); fmesh(g, arm, sh + .2, d, w / 2 - arm / 2, (sh + .2) / 2, 0, main); break; }
+    case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18, legH = .09;
+      taperLegs(legH, .08, woodD);
+      fmesh(g, w, sh - legH, sd, 0, legH + (sh - legH) / 2, -d / 2 + sd / 2, main);
+      fmesh(g, w, h - legH, bd, 0, legH + (h - legH) / 2, -d / 2 + bd / 2, main);
+      const cw = Math.min(.95, w * .4);
+      fmesh(g, cw, sh - legH, d - sd, w / 2 - cw / 2, legH + (sh - legH) / 2, d / 2 - (d - sd) / 2, main); // 카우치 부분
+      fmesh(g, arm, sh + .2 - legH, sd, -w / 2 + arm / 2, legH + (sh + .2 - legH) / 2, -d / 2 + sd / 2, main);
+      fmesh(g, arm, sh + .2 - legH, d, w / 2 - arm / 2, legH + (sh + .2 - legH) / 2, 0, main);
+      [-1, 1].forEach(k => { const roll = fcyl(g, arm * .42, arm * .42, (k < 0 ? sd : d) - .04, k * (w / 2 - arm / 2), sh + .2, k < 0 ? -d / 2 + sd / 2 : 0, mainL, 18); roll.rotation.x = Math.PI / 2; });
+      const iw = w - arm * 2, n = Math.max(2, Math.round(iw / .62)), cwid = iw / n;
+      for (let k = 0; k < n; k++) { const cx = -iw / 2 + cwid * (k + .5);
+        fcush(g, cwid - .018, .17, sd - bd - .02, cx, sh + .045, -d / 2 + bd + (sd - bd) / 2, mainL);
+        const bc = fcush(g, cwid - .018, h - sh - .02, .17, cx, sh + (h - sh) / 2 + .005, -d / 2 + bd + .055, mainL); bc.rotation.x = -.12;
+        if (k) pipeZ(sd - bd - .12, cx - cwid / 2, sh + .12, -d / 2 + bd + (sd - bd) / 2, seamM, .005); }
+      fcush(g, cw - arm - .02, .17, d - sd - .02, w / 2 - arm - (cw - arm) / 2, sh + .045, d / 2 - (d - sd) / 2, mainL); // 카우치 쿠션
+      pipeX(cw - arm - .08, w / 2 - arm - (cw - arm) / 2, sh + .12, d / 2 - .035, seamM, .006);
+      if (w >= 1.6) { const p1 = fcush(g, .36, .36, .14, -iw / 2 + .23, sh + .22, -d / 2 + bd + .17, accent); p1.rotation.set(-.18, .14, .07); }
+      break; }
     case 'ldesk': case 'lbox': { const [p1, p2] = partsOf(f).map(q => q.map(v => v / 1000)), tk = t.m === 'ldesk' ? .03 : h;
       [p1, p2].forEach(q => fmesh(g, q[2] - q[0], tk, q[3] - q[1], (q[0] + q[2]) / 2, h - tk / 2, (q[1] + q[3]) / 2, main));
       if (t.m === 'ldesk') [[p1[0] + .03, p1[1] + .03], [p1[0] + .03, p1[3] - .03], [p1[2] - .03, p1[1] + .03], [p2[0] + .03, p2[3] - .03], [p2[2] - .03, p2[3] - .03]].forEach(([x, z]) => fmesh(g, .04, h - .03, .04, x, (h - .03) / 2, z, dark));
@@ -1486,11 +1547,50 @@ function buildFurn(f) {
       else { const sp = h * .55; line(0, sp, d / 2 + .002, w - .02, .006); line(0, sp + (h - sp) / 2, d / 2 + .002, .006, h - sp - .04); line(0, sp / 2, d / 2 + .002, w - .02, .006);
         [-1, 1].forEach(k => handleV(k * .04, sp + .3, .3)); handleH(0, sp - .05, w * .5); handleH(0, sp / 2 - .05, w * .5); } break; }
     case 'chest': fmesh(g, w, h - .04, d, 0, (h - .04) / 2, 0, main); fmesh(g, w, .04, d, 0, h - .02, 0, main); line(0, h * .6, d / 2 + .002, w - .04, .006); handleH(0, h - .08, w * .4); break;
-    case 'desk': case 'table': { const th = .035; fmesh(g, w, th, d, 0, h - th / 2, 0, woodM); legs(h - th, .05, .045, woodM); if (t.m === 'table' && w >= .9) fcyl(g, .05, .07, .16, 0, h + .08, 0, accent2, 16); break; }
-    case 'round': { const r = Math.min(w, d) / 2; fcyl(g, r, r, .03, 0, h - .015, 0, main, 40); fcyl(g, .04, .04, h - .03, 0, (h - .03) / 2, 0, dark); fcyl(g, r * .45, r * .5, .03, 0, .015, 0, dark, 32); break; }
-    case 'chair': { const sh = Math.min(.45, h * .55); fmesh(g, w, .035, d, 0, sh, 0, woodM); fmesh(g, w - .04, .035, d - .06, 0, sh + .035, .01, accent); legs(sh - .02, .03, .03, woodM); fmesh(g, w, .07, .03, 0, h - .035, -d / 2 + .015, woodM); fmesh(g, w - .06, h - sh - .12, .025, 0, sh + (h - sh) / 2 - .02, -d / 2 + .02, main); break; }
-    case 'office': { const sh = Math.min(.48, h * .45); fcyl(g, w * .4, w * .45, .03, 0, .06, 0, dark, 5); fcyl(g, .03, .03, sh - .08, 0, (sh + .06) / 2, 0, metal);
-      fmesh(g, w * .75, .08, d * .7, 0, sh, 0, main); fmesh(g, w * .7, h - sh - .05, .06, 0, sh + (h - sh) / 2, -d * .32, main); break; }
+    case 'desk': case 'table': { const th = .04; bevelTop(w, d, h, th, woodM);
+      fmesh(g, w - .14, .07, .025, 0, h - th - .045, d / 2 - .075, woodD);                // 앞 에이프런
+      fmesh(g, w - .14, .07, .025, 0, h - th - .045, -d / 2 + .075, woodD);
+      [-1, 1].forEach(k => fmesh(g, .025, .07, d - .17, k * (w / 2 - .075), h - th - .045, 0, woodD));
+      taperLegs(h - th, .07, woodD);
+      if (t.m === 'desk') { const dw = Math.min(.42, w * .36), dh = Math.min(.34, h * .45); // 서랍 유닛+손잡이
+        fmesh(g, dw, dh, d - .12, w / 2 - dw / 2 - .03, h - th - dh / 2 - .01, 0, shade(woodM, .03));
+        for (let k = 0; k < 2; k++) { const fy = h - th - dh * (k + .5) / 2 - .01;
+          fmesh(g, dw - .03, dh / 2 - .018, .014, w / 2 - dw / 2 - .03, fy, d / 2 - .055, shade(woodM, .07));
+          handleH(w / 2 - dw / 2 - .03, fy + dh / 8, Math.min(.13, dw * .4)); }
+        fcyl(g, .032, .032, .006, -w / 2 + .14, h - .003, -d / 2 + .13, dark, 20); }      // 케이블 홀
+      if (t.m === 'table' && w >= .9) { fmesh(g, w * .72, .006, Math.min(.34, d * .42), 0, h + .003, 0, accent); // 러너
+        fcyl(g, .045, .065, .15, 0, h + .08, 0, accent2, 16);
+        [-1, 1].forEach(k => fcyl(g, .11, .11, .008, k * w * .28, h + .007, d * .22, soft, 24)); } // 접시 자리
+      break; }
+    case 'round': { const r = Math.min(w, d) / 2;
+      fcyl(g, r, r * .97, .022, 0, h - .011, 0, woodM, 44); fcyl(g, r - .035, r - .06, .02, 0, h - .032, 0, woodD, 44); // 베벨 상판
+      fcyl(g, .035, .05, h - .07, 0, (h - .04) / 2 + .015, 0, woodD, 20);                // 테이퍼 기둥
+      fcyl(g, r * .42, r * .48, .025, 0, .013, 0, woodD, 36); break; }
+    case 'chair': { const sh = Math.min(.45, h * .55);
+      taperLegs(sh - .01, .035, woodD);
+      [-1, 1].forEach(k => pipeZ(d - .09, k * (w / 2 - .035), sh * .38, 0, woodD, .011)); // 옆 스트레처
+      pipeX(w - .09, 0, sh * .3, d / 2 - .035, woodD, .011);                              // 앞 발받침
+      bevelTop(w, d - .02, sh + .03, .035, woodM);                                        // 좌판 틀
+      fcush(g, w - .045, .045, d - .09, 0, sh + .045, .015, accent);                      // 좌석 쿠션
+      pipeX(w - .1, 0, sh + .062, d / 2 - .045, shade(accent, -.16), .005);
+      [-1, 1].forEach(k => { const post = fcyl(g, .016, .02, h - sh, k * (w / 2 - .035), sh + (h - sh) / 2, -d / 2 + .035, woodD, 12); post.rotation.x = .07; });
+      const back = fcush(g, w - .05, h - sh - .06, .055, 0, sh + (h - sh) / 2 + .01, -d / 2 + .045, main); back.rotation.x = .09; // 곡선 등받이
+      const rail = pipeX(w - .04, 0, h - .025, -d / 2 + .028, woodD, .017); rail.rotation.x = .09; // 상단 레일
+      pipeX(w - .12, 0, sh + (h - sh) * .55, -d / 2 + .078, seamM, .005);                 // 등받이 이음새
+      break; }
+    case 'office': { const sh = Math.min(.48, h * .45);
+      for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 + .3, sx = Math.cos(a) * w * .36, sz = Math.sin(a) * d * .36;
+        const spoke = fmesh(g, w * .38, .025, .045, sx / 2, .055, sz / 2, dark); spoke.rotation.y = -a;
+        const caster = new THREE.Mesh(new THREE.SphereGeometry(.032, 12, 10), dark); caster.position.set(sx, .032, sz); caster.castShadow = true; g.add(caster); }
+      fcyl(g, .026, .026, sh - .1, 0, (sh + .05) / 2, 0, metal, 14);                     // 가스 실린더
+      fcyl(g, .04, .04, .05, 0, sh - .055, 0, dark, 14);
+      fcush(g, w * .78, .09, d * .72, 0, sh, .01, main);                                  // 좌석 쿠션
+      pipeX(w * .62, 0, sh + .032, d * .34, seamM, .006);
+      const back = fcush(g, w * .72, h - sh - .04, .075, 0, sh + (h - sh) / 2 + .01, -d * .33, main); back.rotation.x = .1; // 곡선 등받이
+      fcush(g, w * .5, .13, .05, 0, sh + .13, -d * .27, mainD);                           // 요추 패드
+      [-1, 1].forEach(k => { fmesh(g, .03, .17, .03, k * (w / 2 - .045), sh + .1, -d * .05, dark);
+        fcush(g, .065, .035, d * .42, k * (w / 2 - .045), sh + .2, 0, mainD); });         // 팔걸이
+      break; }
     case 'washer': case 'topload': { fmesh(g, w, h, d, 0, h / 2, 0, main);
       if (t.m === 'washer') { fcyl(g, Math.min(w, h) * .3, Math.min(w, h) * .3, .03, 0, h * .45, d / 2 + .015, glassM, 32).rotation.x = Math.PI / 2; fmesh(g, w * .9, .08, .01, 0, h - .07, d / 2 + .005, dark); }
       else { fmesh(g, w * .8, .01, d * .6, 0, h + .005, d * .08, glassM); fmesh(g, w, .14, .08, 0, h + .07, -d / 2 + .04, main); } break; }
@@ -1502,12 +1602,33 @@ function buildFurn(f) {
     case 'treadmill': fmesh(g, w, .2, d, 0, .1, 0, dark); fmesh(g, w * .65, .02, d * .85, 0, .21, d * .05, main);
       [-1, 1].forEach(k => fmesh(g, .05, h - .2, .05, k * (w / 2 - .05), .2 + (h - .2) / 2, -d / 2 + .1, dark)); fmesh(g, w, .2, .15, 0, h - .1, -d / 2 + .1, dark); break;
     case 'wardrobe': case 'shelf': case 'drawer': {
-      fmesh(g, w, h - .05, d, 0, (h - .05) / 2 + .05, 0, main); fmesh(g, w - .04, .05, d - .04, 0, .025, -.01, dark);
-      if (t.m === 'shelf') { const n = Math.max(2, Math.round(h / .35)); for (let k = 1; k < n; k++) fmesh(g, w - .04, .02, .005, 0, .05 + (h - .05) * k / n, d / 2 + .003, dark); }
-      else if (t.m === 'wardrobe') { const n = Math.max(1, Math.round(w / .5)); for (let k = 1; k < n; k++) line(-w / 2 + w * k / n, h / 2 + .03, d / 2 + .002, .006, h - .1);
-        const hy = h > 1.2 ? Math.min(1.1, h * .52) : h - .14; for (let k = 0; k < n; k++) handleV(-w / 2 + w * (k + .5) / n + (n > 1 ? (k % 2 ? -1 : 1) * (w / n * .35) : w / n * .35), hy, Math.min(.18, h * .2)); }
-      else { const n = Math.max(1, Math.round((h - .05) / .22)); for (let k = 1; k < n; k++) line(0, .05 + (h - .05) * k / n, d / 2 + .002, w - .02, .006);
-        for (let k = 0; k < n; k++) handleH(0, .05 + (h - .05) * (k + .5) / n, Math.min(.16, w * .3)); }
+      const legH = t.m === 'drawer' && h <= .6 ? .09 : .05;                              // TV장은 다리 달린 낮은 장
+      if (legH > .05) taperLegs(legH, .07, woodD); else fmesh(g, w - .04, .05, d - .04, 0, .025, -.01, dark);
+      const bh = h - legH - .025;
+      fmesh(g, w, bh, d - .015, 0, legH + bh / 2, -.0075, main);                          // 몸통(앞면 인셋 자리)
+      bevelTop(w, d, h, .025, shade(main, .035));                                         // 상판
+      const front = (fx, fy, fw, fh2) => { fmesh(g, fw, fh2, .016, fx, fy, d / 2 - .008, mainL);
+        fmesh(g, fw - .035, fh2 - .035, .006, fx, fy, d / 2 + .001, shade(main, .015)); }; // 인셋 도어/서랍 앞판
+      const barHandle = (hx, hy, len) => { pipeX(len, hx, hy, d / 2 + .022, metal, .007);
+        [-1, 1].forEach(k => pipeZ(.024, hx + k * (len / 2 - .012), hy, d / 2 + .01, metal, .005)); };
+      if (t.m === 'shelf') { const n = Math.max(2, Math.round(h / .35));
+        for (let k = 1; k < n; k++) fmesh(g, w - .04, .02, .005, 0, legH + bh * k / n, d / 2 + .003, dark);
+        const rnd2 = k => { const x = Math.sin(k * 91.7 + 47.3) * 24634.6; return x - Math.floor(x); };
+        for (let k = 0; k < n; k++) { let bx = -w / 2 + .05; const by = legH + bh * k / n; // 책등 소품
+          while (bx < w / 2 - .09) { const bw2 = .022 + rnd2(k * 31 + bx * 100) * .02, bh2 = Math.min(bh / n - .05, .19 + rnd2(bx * 57 + k) * .07);
+            if (rnd2(bx * 13 + k * 7) > .22) fmesh(g, bw2, bh2, .16, bx + bw2 / 2, by + bh2 / 2 + .012, d / 2 - .1, new THREE.MeshStandardMaterial({ color: [0x8a9a7b, 0xc47b58, 0x5f748c, 0xd9cfc0, 0x74655a][Math.floor(rnd2(bx * 71 + k) * 5)], roughness: .9 }));
+            bx += bw2 + .004; } } }
+      else if (t.m === 'wardrobe') { const n = Math.max(1, Math.round(w / .5));
+        for (let k = 0; k < n; k++) front(-w / 2 + w * (k + .5) / n, legH + bh / 2, w / n - .014, bh - .02);
+        const hy = h > 1.2 ? Math.min(1.1, h * .52) : h - .16;
+        for (let k = 0; k < n; k++) { const hx = -w / 2 + w * (k + .5) / n + (n > 1 ? (k % 2 ? -1 : 1) * (w / n * .36) : w / n * .36);
+          pipeY(Math.min(.2, h * .22), hx, hy, d / 2 + .022, metal, .007);
+          [-1, 1].forEach(q => pipeZ(.024, hx, hy + q * Math.min(.085, h * .09), d / 2 + .01, metal, .005)); } }
+      else { const cols = w >= 1.1 ? Math.max(2, Math.round(w / .55)) : 1, rows = Math.max(1, Math.round(bh / .2));
+        for (let cx2 = 0; cx2 < cols; cx2++) for (let ry = 0; ry < rows; ry++) {
+          const fx = -w / 2 + w * (cx2 + .5) / cols, fy = legH + bh * (ry + .5) / rows;
+          front(fx, fy, w / cols - .014, bh / rows - .014);
+          barHandle(fx, fy + bh / rows / 2 - .045, Math.min(.17, w / cols * .34)); } }
       break; }
     case 'cattower': { // 기둥 위에 판을 층층이, 맨 위는 쿠션
       const n = Math.max(2, Math.round(h / .45)), post = Math.min(.1, w * .15);
