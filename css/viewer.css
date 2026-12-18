@@ -148,7 +148,9 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
-.ftool{position:absolute;left:0;top:0;display:flex;gap:2px;padding:3px;width:max-content;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
+.ftool{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1px;padding:2px 4px;width:max-content;max-width:min(94vw,460px);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
+.ftool .fic{font-size:15px;line-height:1}
+.ftool:has(.fnote:not([hidden])){flex-wrap:wrap;border-radius:14px}
 .ftool[hidden],.extbox[hidden]{display:none}
 .ftool button{font:inherit;font-size:12.5px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:6px 7px;border-radius:7px;cursor:pointer;min-height:44px;touch-action:none}
 .ftool button:hover{background:var(--chip)}
@@ -259,9 +261,8 @@ details.fold[open]>summary{margin-bottom:4px}
 .vhist button{display:inline-flex;align-items:center;gap:4px}
 .fhist .go{display:inline-flex;align-items:center;gap:4px}
 #fForm input[aria-invalid=true]{border-color:#d92d20;outline:2px solid rgb(217 45 32/.25)}
-/* 고른 가구 이름·크기·걸림 여부 (도구 상자 윗줄) */
-.ftool{flex-wrap:wrap;max-width:min(86vw,340px)}   /* 도면을 덜 가리게 좁고 낮게 (2026-12-18 실기기 QA: 카드가 화면 폭을 다 차지했어요) */
-.finfo{flex-basis:100%;display:flex;align-items:center;gap:4px;font-size:12px;padding:2px 6px 3px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;line-height:1.25}
+/* 고른 가구 이름·크기·걸림 여부: 버튼과 같은 한 줄 바에 넣어 집을 덜 가려요 */
+.finfo{flex:0 1 auto;min-width:0;max-width:190px;display:flex;align-items:center;gap:4px;font-size:12px;padding:0 7px 0 8px;border-right:1px solid var(--line);white-space:nowrap;overflow:hidden;line-height:1.25}
 .finfo b{overflow:hidden;text-overflow:ellipsis}
 .finfo .sz{flex:none}
 .finfo span{color:var(--mute)}
@@ -310,14 +311,19 @@ details.fold[open]>summary{margin-bottom:4px}
 .sharesub{margin-top:6px}
 .sharesub span{display:block}
 .sharesub span+span{margin-top:2px}
-/* 휴대폰 가구 카드: 가로로 넓게 집을 가리지 않게 세로 아이콘 줄로 (2026-12-18 실기기 QA 2차)
-   폭 72px 고정, 버튼은 44px 높이 유지. 이름·상태만 세로로 쌓고 크기 표기는 시트에서 봐요. */
+/* 휴대폰 가구 바: 세로 카드가 아니라 낮고 짧은 가로 한 줄 (2026-12-18 실기기 QA 3차)
+   이름 한 줄(말줄임) + 상태 아이콘 + 44px 아이콘 버튼 4개 = 높이 약 48px, 폭 최대 308px.
+   크기·걸림 상세는 아래 시트에서 봐요. */
 @media(max-width:760px),(max-height:500px){
-.ftool{flex-direction:column;flex-wrap:nowrap;width:72px;max-width:72px;padding:3px;background:color-mix(in srgb,var(--bg) 94%,transparent)}
-.ftool .finfo{flex-basis:auto;flex-direction:column;align-items:flex-start;gap:1px;white-space:normal;padding:3px 5px 5px}
-.ftool .finfo b{max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ftool{flex-direction:row;flex-wrap:nowrap;max-width:min(94vw,308px);padding:2px 3px}
+.ftool:has(.fnote:not([hidden])){flex-wrap:wrap}
+.ftool .finfo{max-width:96px;padding:0 5px 0 7px;font-size:11.5px}
 .ftool .finfo .sz{display:none}
-.ftool .finfo .st{margin-left:0;padding-left:0;font-size:11px;line-height:1.2}
-.ftool button{width:100%;padding:4px 2px;font-size:11.5px;line-height:1.15;white-space:normal}
-.ftool .fnote{flex-basis:auto}
+.ftool .finfo .st{margin-left:0;padding-left:0;max-width:15px;overflow:hidden;font-size:12px}
+.ftool button{flex:none;width:44px;min-height:44px;padding:0;font-size:11.5px;line-height:1.1}
+.ftool .flab{display:none}
+.ftool .fic{font-size:17px}
+.ftool #fSpin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.ftool #fAng{font-size:9px;line-height:1}
+.ftool .fnote{flex-basis:100%}
 }

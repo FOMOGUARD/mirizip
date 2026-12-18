@@ -4,6 +4,7 @@
 const fs = require('fs'), path = require('path');
 const v = fs.readFileSync(path.join(__dirname, '../js/viewer.js'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../css/viewer.css'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../viewer.html'), 'utf8');
 let bad = 0;
 const eq = (name, got, want) => { const ok = got === want; if (!ok) bad++; console.log((ok ? 'OK ' : 'XX ') + name); };
 eq('한 손가락은 회전이 아니라 이동(PAN)', v.includes('orbit.touches.ONE = THREE.TOUCH.PAN;'), true);
@@ -23,8 +24,10 @@ eq('길게 누르면 가구 잡기 타이머', v.includes('F_GESTURE.holdMs') &&
 eq('스와이프로는 가구 선택이 안 바뀜(판단 전 selectF 없음)', /const q = fPend =/.test(v) && v.includes("if (intent === 'pan') clearFPend();"), true);
 eq('탭하면 가구 고르기', v.includes('dist < 10 && performance.now() - q.t < 450'), true);
 eq('마우스는 기존처럼 바로 가구 잡기', v.includes("e.pointerType === 'mouse' || mode !== 'ov'"), true);
-eq('휴대폰 가구 카드는 세로형 72px', css.includes('.ftool{flex-direction:column;flex-wrap:nowrap;width:72px;max-width:72px;'), true);
-eq('카드 버튼 44px 유지', css.includes('.ftool button{width:100%;padding:4px 2px;') && css.includes('.ftool button,.view .meas button'), true);
+eq('휴대폰 가구 바는 낮은 가로 한 줄(세로 카드 아님)', css.includes('.ftool{flex-direction:row;flex-wrap:nowrap;max-width:min(94vw,308px);') && !css.includes('width:72px'), true);
+eq('이름 한 줄 말줄임 + 상태 아이콘만', css.includes('.ftool .finfo{max-width:96px;') && css.includes('.ftool .finfo .st{margin-left:0;padding-left:0;max-width:15px;overflow:hidden;'), true);
+eq('모바일은 아이콘 버튼만(라벨 숨김) 44px 유지', css.includes('.ftool .flab{display:none}') && css.includes('.ftool button{flex:none;width:44px;min-height:44px;'), true);
+eq('아이콘 버튼에 aria-label', html.includes('id="fCopy" title="복사" aria-label="복사"') && html.includes('id="fTrash" title="지우기" aria-label="지우기"'), true);
 eq('길게 누르기 선택·콜아웃 차단(CSS)', css.includes('-webkit-touch-callout:none') && css.includes('-webkit-user-select:none;user-select:none'), true);
 eq('입력칸은 선택 예외', css.includes('input,textarea,select,[contenteditable]{-webkit-user-select:text'), true);
 eq('contextmenu·selectstart 차단(JS)', v.includes("document.addEventListener('contextmenu', noSelect);") && v.includes("document.addEventListener('selectstart', noSelect);"), true);

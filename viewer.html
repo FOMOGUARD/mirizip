@@ -82,10 +82,10 @@
     </div>
     <div class="ftool" id="fTool" hidden>
       <div class="finfo" id="fInfo"></div>
-      <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기">⟳ 돌리기 <span id="fAng">0°</span></button>
-      <button type="button" id="fCopy">복사</button>
-      <button type="button" id="fPin">📌 고정</button>
-      <button type="button" id="fTrash">지우기</button>
+      <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기" aria-label="돌리기"><span class="fic" aria-hidden="true">⟳</span><span class="flab">돌리기</span> <span id="fAng">0°</span></button>
+      <button type="button" id="fCopy" title="복사" aria-label="복사"><span class="fic" aria-hidden="true">⧉</span><span class="flab">복사</span></button>
+      <button type="button" id="fPin" title="고정" aria-label="고정" aria-pressed="false"><span class="fic" aria-hidden="true">📌</span><span class="flab" id="fPinLab">고정</span></button>
+      <button type="button" id="fTrash" title="지우기" aria-label="지우기"><span class="fic" aria-hidden="true">🗑</span><span class="flab">지우기</span></button>
       <p class="fnote" id="fNote" role="status" hidden></p>
     </div>
   </div>

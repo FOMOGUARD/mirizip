@@ -4,7 +4,7 @@ import {
   outputSize, progressPercent, etaSeconds, validatePayload, dedupeSceneImages,
   materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
   FIRST_SAMPLE_TIMEOUT_MS, choosePhotoCamera, LIGHTING, RENDER_PLAN, renderPlan, adaptiveTarget,
-  rateWindowReady, shouldFinishRender, denoisePlan, etaFromRate, materialTune,
+  rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, etaFromRate, materialTune, RENDER_RETRY_PLAN,
 } from '../js/render-core.js';
 
 let n = 0;
@@ -154,15 +154,16 @@ t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구�
 });
 
 
-t('renderPlan: 종류 없이 하나로, 예전 기본보다 훨씬 가볍다', () => {
+t('renderPlan: 종류 없이 하나로, 샘플·내부 해상도를 올려 알갱이를 줄인다', () => {
   const plan = renderPlan(4 / 3);
   assert.equal(plan.width, 1280); assert.equal(plan.height, 960);
-  assert.equal(plan.internalWidth, 800); // 내부 계산은 줄이고 저장 크기는 유지
-  assert.ok(plan.samples <= 48 && plan.bounces <= 4);
-  assert.ok(plan.budgetMs <= 20_000, '20초 예산');
-  const oldDefaultWork = 960 * 720 * 128 * 7; // 예전 모바일 기본
-  assert.ok(plan.work * 6 < oldDefaultWork, '작업량 1/6 이하');
-  assert.equal(RENDER_PLAN.width, 1280);
+  assert.equal(plan.internalWidth, 960); // 0.75배: 예전 800보다 선명하게
+  assert.equal(plan.samples, 64);
+  assert.equal(plan.budgetMs, 35_000);
+  assert.equal(plan.minSamples, 24);
+  assert.equal(plan.tiles, 4); // 잘게 나눠 컨텍스트 손실 방지
+  const retry = renderPlan(4 / 3, RENDER_RETRY_PLAN);
+  assert.ok(retry.internalWidth < plan.internalWidth && retry.tiles > plan.tiles && retry.bounces < plan.bounces);
 });
 
 t('adaptiveTarget: 느린 기기면 예산 안에 끝날 만큼 샘플을 줄인다', () => {
@@ -181,7 +182,7 @@ t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
   assert.ok(LIGHTING.sun + LIGHTING.fill < 2.6); // 예전 3.95
   assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 14); // 예전 35
   assert.ok(LIGHTING.windowSky < 1.1); // 예전 1.75
-  assert.ok(RENDER_PLAN.samples <= 48);
+  assert.equal(RENDER_PLAN.samples, 64);
 });
 
 t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
@@ -201,22 +202,30 @@ t('adaptiveTarget: 마무리 시간(reserve)까지 예산에 포함한다', () =
   assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs < 3000);
 });
 
-t('shouldFinishRender: 느린 기기도 단계별 상한 안에 마무리한다', () => {
-  const o = { budgetMs: 20000, minSamples: 14 };
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 21000, samples: 14 }), true);
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 21000, samples: 10 }), false); // 아직 더 기다려요
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 31000, samples: 4 }), true);
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 31000, samples: 3 }), false);
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 41000, samples: 2 }), true); // 예전엔 상한이 없었어요
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 61000, samples: 1 }), true);
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 61000, samples: 0 }), false); // 0샘플은 워치독 담당
-  assert.equal(shouldFinishRender({ ...o, elapsedMs: 5000, samples: 40 }), false);
+t('shouldFinishRender: 품질 하한을 채웠을 때만 성공 마무리(흰 화면 저장 방지)', () => {
+  const o = { budgetMs: 35000, minSamples: 24 };
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 36000, samples: 24 }), true);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 36000, samples: 18 }), false);
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 79000, samples: 1 }), false); // PC 실측 흰 화면
+  assert.equal(shouldFinishRender({ ...o, elapsedMs: 5000, samples: 64 }), false);
+});
+
+t('shouldAbortRender/isBlankImage: 너무 느리면 재시도·실패로, 빈 화면은 저장 금지', () => {
+  const o = { budgetMs: 35000, minSamples: 24 };
+  assert.equal(shouldAbortRender({ ...o, elapsedMs: 26000, samples: 1 }), true);
+  assert.equal(shouldAbortRender({ ...o, elapsedMs: 26000, samples: 10 }), false);
+  assert.equal(shouldAbortRender({ ...o, elapsedMs: 90000, samples: 18 }), true);
+  assert.equal(shouldAbortRender({ ...o, elapsedMs: 90000, samples: 30 }), false);
+  assert.equal(isBlankImage({ whiteRatio: 0.99, stddev: 1 }), true);
+  assert.equal(isBlankImage({ whiteRatio: 0.95, stddev: 20 }), false); // 흰 벽 방
+  assert.equal(isBlankImage({ whiteRatio: 0.4, stddev: 2 }), false);
 });
 
 t('denoisePlan: 샘플이 적을수록 세게, 다 채웠으면 질감을 남긴다', () => {
-  assert.ok(denoisePlan(14).sigma > denoisePlan(40).sigma);
-  assert.ok(denoisePlan(14).threshold > denoisePlan(40).threshold);
-  assert.equal(denoisePlan(40).sigma, RENDER_PLAN.denoise);
+  assert.ok(denoisePlan(18).sigma > denoisePlan(64).sigma);
+  assert.ok(denoisePlan(18).sigma >= 7, '18샘플은 강하게 다듬어요');
+  assert.ok(denoisePlan(18).threshold > denoisePlan(64).threshold);
+  assert.equal(denoisePlan(64).sigma, RENDER_PLAN.denoise);
   assert.equal(denoisePlan(NaN).sigma, RENDER_PLAN.denoise);
 });
 
