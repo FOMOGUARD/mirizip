@@ -10,7 +10,7 @@ import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
   LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
-} from './render-core.js';
+} from './render-core.js?v=20261218-render9';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
@@ -203,7 +203,7 @@ function sanitize(scene) {
     if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters &&
         o.geometry.parameters.width > 2 && o.geometry.parameters.width < 30 && o.material && o.material.isMeshStandardMaterial) {
       o.material = o.material.clone();
-      o.material.roughness = 0.42; // 마루 반사로 창빛이 비치고 벽과 구분돼요
+      o.material.roughness = 0.5; // 마루 반사로 창빛이 비치고 벽과 구분돼요
       if (o.material.color) o.material.color.multiply(new THREE.Color(0xf2e3cb)); // 따뜻한 오크 톤
     }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -259,11 +259,10 @@ function convertMaterial(m) {
       if (!wallpaperTex) {
         wallpaperTex = demoTex(256, 256, (x, w, h) => {
           x.fillStyle = '#f8f1e6'; x.fillRect(0, 0, w, h);
-          for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(150,130,105,${Math.random() * .09})`;
-            x.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
-          for (let i = 0; i < w; i += 4) { x.fillStyle = 'rgba(160,140,115,.05)'; x.fillRect(i, 0, 1, h); }
+          // 점 텍스처는 렌더 노이즈와 겹쳐 점박이로 보여요. 아주 옅은 세로결만 남겨요.
+          for (let i = 0; i < w; i += 6) { x.fillStyle = 'rgba(160,140,115,.028)'; x.fillRect(i, 0, 1, h); }
         });
-        wallpaperTex.repeat.set(3, 2);
+        wallpaperTex.repeat.set(2, 1);
       }
       m = m.clone(); m.map = wallpaperTex; m.roughness = 0.94;
     }
@@ -922,7 +921,11 @@ async function denoiseCanvas() {
   const before = noiseSigma(img.data, hw, hh);
   const dn = denoisePlan(lastSamples, plan.denoise);
   img.data.set(denoisePixels(img.data, hw, hh, dn));
-  const after = noiseSigma(img.data, hw, hh);
+  let after = noiseSigma(img.data, hw, hh);
+  if (after > 3) { // 아직 점박이면 저장 전에 더 세게 한 번 더(원본 해상도에서)
+    img.data.set(denoisePixels(img.data, hw, hh, { rangeSigma: dn.rangeSigma + 14, median: true }));
+    after = noiseSigma(img.data, hw, hh);
+  }
   hg.putImageData(img, 0, 0);
   const full = document.createElement('canvas'); full.width = outW; full.height = outH;
   const fg = full.getContext('2d');
@@ -936,6 +939,7 @@ async function denoiseCanvas() {
   cv.hidden = true;
   finishedCanvas = full;
   finishedCanvas.dataset.noise = `${before.toFixed(1)}→${after.toFixed(1)}`;
+  finishedCanvas.dataset.denoised = '1';
   return true;
 }
 
@@ -956,6 +960,12 @@ async function finish(runId) {
   setStatus('노이즈를 다듬고 있어요…');
   let denoised = false;
   try { denoised = await denoiseCanvas(); } catch (e) { console.warn('denoise fail', e); }
+  if (!denoised || !finishedCanvas || finishedCanvas.dataset.denoised !== '1') {
+    // 디노이즈 안 된 원본(점박이)은 저장하게 두지 않아요.
+    saveBtn.hidden = true; saveBtn.disabled = true;
+    showIdle('노이즈 제거에 실패해 저장할 수 없어요. 다시 만들어 주세요.', '다시 만들기');
+    statusEl.classList.add('err'); focusBtn(startBtn); return;
+  }
   if (contextLost || canvasIsBlank()) { // 다듬는 중에 그래픽이 끊기면 흰 사진을 저장하게 두지 않아요
     saveBtn.hidden = true; saveBtn.disabled = true;
     showIdle('그래픽이 끊겨 사진이 사라졌어요. 다시 만들어 주세요.', '다시 만들기');
@@ -977,9 +987,9 @@ async function finish(runId) {
 
 // ---------- 저장 (기존 사진 저장과 같은 캡션 바) ----------
 saveBtn.onclick = async () => {
-  if (saveBtn.disabled || state.state !== 'done' || contextLost || (plan && lastSamples < plan.minSamples)) return;
+  if (saveBtn.disabled || state.state !== 'done' || contextLost || !finishedCanvas || finishedCanvas.dataset.denoised !== '1' || (plan && lastSamples < plan.minSamples)) return;
   try {
-    const cv = finishedCanvas || $('renderCv');
+    const cv = finishedCanvas; // 디노이즈된 캔버스만 저장(원본 폴백 금지)
     const bar = Math.round(Math.max(48, outH * 0.06));
     const c = document.createElement('canvas');
     c.width = outW;
