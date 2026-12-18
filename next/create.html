@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head>
+<head><meta name="robots" content="noindex">
 <!-- Google tag (GA4) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-XZ9S5RDKSE"></script>
 <script>
@@ -83,6 +83,23 @@
           <label class="cmpR">결과 진하기 <input type="range" id="cmpA" min="0" max="100" value="80"></label>
           <button type="button" class="btn small" id="cmpFlip" aria-pressed="false">▶ 번갈아 보기</button>
         </div>
+        <div class="confirm" id="confirmBox" hidden>
+          <b id="confirmTitle"></b>
+          <p class="tip">원본 그림에서 주황색으로 표시한 방만 확인하면 돼요. 그림 속 방이나 아래 이름을 누르세요.</p>
+          <div class="chips" id="confirmChips"></div>
+          <div class="roomedit" id="roomEdit" hidden>
+            <b id="roomEditTitle"></b><p class="tip" id="roomEditWhy"></p>
+            <div class="chips" id="nameChips"></div>
+            <label class="field">방 이름<input id="editName" list="roomNames"></label>
+            <div class="dims">
+              <label class="field">가로 (m)<input id="editW" type="number" step="0.01" min="0" inputmode="decimal"></label>
+              <label class="field">세로 (m)<input id="editD" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            </div>
+            <p class="tip" id="editArea"></p>
+            <div class="row"><button class="btn primary" type="button" id="editSave">고치고 확인 완료</button><button class="btn" type="button" id="editOk">이대로 맞아요</button></div>
+          </div>
+          <button class="btn whole" type="button" id="confirmAll">전부 맞아요</button>
+        </div>
         <ul class="list" id="sumList"></ul>
         <form id="saveForm">
           <label class="field">집 이름<input id="hName" required></label>
@@ -161,6 +178,7 @@
 <script src="js/autoplan.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/measure.js"></script>
+<script src="js/confirm-core.js"></script>
 <script src="js/create.js"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
