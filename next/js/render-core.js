@@ -15,8 +15,8 @@ export const RENDER_PLAN = {
   // 오늘의집 렌더처럼 가구 경계·재질이 구분되려면 내부 해상도를 절반으로 줄여
   // 2배 확대하는 방식으로는 부족해요(뭉개짐). 1440 저장·내부 0.625배(900×675)로
   // 확대 배율을 1.6배로 낮추고, 샘플 512개까지 쌓아요. 최대 3분(마무리 포함).
-  width: 1440, samples: 512, renderScale: 0.75, bounces: 4,
-  denoise: 20, budgetMs: 170_000, minSamples: 160,
+  width: 1440, samples: 384, renderScale: 1, bounces: 4,
+  denoise: 11, budgetMs: 170_000, minSamples: 128,
   // 타일을 잘게 나눠 한 번의 GPU 작업이 길어지지 않게 해요(PC에서 긴 셰이더가
   // 그래픽 드라이버 시간 초과로 컨텍스트를 잃는 일을 줄여요).
   tiles: 6,
@@ -26,8 +26,8 @@ export const RENDER_PLAN = {
 
 // 컨텍스트 손실·너무 느림으로 재시도할 때의 가벼운 단일 설정(사용자가 고르는 종류가 아님).
 export const RENDER_RETRY_PLAN = {
-  width: 1280, samples: 320, renderScale: 0.625, bounces: 3,
-  denoise: 24, budgetMs: 150_000, minSamples: 128, tiles: 8, finishReserveMs: 10_000,
+  width: 1280, samples: 256, renderScale: 0.75, bounces: 3,
+  denoise: 14, budgetMs: 150_000, minSamples: 96, tiles: 8, finishReserveMs: 10_000,
 };
 
 // 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
@@ -39,9 +39,9 @@ export const LIGHTING = {
   envPhoto: 0.55,         // 실내 환경광 (예전 0.38)
   envOverview: 0.5,      // 전체보기 환경광 (예전 0.7)
   background: 0.65,      // 창밖 배경 밝기
-  ceilingLamp: 5.0,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
-  cameraLamp: 1.2,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
-  bounceLamp: 3.2,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
+  ceilingLamp: 1.4,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
+  cameraLamp: 0.8,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
+  bounceLamp: 1.6,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
   windowSky: 0.75,       // 창밖 하늘 패널 발광 (예전 1.75)
   emissiveCap: 0.35,     // 가구 발광 재질 상한 (예전 0.5)
 };
@@ -125,9 +125,9 @@ export function isBlankImage({ whiteRatio, stddev }) {
 // 마무리 노이즈 제거 세기: 샘플이 적을수록 색 차이 허용(rangeSigma)을 넓혀 세게 다듬어요.
 export function denoisePlan(samples, baseRange = RENDER_PLAN.denoise) {
   const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
-  if (s <= 128) return { rangeSigma: baseRange + 12, median: true };
-  if (s <= 256) return { rangeSigma: baseRange + 8, median: true };
-  if (s <= 384) return { rangeSigma: baseRange + 4, median: true };
+  if (s <= 128) return { rangeSigma: baseRange + 7, median: true };
+  if (s <= 256) return { rangeSigma: baseRange + 4, median: true };
+  if (s <= 384) return { rangeSigma: baseRange + 2, median: false };
   return { rangeSigma: baseRange, median: false };
 }
 
@@ -228,9 +228,8 @@ export function denoisePixels(src, width, height, opts = {}) {
     cur = out;
   };
   // 패스트레이싱 노이즈는 픽셀 반점이 아니라 뭉친 얼룩이라 큰 반경부터 펴야 해요.
-  bilateral(5, 3.4, rangeSigma * 0.8, rangeSigma * 1.8);
-  bilateral(3, 2.2, rangeSigma * 0.65, rangeSigma * 1.5);
-  bilateral(2, 1.6, rangeSigma * 0.5, rangeSigma * 1.2);
+  bilateral(3, 2.2, rangeSigma * 0.75, rangeSigma * 1.5);
+  bilateral(2, 1.6, rangeSigma * 0.6, rangeSigma * 1.25);
   // 선명화 + 국소 대비(clarity): 경계만 되살리고, 노이즈 크기 이하의 잔결은 건드리지 않아요.
   {
     const base = cur, out = new Float32Array(cur.length);
@@ -272,7 +271,7 @@ export function denoisePixels(src, width, height, opts = {}) {
     let r = cur[i], g = cur[i + 1], b = cur[i + 2];
     const gray = (r + g + b) / 3;
     const sat = Math.max(r, g, b) - Math.min(r, g, b);
-    const vib = 1.28 - Math.min(0.22, sat / 420); // 무채색에 가까운 벽은 덜, 가구 색은 더
+    const vib = 1.42 - Math.min(0.26, sat / 360); // 무채색에 가까운 벽은 덜, 가구 색은 더
     r = gray + (r - gray) * vib; g = gray + (g - gray) * vib; b = gray + (b - gray) * vib;
     const grade = (v, warm) => {
       let t = Math.max(0, Math.min(255, v)) / 255;
@@ -282,7 +281,7 @@ export function denoisePixels(src, width, height, opts = {}) {
       t = t + (t - 0.5) * 0.14 * (1 - Math.abs(t - 0.5) * 1.4); // 약한 S커브
       return t * 255 + warm;
     };
-    out[i] = grade(r, 6); out[i + 1] = grade(g, 2); out[i + 2] = grade(b, -6); // 따뜻한 화이트밸런스
+    out[i] = grade(r, 2); out[i + 1] = grade(g, 0); out[i + 2] = grade(b, -2); // 따뜻한 화이트밸런스
     out[i + 3] = 255;
   }
   return out;
