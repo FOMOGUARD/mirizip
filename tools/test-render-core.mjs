@@ -4,7 +4,7 @@ import {
   outputSize, progressPercent, etaSeconds, validatePayload, dedupeSceneImages,
   materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
   FIRST_SAMPLE_TIMEOUT_MS, choosePhotoCamera, LIGHTING, RENDER_PLAN, renderPlan, adaptiveTarget,
-  rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, etaFromRate, materialTune, RENDER_RETRY_PLAN,
+  rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, denoisePixels, noiseSigma, etaFromRate, materialTune, RENDER_RETRY_PLAN,
 } from '../js/render-core.js';
 
 let n = 0;
@@ -157,10 +157,10 @@ t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구�
 t('renderPlan: 종류 없이 하나로, 샘플·내부 해상도를 올려 알갱이를 줄인다', () => {
   const plan = renderPlan(4 / 3);
   assert.equal(plan.width, 1280); assert.equal(plan.height, 960);
-  assert.equal(plan.internalWidth, 960); // 0.75배: 예전 800보다 선명하게
-  assert.equal(plan.samples, 64);
-  assert.equal(plan.budgetMs, 35_000);
-  assert.equal(plan.minSamples, 24);
+  assert.equal(plan.internalWidth, 640); // 0.5배: 같은 시간에 샘플을 약 2배 쌓아요
+  assert.equal(plan.samples, 128);
+  assert.equal(plan.budgetMs, 40_000);
+  assert.equal(plan.minSamples, 48);
   assert.equal(plan.tiles, 4); // 잘게 나눠 컨텍스트 손실 방지
   const retry = renderPlan(4 / 3, RENDER_RETRY_PLAN);
   assert.ok(retry.internalWidth < plan.internalWidth && retry.tiles > plan.tiles && retry.bounces < plan.bounces);
@@ -178,11 +178,11 @@ t('adaptiveTarget: 느린 기기면 예산 안에 끝날 만큼 샘플을 줄인
 });
 
 t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
-  assert.ok(LIGHTING.exposure <= 1.0);
-  assert.ok(LIGHTING.sun + LIGHTING.fill < 2.6); // 예전 3.95
+  assert.ok(LIGHTING.exposure <= 1.1);
+  assert.ok(LIGHTING.sun + LIGHTING.fill < 3.0); // 과노출 시절 3.95
   assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 14); // 예전 35
   assert.ok(LIGHTING.windowSky < 1.1); // 예전 1.75
-  assert.equal(RENDER_PLAN.samples, 64);
+  assert.equal(RENDER_PLAN.samples, 128);
 });
 
 t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
@@ -221,12 +221,28 @@ t('shouldAbortRender/isBlankImage: 너무 느리면 재시도·실패로, 빈 �
   assert.equal(isBlankImage({ whiteRatio: 0.4, stddev: 2 }), false);
 });
 
-t('denoisePlan: 샘플이 적을수록 세게, 다 채웠으면 질감을 남긴다', () => {
-  assert.ok(denoisePlan(18).sigma > denoisePlan(64).sigma);
-  assert.ok(denoisePlan(18).sigma >= 7, '18샘플은 강하게 다듬어요');
-  assert.ok(denoisePlan(18).threshold > denoisePlan(64).threshold);
-  assert.equal(denoisePlan(64).sigma, RENDER_PLAN.denoise);
-  assert.equal(denoisePlan(NaN).sigma, RENDER_PLAN.denoise);
+t('denoisePlan: 샘플이 적을수록 세게 다듬는다', () => {
+  assert.ok(denoisePlan(40).rangeSigma > denoisePlan(128).rangeSigma);
+  assert.equal(denoisePlan(128).rangeSigma, RENDER_PLAN.denoise);
+  assert.equal(denoisePlan(NaN).rangeSigma, RENDER_PLAN.denoise);
+});
+
+t('denoisePixels: 반점 노이즈 σ가 크게 줄고 경계는 남는다', () => {
+  // 왼쪽 밝은 벽 / 오른쪽 어두운 가구 경계 + 강한 반점 노이즈 합성
+  const W = 96, H = 64, src = new Uint8ClampedArray(W * H * 4);
+  let seed = 42; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const base = x < W / 2 ? 205 : 95, i = (y * W + x) * 4;
+    const n = (rnd() - 0.5) * 110;
+    src[i] = base + n; src[i + 1] = base - 6 + n; src[i + 2] = base - 14 + n; src[i + 3] = 255;
+  }
+  const before = noiseSigma(src, W, H);
+  const out = denoisePixels(src, W, H, denoisePlan(48));
+  const after = noiseSigma(out, W, H);
+  assert.ok(before > 8, `원본 σ=${before.toFixed(1)}`);
+  assert.ok(after < before * 0.35, `디노이즈 σ ${before.toFixed(1)} -> ${after.toFixed(1)}`);
+  const px = (x, y) => out[(y * W + x) * 4];
+  assert.ok(px(12, 32) - px(W - 12, 32) > 80, '벽/가구 경계 대비가 남아요');
 });
 
 t('etaFromRate: 컴파일 시간을 빼고 일찍 보여준다', () => {

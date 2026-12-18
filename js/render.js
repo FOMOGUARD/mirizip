@@ -5,11 +5,11 @@
 // - 실패/미지원/시간 초과면 부모에게 알려 기존 "사진처럼 저장"(고해상도 캡처)으로 폴백한다.
 // - 부모 없이 직접 열면 데모 장면으로 동작한다(실기기 속도 측정용).
 import * as THREE from 'three';
-import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial } from 'three-gpu-pathtracer';
+import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
-  LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan,
+  LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
 } from './render-core.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +33,7 @@ let activeRunId = 0; // 컨텍스트 손실 리스너는 한 번만 붙으므로
 let renderer = null, pathTracer = null, rafId = 0, startedAt = 0, targetSamples = 0;
 let currentScene = null; // 다시 만들 때마다 이전 장면의 GPU 메모리를 돌려주기 위해 들고 있어요
 let outW = 0, outH = 0, lastSamples = 0, plan = null, rateMark = null, adapted = false, lastSyncSample = 0;
+let finishedCanvas = null; // 디노이즈까지 끝난 저장용 캔버스(화면에도 이걸 보여줘요)
 let renderAttempt = 0, retryArmed = false, contextLost = false, pendingRetry = false, retryTimer = 0, maxPct = 0;
 
 let lastStatusAt = null;
@@ -194,7 +195,7 @@ function sanitize(scene) {
     if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters &&
         o.geometry.parameters.width > 2 && o.geometry.parameters.width < 30 && o.material && o.material.isMeshStandardMaterial) {
       o.material = o.material.clone();
-      o.material.roughness = 0.42; // 반사는 남기되 너무 매끈하면 반짝이는 노이즈가 생겨요
+      o.material.roughness = 0.55; // 반사는 남기되 너무 매끈하면 반짝이는 노이즈가 생겨요
     }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const next = mats.map(convertMaterial);
@@ -263,8 +264,8 @@ function convertMaterial(m) {
 
 function addLighting(scene, mode, camera, focus, ceilingM) {
   const env = new GradientEquirectTexture();
-  env.topColor.set(0xdcecf6);
-  env.bottomColor.set(0x9a8468);
+  env.topColor.set(0xe8eef2);
+  env.bottomColor.set(0xb08d64); // 따뜻한 바닥 반사로 회색으로 빠지지 않게
   env.update();
   scene.environment = env;
   scene.background = env;
@@ -711,6 +712,7 @@ startBtn.onclick = () => {
   clearTimeout(retryTimer);
   saveBtn.hidden = true;
   saveBtn.disabled = true;
+  if (finishedCanvas) { finishedCanvas.remove(); finishedCanvas = null; $('renderCv').hidden = false; }
   maxPct = 0;
   const runId = runGate.begin();
   activeRunId = runId;
@@ -771,7 +773,7 @@ async function startRender(runId) {
     pathTracer.fadeDuration = 0;
     pathTracer.rasterizeScene = false; // 패스 트레이싱과 겹쳐 일반 렌더까지 돌리지 않아요(속도)
     if ('multipleImportanceSampling' in pathTracer) pathTracer.multipleImportanceSampling = true;
-    if ('filterGlossyFactor' in pathTracer) pathTracer.filterGlossyFactor = 0.5; // 반짝이는 노이즈 줄이기
+    if ('filteredGlossyFactor' in pathTracer) pathTracer.filteredGlossyFactor = 0.5; // 반짝이는 노이즈 줄이기
     pathTracer.setScene(scene, camera);
 
     targetSamples = plan.samples;
@@ -860,32 +862,35 @@ function loop(runId) {
   rafId = requestAnimationFrame(() => loop(runId));
 }
 
-// 마무리 노이즈 제거: 적은 샘플로 빨리 끝내는 대신, 라이브러리 내장 스마트 디노이즈로
-// 가장자리는 살리고 알갱이만 눌러요. 실패하면 원본 그대로 둬요.
+// 마무리 노이즈 제거: 라이브러리 DenoiseMaterial이 실기기 결과에 반영되지 않아
+// (σ≈18 그대로) 자체 필터(denoisePixels)로 바꿨어요. 내부 해상도(절반 크기)로 줄여
+// 중간값+양방향 필터를 돌리고 다시 키워요. 전후 노이즈 지표를 상태 문구에 남겨요.
 async function denoiseCanvas() {
-  if (!renderer || !plan || !(plan.denoise > 0)) return false;
+  if (!plan || !(plan.denoise > 0)) return false;
   const cv = $('renderCv');
-  const url = cv.toDataURL('image/png');
-  const img = await new Promise((resolve, reject) => {
-    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
-  });
-  const tex = new THREE.Texture(img);
-  tex.colorSpace = THREE.NoColorSpace; // 이미 톤매핑된 그림이라 색 변환을 또 하지 않아요
-  tex.needsUpdate = true;
-  const dn = denoisePlan(lastSamples, plan.denoise); // 샘플이 적게 끝났을수록 더 세게 다듬어요
-  const mat = new DenoiseMaterial({ map: tex, sigma: dn.sigma, kSigma: 1, threshold: dn.threshold });
-  const quadScene = new THREE.Scene();
-  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const quadGeo = new THREE.PlaneGeometry(2, 2);
-  quadScene.add(new THREE.Mesh(quadGeo, mat));
-  const prevTone = renderer.toneMapping, prevSpace = renderer.outputColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  renderer.setSize(outW, outH, false);
-  renderer.render(quadScene, quadCam);
-  renderer.toneMapping = prevTone;
-  renderer.outputColorSpace = prevSpace;
-  tex.dispose(); mat.dispose(); quadGeo.dispose();
+  const hw = Math.max(160, Math.round(outW / 2)), hh = Math.max(120, Math.round(outH / 2));
+  const half = document.createElement('canvas'); half.width = hw; half.height = hh;
+  const hg = half.getContext('2d', { willReadFrequently: true });
+  hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high';
+  hg.drawImage(cv, 0, 0, hw, hh);
+  const img = hg.getImageData(0, 0, hw, hh);
+  const before = noiseSigma(img.data, hw, hh);
+  const dn = denoisePlan(lastSamples, plan.denoise);
+  img.data.set(denoisePixels(img.data, hw, hh, dn));
+  const after = noiseSigma(img.data, hw, hh);
+  hg.putImageData(img, 0, 0);
+  const full = document.createElement('canvas'); full.width = outW; full.height = outH;
+  const fg = full.getContext('2d');
+  fg.imageSmoothingEnabled = true; fg.imageSmoothingQuality = 'high';
+  fg.drawImage(half, 0, 0, outW, outH);
+  full.id = 'renderDoneCv';
+  full.setAttribute('aria-label', '실사 렌더 완성 사진');
+  full.style.cssText = cv.style.cssText;
+  full.className = cv.className;
+  cv.after(full);
+  cv.hidden = true;
+  finishedCanvas = full;
+  finishedCanvas.dataset.noise = `${before.toFixed(1)}→${after.toFixed(1)}`;
   return true;
 }
 
@@ -920,7 +925,7 @@ async function finish(runId) {
   startBtn.hidden = false;
   startBtn.disabled = false;
   startBtn.textContent = '다시 만들기';
-  setStatus(`다 됐어요. ${outW}×${outH} · ${lastSamples}샘플 · 약 ${secs}초${denoised ? ' · 노이즈 다듬음' : ''}. "이 사진 저장하기"를 눌러 주세요.`);
+  setStatus(`다 됐어요. ${outW}×${outH} · ${lastSamples}샘플 · 약 ${secs}초${denoised ? ` · 노이즈 다듬음(σ ${finishedCanvas.dataset.noise})` : ''}. "이 사진 저장하기"를 눌러 주세요.`);
   focusBtn(saveBtn);
   post({ type: 'mirijip-render-done', width: outW, height: outH, samples: lastSamples });
 }
@@ -929,7 +934,7 @@ async function finish(runId) {
 saveBtn.onclick = async () => {
   if (saveBtn.disabled || state.state !== 'done' || contextLost || (plan && lastSamples < plan.minSamples)) return;
   try {
-    const cv = $('renderCv');
+    const cv = finishedCanvas || $('renderCv');
     const bar = Math.round(Math.max(48, outH * 0.06));
     const c = document.createElement('canvas');
     c.width = outW;
