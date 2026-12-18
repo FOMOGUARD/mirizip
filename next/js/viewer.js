@@ -2,6 +2,10 @@
 // 주소 예: viewer.html?house=samples/goyang-55a
 (async () => {
 const $ = id => document.getElementById(id);
+// 길게 누르기(iOS 텍스트/전체 선택·복사 메뉴)가 가구 잡기와 겹치지 않게 막아요. 입력칸은 그대로 둬요.
+const noSelect = e => { if (!e.target.closest || !e.target.closest('input,textarea,select,[contenteditable]')) e.preventDefault(); };
+document.addEventListener('contextmenu', noSelect);
+document.addEventListener('selectstart', noSelect);
 const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
@@ -1706,7 +1710,7 @@ function refreshF() {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
     if (selF.lock) { w.textContent = '📌 고정돼 있어요. 옮기거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
-    $('fLock').textContent = $('fPin').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
+    $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정'; $('fPin').textContent = selF.lock ? '📌 풀기' : '📌 고정';
     $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
     ['fEdit', 'fRot', 'fDel'].forEach(id => $(id).disabled = !!selF.lock);
     $('fSpin').hidden = $('fTrash').hidden = !!selF.lock;

@@ -8,6 +8,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR
 .app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%;height:100dvh}
 html.v,html.v body{overscroll-behavior:none}
 button,a,summary,select,input{touch-action:manipulation}
+/* 길게 누를 때 iOS가 글자·전체 선택(파란 오버레이)과 복사하기 메뉴를 띄우지 않게 해요.
+   가구 길게 누르기는 가구 잡기 동작이라 브라우저 선택과 겹치면 안 돼요. 입력칸만 예외로 둬요. */
+html.v body,.view,.view canvas,.bar,.ftool,.sheet button,.stabs,.grip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.view canvas{-webkit-user-drag:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .grip{display:none}
 .view{position:relative;background:var(--sky);overflow:hidden;touch-action:none}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
@@ -305,3 +310,14 @@ details.fold[open]>summary{margin-bottom:4px}
 .sharesub{margin-top:6px}
 .sharesub span{display:block}
 .sharesub span+span{margin-top:2px}
+/* 휴대폰 가구 카드: 가로로 넓게 집을 가리지 않게 세로 아이콘 줄로 (2026-12-18 실기기 QA 2차)
+   폭 72px 고정, 버튼은 44px 높이 유지. 이름·상태만 세로로 쌓고 크기 표기는 시트에서 봐요. */
+@media(max-width:760px),(max-height:500px){
+.ftool{flex-direction:column;flex-wrap:nowrap;width:72px;max-width:72px;padding:3px;background:color-mix(in srgb,var(--bg) 94%,transparent)}
+.ftool .finfo{flex-basis:auto;flex-direction:column;align-items:flex-start;gap:1px;white-space:normal;padding:3px 5px 5px}
+.ftool .finfo b{max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ftool .finfo .sz{display:none}
+.ftool .finfo .st{margin-left:0;padding-left:0;font-size:11px;line-height:1.2}
+.ftool button{width:100%;padding:4px 2px;font-size:11.5px;line-height:1.15;white-space:normal}
+.ftool .fnote{flex-basis:auto}
+}
