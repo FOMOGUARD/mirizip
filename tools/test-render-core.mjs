@@ -141,7 +141,7 @@ t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구�
   };
   const cam = choosePhotoCamera(geo);
   assert.ok(cam, '카메라를 골라야 해요');
-  assert.equal(cam.position[1], 1.5);            // 눈높이
+  assert.equal(cam.position[1], 1.45);            // 눈높이
   assert.ok(cam.target[1] < 1.1);                // 살짝 아래를 봐 바닥·가구가 들어와요
   assert.equal(cam.room, '거실');
   assert.equal(cam.aspect, 4 / 3);
@@ -156,11 +156,11 @@ t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구�
 
 t('renderPlan: 종류 없이 하나로, 샘플·내부 해상도를 올려 알갱이를 줄인다', () => {
   const plan = renderPlan(4 / 3);
-  assert.equal(plan.width, 1280); assert.equal(plan.height, 960);
-  assert.equal(plan.internalWidth, 640); // 0.5배: 같은 시간에 샘플을 약 2배 쌓아요
-  assert.equal(plan.samples, 128);
-  assert.equal(plan.budgetMs, 40_000);
-  assert.equal(plan.minSamples, 48);
+  assert.equal(plan.width, 1440); assert.equal(plan.height, 1080);
+  assert.equal(plan.internalWidth, 900); // 0.625배: 확대 1.6배로 가구 경계·재질이 뭉개지지 않아요
+  assert.equal(plan.samples, 144);
+  assert.equal(plan.budgetMs, 45_000);
+  assert.equal(plan.minSamples, 64);
   assert.equal(plan.tiles, 4); // 잘게 나눠 컨텍스트 손실 방지
   const retry = renderPlan(4 / 3, RENDER_RETRY_PLAN);
   assert.ok(retry.internalWidth < plan.internalWidth && retry.tiles > plan.tiles && retry.bounces < plan.bounces);
@@ -178,11 +178,11 @@ t('adaptiveTarget: 느린 기기면 예산 안에 끝날 만큼 샘플을 줄인
 });
 
 t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
-  assert.ok(LIGHTING.exposure <= 1.1);
-  assert.ok(LIGHTING.sun + LIGHTING.fill < 3.0); // 과노출 시절 3.95
-  assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 14); // 예전 35
-  assert.ok(LIGHTING.windowSky < 1.1); // 예전 1.75
-  assert.equal(RENDER_PLAN.samples, 128);
+  assert.ok(LIGHTING.exposure <= 1.15);
+  assert.ok(LIGHTING.sun > 3.0 && LIGHTING.fill < 0.2); // 창 햇빛 중심, 평평한 채움은 최소로(그림자 대비)
+  assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 8); // 예전 35, 플래시처럼 평평해지지 않게
+  assert.ok(LIGHTING.windowSky < 1.2); // 예전 1.75
+  assert.equal(RENDER_PLAN.samples, 144);
 });
 
 t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
@@ -199,7 +199,7 @@ t('adaptiveTarget: 마무리 시간(reserve)까지 예산에 포함한다', () =
   const base = { samples: 6, rateStartSamples: 2, rateElapsedMs: 4000, elapsedMs: 6000, target: 40, budgetMs: 20000, minSamples: 14 };
   assert.equal(adaptiveTarget(base), 20); // 남은 14초 / 샘플당 1초
   assert.equal(adaptiveTarget({ ...base, reserveMs: 2000 }), 18);
-  assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs < 3000);
+  assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs <= 4000);
 });
 
 t('shouldFinishRender: 품질 하한을 채웠을 때만 성공 마무리(흰 화면 저장 방지)', () => {
@@ -223,7 +223,8 @@ t('shouldAbortRender/isBlankImage: 너무 느리면 재시도·실패로, 빈 �
 
 t('denoisePlan: 샘플이 적을수록 세게 다듬는다', () => {
   assert.ok(denoisePlan(40).rangeSigma > denoisePlan(128).rangeSigma);
-  assert.equal(denoisePlan(128).rangeSigma, RENDER_PLAN.denoise);
+  assert.equal(denoisePlan(144).rangeSigma, RENDER_PLAN.denoise);
+  assert.ok(RENDER_PLAN.denoise <= 22, '색 허용폭이 넓으면 가구 경계가 섞여요');
   assert.equal(denoisePlan(NaN).rangeSigma, RENDER_PLAN.denoise);
 });
 
@@ -243,6 +244,16 @@ t('denoisePixels: 반점 노이즈 σ가 크게 줄고 경계는 남는다', () 
   assert.ok(after < before * 0.35, `디노이즈 σ ${before.toFixed(1)} -> ${after.toFixed(1)}`);
   const px = (x, y) => out[(y * W + x) * 4];
   assert.ok(px(12, 32) - px(W - 12, 32) > 80, '벽/가구 경계 대비가 남아요');
+  // 비슷한 톤 경계(아이보리 소파 190 vs 크림 벽 215)도 섞이지 않아야 해요
+  const src2 = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const base = x < W / 2 ? 215 : 188, i = (y * W + x) * 4, n = (rnd() - 0.5) * 70;
+    src2[i] = base + n; src2[i + 1] = base - 8 + n; src2[i + 2] = base - 20 + n; src2[i + 3] = 255;
+  }
+  const out2 = denoisePixels(src2, W, H, denoisePlan(96));
+  const px2 = (x, y) => out2[(y * W + x) * 4];
+  assert.ok(px2(10, 32) - px2(W - 10, 32) > 16, `비슷한 톤 경계 유지 (${px2(10,32)} vs ${px2(W-10,32)})`);
+  assert.ok(noiseSigma(out2, W, H) < noiseSigma(src2, W, H) * 0.4, '비슷한 톤에서도 노이즈 감소');
 });
 
 t('etaFromRate: 컴파일 시간을 빼고 일찍 보여준다', () => {
@@ -253,7 +264,7 @@ t('etaFromRate: 컴파일 시간을 빼고 일찍 보여준다', () => {
 
 t('materialTune: 천은 거칠게, 반짝임은 눌러, 발광은 상한', () => {
   assert.equal(materialTune({ map: {}, roughness: 0.72 }).roughness, 0.92);      // 소파 천
-  assert.equal(materialTune({ map: {}, roughness: 0.55 }).roughness, undefined); // 나무결 반사 유지
+  assert.equal(materialTune({ map: {}, roughness: 0.55 }).roughness, 0.44); // 나무결 은은한 반사
   assert.equal(materialTune({ roughness: 0.05, metalness: 0 }).roughness, 0.16); // 파이어플라이 방지
   assert.equal(materialTune({ roughness: 0.05, metalness: 0.9 }).roughness, undefined); // 금속은 그대로
   assert.equal(materialTune({ roughness: 0.05, transparent: true }).roughness, undefined); // 유리는 그대로

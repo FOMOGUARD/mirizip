@@ -189,13 +189,22 @@ function sanitize(scene) {
         o.geometry.parameters.width > 30) dropGround.push(o);
   });
   dropGround.forEach((o) => o.parent && o.parent.remove(o));
+  // 접지 그림자 평면(래스터용 가짜 AO)은 실사에서는 빼요. 패스 트레이싱이 실제
+  // 그림자·차폐를 계산하는데, 반투명 검은 평면이 남아 있으면 바닥에 회색 얼룩으로 보여요.
+  const dropContact = [];
+  scene.traverse((o) => {
+    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent &&
+        o.geometry && o.geometry.type === 'PlaneGeometry') dropContact.push(o);
+  });
+  dropContact.forEach((o) => o.parent && o.parent.remove(o));
   scene.traverse((o) => {
     if (!o.isMesh) return;
     // 집 바닥(큰 평면)은 거칠기를 낮춰 창빛이 은은히 비치게 해요 (오늘의집 렌더의 마루 반사)
     if (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters &&
         o.geometry.parameters.width > 2 && o.geometry.parameters.width < 30 && o.material && o.material.isMeshStandardMaterial) {
       o.material = o.material.clone();
-      o.material.roughness = 0.55; // 반사는 남기되 너무 매끈하면 반짝이는 노이즈가 생겨요
+      o.material.roughness = 0.42; // 마루 반사로 창빛이 비치고 벽과 구분돼요
+      if (o.material.color) o.material.color.multiply(new THREE.Color(0xf2e3cb)); // 따뜻한 오크 톤
     }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const next = mats.map(convertMaterial);
@@ -227,6 +236,7 @@ function normalizeTexture(t) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
 }
+let wallpaperTex = null;
 function convertMaterial(m) {
   if (!m) return new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.9 });
   // 전체보기에서 벽 단면을 보이던 어두운 윗면(0x2b2d31)은 실내 사진에선 천장과의 경계선처럼 보여요.
@@ -243,6 +253,20 @@ function convertMaterial(m) {
     });
   }
   if (plan.action === 'keep') {
+    // 벽(크림색 단색)은 옅은 벽지 결을 입혀요. 단색 벽은 빛을 받아 회색으로 뭉개져
+    // 가구와 구분이 안 돼요. 결이 있으면 오늘의집 렌더처럼 벽면이 살아나요.
+    if (!m.map && m.color && m.color.getHex() === 0xf7efe3 && typeof document !== 'undefined') {
+      if (!wallpaperTex) {
+        wallpaperTex = demoTex(256, 256, (x, w, h) => {
+          x.fillStyle = '#f8f1e6'; x.fillRect(0, 0, w, h);
+          for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(150,130,105,${Math.random() * .09})`;
+            x.fillRect(Math.random() * w, Math.random() * h, 2, 1); }
+          for (let i = 0; i < w; i += 4) { x.fillStyle = 'rgba(160,140,115,.05)'; x.fillRect(i, 0, 1, h); }
+        });
+        wallpaperTex.repeat.set(3, 2);
+      }
+      m = m.clone(); m.map = wallpaperTex; m.roughness = 0.94;
+    }
     normalizeTexture(m.map);
     normalizeTexture(m.emissiveMap);
     Object.assign(m, materialTune(m)); // 천 거칠기·반짝임 노이즈·발광 상한 (render-core에서 판단)
@@ -262,7 +286,7 @@ function convertMaterial(m) {
   return std;
 }
 
-function addLighting(scene, mode, camera, focus, ceilingM) {
+function addLighting(scene, mode, camera, focus, ceilingM, geo) {
   const env = new GradientEquirectTexture();
   env.topColor.set(0xe8eef2);
   env.bottomColor.set(0xb08d64); // 따뜻한 바닥 반사로 회색으로 빠지지 않게
@@ -272,8 +296,26 @@ function addLighting(scene, mode, camera, focus, ceilingM) {
   if ('environmentIntensity' in scene) scene.environmentIntensity = mode === 'ov' ? LIGHTING.envOverview : LIGHTING.envPhoto; // 천장이 있어 환경광은 약하게
   if ('backgroundIntensity' in scene) scene.backgroundIntensity = LIGHTING.background;
   // 창에서 들어오는 자연광: 따뜻하고 강하게, 방향은 본체 viewer 햇빛과 같게
-  const sun = new THREE.DirectionalLight(0xffe7c4, LIGHTING.sun);
-  sun.position.set(-5, 8, 6);
+  const sun = new THREE.DirectionalLight(0xffe9c9, LIGHTING.sun);
+  // 햇빛은 가장 큰 창 바깥에서 가구 중심을 향해 들어오게 해요. 고정 방향이면
+  // 창과 무관하게 빛이 들어와 그림자가 어색하고 평평해 보여요.
+  let sunPlaced = false;
+  if (geo && Array.isArray(geo.windows) && geo.windows.length && Array.isArray(geo.bounds) && focus) {
+    const [bx0, by0, bx1, by1] = geo.bounds, ccx = (bx0 + bx1) / 2, ccy = (by0 + by1) / 2;
+    let best = null, bestLen = 0;
+    for (const w of geo.windows) { const len = Math.max(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1]);
+      if (len > bestLen) { bestLen = len; best = w; } }
+    if (best) {
+      const wxm = ((best.rect[0] + best.rect[2]) / 2 - ccx) / 1000;
+      const wzm = ((best.rect[1] + best.rect[3]) / 2 - ccy) / 1000;
+      const dx = wxm - focus[0], dz = wzm - focus[2], d = Math.hypot(dx, dz) || 1;
+      sun.position.set(wxm + (dx / d) * 4.5, 4.2, wzm + (dz / d) * 4.5);
+      sun.target.position.set(focus[0], 0.6, focus[2]);
+      scene.add(sun.target);
+      sunPlaced = true;
+    }
+  }
+  if (!sunPlaced) sun.position.set(-5, 8, 6);
   scene.add(sun);
   // 반대쪽 차가운 하늘빛 채움: 그림자가 새까맣게 죽지 않게
   const fill = new THREE.DirectionalLight(0xdceaf4, LIGHTING.fill);
@@ -394,7 +436,7 @@ async function buildScene() {
   }
   camera.updateMatrixWorld();
   if (photo || meta.autoPhoto) { addCeiling(scene, meta.geo, meta.ceilingM); addWindowSky(scene, meta.geo, meta.ceilingM); }
-  addLighting(scene, photo ? 'photo' : (meta.mode || 'ov'), camera, photo && photo.focus, meta.ceilingM);
+  addLighting(scene, photo ? 'photo' : (meta.mode || 'ov'), camera, photo && photo.focus, meta.ceilingM, meta.geo);
   return { scene, camera, aspect: photo ? photo.aspect : (cam.aspect || 4 / 3) };
 }
 
@@ -481,7 +523,10 @@ function demoScene() {
   });
 
   // 소파(왼쪽 벽, 오른쪽을 봄): 아이보리 패브릭 + 쿠션
-  const sofaM = M(0xefe9dc, 0.95);
+  const fabTex = demoTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f1ec'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(110,95,80,${.08 + (i % 4) * .025})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); } });
+  fabTex.repeat.set(3, 3);
+  const sofaM = M(0xe9dfca, 0.95, { map: fabTex });
   const sx = -2.95, sz = -0.35;
   box(0.95, 0.34, 2.5, sx, 0.3, sz, sofaM);
   box(0.24, 0.62, 2.5, sx - 0.36, 0.62, sz, sofaM);
@@ -562,10 +607,10 @@ function demoScene() {
     const leaf = cush(0.44 + (k % 3) * 0.08, 0.17, 0.3, px + Math.cos(a) * rr, 1.05 + (k % 4) * 0.19, pz + Math.sin(a) * rr, M(greens[k % 4], 0.95));
     leaf.rotation.set(Math.sin(a) * .5, a, Math.cos(a) * .5); }
 
-  const camera = new THREE.PerspectiveCamera(58, 4 / 3, 0.05, 100);
-  camera.position.set(0.15, 1.5, 4.7);
+  const camera = new THREE.PerspectiveCamera(52, 4 / 3, 0.05, 100);
+  camera.position.set(0.15, 1.45, 5.1);
   camera.lookAt(-0.2, 0.9, -1.6);
-  addLighting(scene, 'fp', camera);
+  addLighting(scene, 'fp', camera, [0, 0, -0.3], 2.6, { bounds: [-3700, -2800, 3700, 2800], windows: [{ rect: [-1750, -2900, 1750, -2800] }] });
   return { scene, camera, aspect: 4 / 3 };
 }
 
@@ -773,7 +818,7 @@ async function startRender(runId) {
     pathTracer.fadeDuration = 0;
     pathTracer.rasterizeScene = false; // 패스 트레이싱과 겹쳐 일반 렌더까지 돌리지 않아요(속도)
     if ('multipleImportanceSampling' in pathTracer) pathTracer.multipleImportanceSampling = true;
-    if ('filteredGlossyFactor' in pathTracer) pathTracer.filteredGlossyFactor = 0.5; // 반짝이는 노이즈 줄이기
+    if ('filteredGlossyFactor' in pathTracer) pathTracer.filteredGlossyFactor = 0.65; // 반짝이는 노이즈 줄이기
     pathTracer.setScene(scene, camera);
 
     targetSamples = plan.samples;
@@ -868,7 +913,7 @@ function loop(runId) {
 async function denoiseCanvas() {
   if (!plan || !(plan.denoise > 0)) return false;
   const cv = $('renderCv');
-  const hw = Math.max(160, Math.round(outW / 2)), hh = Math.max(120, Math.round(outH / 2));
+  const hw = plan.internalWidth || Math.max(160, Math.round(outW / 2)), hh = plan.internalHeight || Math.max(120, Math.round(outH / 2));
   const half = document.createElement('canvas'); half.width = hw; half.height = hh;
   const hg = half.getContext('2d', { willReadFrequently: true });
   hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high';
