@@ -1353,7 +1353,7 @@ const CONTACT_TEX = (() => { const c = document.createElement('canvas'); c.width
 const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f2ede3'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(105,90,75,${.09 + (i % 4) * .03})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); }
   for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(90,75,60,${Math.random() * .12})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } }, [3, 3]);
-const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#e2cda9'; x.fillRect(0, 0, w, h);
+const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#f1e8d8'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 64; i++) { const y = Math.random() * h; x.strokeStyle = `rgba(125,88,52,${.18 + Math.random() * .3})`; x.lineWidth = .6 + Math.random() * 1.8;
     x.beginPath(); x.moveTo(0, y); for (let px = 0; px <= w; px += 16) x.lineTo(px, y + Math.sin(px * .05 + i) * 2.2); x.stroke(); } }, [1, 1]);
 const RUG_TEX = canvasTex(512, 384, (x, w, h) => { x.fillStyle = '#e9e2d4'; x.fillRect(0, 0, w, h);
@@ -1398,7 +1398,7 @@ function buildFurn(f) {
   const handleH = (x, y, len = .14) => fmesh(g, len, .015, .02, x, y, d / 2 + .012, metal);
   // 절차 모델 디테일: 같은 색의 명암 변형·이음새(파이핑)·테이퍼 다리로 박스 느낌을 줄여요.
   // 모든 부품은 가구 외형(w×d×h) 안에 넣어 치수·충돌 판정은 그대로예요.
-  const shade = (mat, dl, rough) => { const m = mat.clone(); m.color = mat.color.clone(); m.color.offsetHSL(0, 0, dl); if (rough != null) m.roughness = rough; return m; };
+  const shade = (mat, dl, rough) => { const m = mat.clone(); m.color = mat.color.clone().convertLinearToSRGB(); m.color.offsetHSL(0, 0, dl); m.color.convertSRGBToLinear(); if (rough != null) m.roughness = rough; return m; }; // 선형 색에 offsetHSL을 바로 쓰면 초록이 주황으로 틀어져요
   const mainD = shade(main, -.055), mainL = shade(main, .045), seamM = shade(main, -.16, .95), woodD = shade(woodM, -.07, .42);
   const pipeX = (len, x, y, z, mat = seamM, r = .006) => { const m = fcyl(g, r, r, len, x, y, z, mat, 8); m.rotation.z = Math.PI / 2; return m; };
   const pipeZ = (len, x, y, z, mat = seamM, r = .006) => { const m = fcyl(g, r, r, len, x, y, z, mat, 8); m.rotation.x = Math.PI / 2; return m; };
@@ -1505,7 +1505,7 @@ function buildFurn(f) {
       { const potH = Math.min(.4, h * .35), greens = [0x5f8a58, 0x6f9a63, 0x4e7a4c, 0x7fae72];
         fcyl(g, .025, .035, h - potH, 0, potH + (h - potH) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: .9 }), 10);
         for (let k = 0; k < 9; k++) { const a = k * 2.4, rr = (k % 3) * .13, leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 12, 9),
-          new THREE.MeshStandardMaterial({ color: greens[k % 4], roughness: .95 }));
+          new THREE.MeshStandardMaterial({ color: new THREE.Color(greens[k % 4]).convertSRGBToLinear(), roughness: .95 }));
           leaf.scale.set(w * (.42 + (k % 3) * .1), (h - potH) * .34, d * (.42 + ((k + 1) % 3) * .1));
           leaf.position.set(Math.cos(a) * rr * w, potH + (h - potH) * (.35 + (k % 4) * .17), Math.sin(a) * rr * d);
           leaf.castShadow = true; g.add(leaf); } } break;
@@ -1513,7 +1513,8 @@ function buildFurn(f) {
       fmesh(g, fw - .07, fh - .07, .012, 0, fh / 2 + .25, .02, new THREE.MeshStandardMaterial({ map: ART_TEX, roughness: .85 })); break; }
     case 'xtree': { // 크리스마스 트리: 원뿔을 층층이 쌓고 별·장식 구슬·조명 점을 달아요. 가로·깊이·높이를 바꾸면 그 크기에 맞춰 다시 만들어져요
       const mn = Math.min(w, d), potH = Math.min(.3, h * .15), y0 = potH * .8, y1 = h * .9;
-      const leafM = [0, .035, -.03].map(dl => { const c2 = col.clone(); c2.offsetHSL(0, 0, dl); return new THREE.MeshStandardMaterial({ color: c2, roughness: .95 }); });
+      const leafBase = f.color ? col : new THREE.Color(0x1e4d2a).convertSRGBToLinear();
+      const leafM = [0, .035, -.03].map(dl => { const c2 = leafBase.clone().convertLinearToSRGB(); c2.offsetHSL(0, 0, dl); c2.convertSRGBToLinear(); return new THREE.MeshStandardMaterial({ color: c2, roughness: .95, map: FAB_TEX }); }); // 질감까지 있어야 다른 가구 재질과 섞이지 않아요
       const skirt = fcyl(g, mn * .34, mn * .38, .015, 0, .008, 0, new THREE.MeshStandardMaterial({ color: 0x9e2b25, roughness: .95 }), 32); skirt.scale.z = d / w;
       const pot = fcyl(g, mn * .2, mn * .15, potH, 0, potH / 2, 0, new THREE.MeshStandardMaterial({ color: 0x8a5a3b, roughness: .85 }), 24); pot.scale.z = d / w;
       fcyl(g, mn * .045, mn * .06, y0 + .1, 0, (y0 + .1) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x5d4030, roughness: .95 }), 10);
@@ -1746,7 +1747,12 @@ function selLabel() {
 function paintF(f) {
   const bad = conflicts(f); f.bad = bad;
   f.g.traverse(o => { if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
-    else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = bad.length ? RED : new THREE.Color(0); o.material.emissiveIntensity = bad.length ? .55 : 0; } });
+    else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) {
+      const m = o.material;
+      if (!m.userData.baseEmissive) { m.userData.baseEmissive = m.emissive.clone(); m.userData.baseEmissiveIntensity = m.emissiveIntensity; }
+      m.emissive = bad.length ? RED : m.userData.baseEmissive.clone(); // 걸림 표시를 끄면 TV 화면·조명 원래 빛으로 돌아가요
+      m.emissiveIntensity = bad.length ? .55 : m.userData.baseEmissiveIntensity;
+    } });
   return bad;
 }
 const fCat = $('fCat'), fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('fName'), fList = $('fList'), fColor = $('fColor');
@@ -1941,7 +1947,7 @@ function dupF(f) {
 // 방금 만든 가구를 잠깐 파랗게 반짝여서 어디 생겼는지 보이게 해요
 function flashF(f) {
   let n = 0; const on = () => { if (!furn.includes(f)) return; const lit = n % 2 === 0;
-    f.g.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material !== M.mirror) { o.material.emissive = new THREE.Color(lit ? 0x3b82f6 : 0); o.material.emissiveIntensity = lit ? .6 : 0; } });
+    f.g.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material !== M.mirror) { const m = o.material; if (!m.userData.baseEmissive) { m.userData.baseEmissive = m.emissive.clone(); m.userData.baseEmissiveIntensity = m.emissiveIntensity; } m.emissive = lit ? new THREE.Color(0x3b82f6) : m.userData.baseEmissive.clone(); m.emissiveIntensity = lit ? .6 : m.userData.baseEmissiveIntensity; } });
     if (++n < 6) setTimeout(on, 220); else paintF(f); };
   on();
 }
@@ -2482,39 +2488,221 @@ async function shareOrDownload(blob, fname, title) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000); return `'${fname}' 파일을 내려받았어요.`;
 }
-async function savePhotoFast() {
-  if (typeof mjT === 'function') mjT('save_photo');
-  // 사진처럼 저장하기: 지금 시점에서 고해상도(가로 2048px)로 다시 그려요.
-  // 렌더할 때만 그림자·해상도·노출을 올리고 방 이름표·선택 테두리는 숨겨요. 끝나면 원래대로 돌려요.
-  const btn = $('shotBtn'); btn.disabled = true; const oldTxt = btn.textContent; btn.textContent = '사진 만드는 중…';
-  const prev = { w: view.clientWidth, h: view.clientHeight, pr: renderer.getPixelRatio(), ex: renderer.toneMappingExposure,
-    sm: sun.shadow.mapSize.x, lbl: labels.visible, sun: sun.intensity, hemi: hemi.intensity };
-  const rings = []; furnG.traverse(o => { if (o.userData.ring && o.visible) { rings.push(o); o.visible = false; } });
+// ---------- 기본 실사 사진: 고품질 래스터 ----------
+// 브라우저 패스 트레이싱은 모바일에서 샘플을 충분히 쌓기 어려워 노이즈를 지우면
+// 흐려지고, 색도 별도 장면 변환 과정에서 틀어졌어요. 기본 사진은 같은 장면·같은
+// 재질을 그대로 고해상도로 다시 그려요: 슈퍼샘플링, 소프트 섀도, 접지 AO,
+// 환경 반사, ACES 톤매핑을 한 번에 적용해 몇 초 안에 선명하고 색이 정확한 사진을 만듭니다.
+// 패스 트레이싱은 아래 보조 버튼으로만 남겨요.
+const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shadow: 4096, exposure: 1.0 };
+let photoEnvRT = null;
+async function photoCamera() {
+  if (mode === 'fp') return null; // 1인칭은 이용자가 잡은 시점 유지
   try {
-    labels.visible = false;
-    const W = 2048, H = Math.round(2048 * prev.h / Math.max(1, prev.w));
-    renderer.setPixelRatio(1); renderer.setSize(W, H, false); camera.aspect = W / H; camera.clearViewOffset(); camera.updateProjectionMatrix();
-    sun.shadow.mapSize.set(4096, 4096); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    renderer.toneMappingExposure = 1.18; sun.intensity = 1.05; hemi.intensity = .68;
+    const core = await import(new URL('js/render-core.js?v=20261218-render12', location.href).href);
+    return core.choosePhotoCamera({
+      bounds: fr.slice(),
+      rooms: rooms.map((r) => ({ name: r.name, pos: r.posMm, rect: r.rectMm || null })),
+      furniture: furn.map((f) => ({ type: f.type, x: f.x, y: f.y, w: f.w, d: f.d, h: f.h, ang: f.ang })),
+      walls,
+      windows: windows.map((w) => ({ rect: w.rectMm, sill: w.sillM || 0 })),
+    });
+  } catch (e) { console.warn('photo camera', e); return null; }
+}
+async function makeRasterPhoto() {
+  const t0 = performance.now();
+  const shot = await photoCamera();
+  showAll();
+  const hidden = [];
+  const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground);
+  Object.values(pets).forEach(hide);
+  scene.traverse((o) => {
+    if (o.userData && (o.userData.swing || o.userData.ring)) hide(o);
+    if (o.isLine || o.isLineSegments || o.isSprite || o.isPoints) hide(o); // 윤곽선·이름표는 사진에서 빼요
+  });
+  const prev = {
+    w: view.clientWidth, h: view.clientHeight, pr: renderer.getPixelRatio(),
+    exposure: renderer.toneMappingExposure, shadowType: renderer.shadowMap.type,
+    shadowSize: sun.shadow.mapSize.x, shadowRadius: sun.shadow.radius,
+    shadowBias: sun.shadow.bias, shadowNormalBias: sun.shadow.normalBias,
+    sunPos: sun.position.clone(), sunTarget: sun.target.position.clone(),
+    sun: sun.intensity, sun2: sun2.intensity, hemi: hemi.intensity,
+    hemiSky: hemi.color.getHex(), hemiGround: hemi.groundColor.getHex(),
+    lamp: lamp.intensity, lampPos: lamp.position.clone(),
+    camPos: camera.position.clone(), camQuat: camera.quaternion.clone(),
+    fov: camera.fov, aspect: camera.aspect, background: scene.background,
+    environment: scene.environment,
+    ceil: ceil.visible, upper: upper.visible, hung: hung.visible, doorG: doorG.visible,
+    wallY: wallG.scale.y, tallY: tallG.scale.y,
+    leaves: doorG.children.filter((o) => o.userData.leaf).map((o) => [o, o.visible]),
+  };
+  const matState = [];
+  const extraLights = [];
+  try {
+    ceil.visible = true; upper.visible = true; hung.visible = true; doorG.visible = doorsOn_;
+    wallG.scale.y = 1; tallG.scale.y = 1;
+    prev.leaves.forEach(([o]) => { o.visible = doorsOn_; });
+    scene.background = skyTex || new THREE.Color(0xdfe6ee);
+    if (shot) {
+      camera.position.fromArray(shot.position);
+      camera.lookAt(new THREE.Vector3().fromArray(shot.target));
+      camera.fov = shot.fov || 52;
+    } else if (mode !== 'fp') camera.fov = 52;
+    camera.aspect = PHOTO_PLAN.outW / PHOTO_PLAN.outH;
+    camera.clearViewOffset(); camera.updateProjectionMatrix();
+
+    // 환경 반사: 하늘 텍스처를 PMREM으로 바꿔 재질에 은은히 비치게 해요.
+    try {
+      if (!photoEnvRT) {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        photoEnvRT = pmrem.fromEquirectangular(skyEnv);
+        pmrem.dispose();
+      }
+      scene.environment = photoEnvRT.texture;
+    } catch (e) { console.warn('photo env', e); }
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    scene.traverse((o) => {
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      mats.forEach((m) => {
+        if (!m || matState.some((x) => x[0] === m)) return;
+        matState.push([m, m.envMapIntensity, m.map && m.map.anisotropy, m.emissive && m.emissive.clone(), m.emissiveIntensity]);
+        if (m.emissive && (m.emissive.getHex() === 0xd92d20 || m.emissive.getHex() === 0x3b82f6)) { m.emissive = new THREE.Color(0); m.emissiveIntensity = 0; } // 걸림·반짝임 표시는 사진에 넣지 않아요
+        if ('envMapIntensity' in m) m.envMapIntensity = m === M.glass ? 1.1 : 0.25; m.needsUpdate = true; // 환경 반사를 새로 켜면 셰이더를 다시 만들어야 색이 안 틀어져요
+        if (m.map) { m.map.anisotropy = maxAniso; }
+      });
+    });
+
+    // 조명: 창 방향 햇빛(직접광) + 하늘/바닥 환경광 + 약한 천장·반사광.
+    const focus = shot ? new THREE.Vector3().fromArray(shot.focus || shot.target) : orbit.target.clone();
+    const win = windows.slice().sort((a, b) =>
+      Math.max(b.rectMm[2] - b.rectMm[0], b.rectMm[3] - b.rectMm[1]) -
+      Math.max(a.rectMm[2] - a.rectMm[0], a.rectMm[3] - a.rectMm[1]))[0];
+    if (win) {
+      const wc = new THREE.Vector3(wx((win.rectMm[0] + win.rectMm[2]) / 2), 1.6, wz((win.rectMm[1] + win.rectMm[3]) / 2));
+      const outward = wc.clone().sub(new THREE.Vector3(0, 1.6, 0));
+      if (outward.lengthSq() < 0.01) outward.set(-1, 0, 0.4);
+      outward.normalize();
+      sun.position.copy(wc).add(outward.multiplyScalar(7)).add(new THREE.Vector3(0, 5.5, 0));
+    } else sun.position.set(-6, 8, 5);
+    sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+    sun.intensity = 0.95; sun.color.set(0xffe7c4);
+    sun2.intensity = 0.14; sun2.color.set(0xdcecf7);
+    hemi.intensity = 0.45; hemi.color.set(0xfff6e8); hemi.groundColor.set(0xcbb59a);
+    lamp.position.set(focus.x, Math.max(1.7, H - 0.35), focus.z); lamp.intensity = 0.18;
+    const bounce = new THREE.DirectionalLight(0xffe9d2, 0.12);
+    bounce.position.set(focus.x + 2, 0.4, focus.z + 3); bounce.target.position.copy(focus);
+    scene.add(bounce, bounce.target); extraLights.push(bounce);
+
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.shadow.mapSize.set(PHOTO_PLAN.shadow, PHOTO_PLAN.shadow);
+    sun.shadow.radius = 6; sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.018;
+    const sc2 = Math.max(FW, FD) / 2 + 1;
+    Object.assign(sun.shadow.camera, { left: -sc2, right: sc2, top: sc2, bottom: -sc2, near: 0.5, far: 30 });
+    sun.shadow.camera.updateProjectionMatrix();
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = PHOTO_PLAN.exposure;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.setPixelRatio(1);
+    renderer.setSize(PHOTO_PLAN.renderW, PHOTO_PLAN.renderH, false);
+    scene.updateMatrixWorld(true);
     renderer.render(scene, camera);
-    const bar = Math.round(Math.max(64, H * .06)), c = document.createElement('canvas'); c.width = W; c.height = H + bar;
-    const g = c.getContext('2d'); g.fillStyle = '#fffaf1'; g.fillRect(0, 0, W, H + bar); g.drawImage(cv, 0, 0, W, H);
-    const cur = serF(), L = getL().find(o => o.items === cur);
-    g.fillStyle = '#3a2f26'; g.font = `600 ${Math.round(bar * .38)}px system-ui, sans-serif`; g.textBaseline = 'middle';
-    g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, Math.round(bar * .35), H + bar / 2);
-    g.fillStyle = '#a08b74'; g.textAlign = 'right'; g.font = `${Math.round(bar * .3)}px system-ui, sans-serif`; g.fillText('미리집', W - Math.round(bar * .35), H + bar / 2);
-    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    lMsg(await shareOrDownload(blob, safeName(house.name) + '.png', house.name));
-  } catch (e) { lMsg('사진을 만들지 못했어요. 다시 한 번 눌러 주세요.'); }
-  finally {
-    labels.visible = prev.lbl; rings.forEach(o => o.visible = true);
-    renderer.toneMappingExposure = prev.ex; sun.intensity = prev.sun; hemi.intensity = prev.hemi;
-    sun.shadow.mapSize.set(prev.sm, prev.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    renderer.setPixelRatio(prev.pr); renderer.setSize(prev.w, prev.h, false); camera.aspect = prev.w / prev.h; camera.updateProjectionMatrix(); viewShift();
-    btn.disabled = false; btn.textContent = oldTxt;
+    renderer.render(scene, camera); // 그림자·텍스처가 준비된 두 번째 프레임을 찍어요
+
+    const bar = 96, c = document.createElement('canvas');
+    c.width = PHOTO_PLAN.outW; c.height = PHOTO_PLAN.outH + bar;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fffaf1'; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    try { g.filter = 'contrast(1.025) saturate(1.035)'; } catch (e) { }
+    g.drawImage(cv, 0, 0, PHOTO_PLAN.renderW, PHOTO_PLAN.renderH, 0, 0, PHOTO_PLAN.outW, PHOTO_PLAN.outH);
+    try { g.filter = 'none'; } catch (e) { }
+    const cur = serF(), L = getL().find((o) => o.items === cur);
+    g.fillStyle = '#3a2f26'; g.font = '600 36px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, 34, PHOTO_PLAN.outH + bar / 2);
+    g.fillStyle = '#a08b74'; g.textAlign = 'right'; g.font = '30px system-ui, sans-serif';
+    g.fillText('미리집', PHOTO_PLAN.outW - 34, PHOTO_PLAN.outH + bar / 2);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('photo blob');
+    return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0) };
+  } finally {
+    extraLights.forEach((l) => { scene.remove(l); scene.remove(l.target); });
+    matState.forEach(([m, envI, aniso, em, ei]) => {
+      if ('envMapIntensity' in m) m.envMapIntensity = envI;
+      if (m.map && aniso != null) m.map.anisotropy = aniso;
+      if (em) { m.emissive = em; m.emissiveIntensity = ei; }
+      m.needsUpdate = true;
+    });
+    hidden.forEach((o) => { o.visible = true; });
+    ceil.visible = prev.ceil; upper.visible = prev.upper; hung.visible = prev.hung;
+    doorG.visible = prev.doorG; wallG.scale.y = prev.wallY; tallG.scale.y = prev.tallY;
+    prev.leaves.forEach(([o, v]) => { o.visible = v; });
+    scene.background = prev.background; scene.environment = prev.environment;
+    camera.position.copy(prev.camPos); camera.quaternion.copy(prev.camQuat);
+    camera.fov = prev.fov; camera.aspect = prev.aspect; camera.updateProjectionMatrix();
+    sun.position.copy(prev.sunPos); sun.target.position.copy(prev.sunTarget); sun.target.updateMatrixWorld();
+    sun.intensity = prev.sun; sun2.intensity = prev.sun2; hemi.intensity = prev.hemi;
+    hemi.color.setHex(prev.hemiSky); hemi.groundColor.setHex(prev.hemiGround);
+    lamp.intensity = prev.lamp; lamp.position.copy(prev.lampPos);
+    renderer.toneMappingExposure = prev.exposure; renderer.shadowMap.type = prev.shadowType;
+    sun.shadow.mapSize.set(prev.shadowSize, prev.shadowSize);
+    sun.shadow.radius = prev.shadowRadius; sun.shadow.bias = prev.shadowBias; sun.shadow.normalBias = prev.shadowNormalBias;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.setPixelRatio(prev.pr); renderer.setSize(prev.w, prev.h, false);
+    camera.aspect = prev.w / prev.h; camera.updateProjectionMatrix(); viewShift();
   }
 }
-// --- 실사 렌더(패스 트레이싱) 분리 모듈 연결 ---
+async function saveRasterPhoto() {
+  if (typeof mjT === 'function') mjT('save_photo_raster');
+  const btn = $('shotBtn'); btn.disabled = true;
+  try {
+    const photo = await makeRasterPhoto();
+    lMsg(await shareOrDownload(photo.blob, safeName(house.name) + '.png', house.name));
+  } catch (e) { console.warn(e); lMsg('사진을 만들지 못했어요. 다시 한 번 눌러 주세요.'); }
+  finally { btn.disabled = false; }
+}
+// 예전 이름으로 부르는 폴백 경로도 이제 고품질 래스터 사진을 써요.
+const savePhotoFast = saveRasterPhoto;
+let photoOverlay = null, photoUrl = null;
+function closePhoto() {
+  if (photoOverlay) { photoOverlay.remove(); photoOverlay = null; }
+  if (photoUrl) { URL.revokeObjectURL(photoUrl); photoUrl = null; }
+}
+async function openPhoto() {
+  if (typeof mjT === 'function') mjT('save_photo');
+  closePhoto(); closeRender();
+  const o = document.createElement('div');
+  o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '실사 사진으로 저장하기');
+  o.style.cssText = 'position:fixed;inset:0;z-index:60;background:#171310;color:#fffaf1;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif';
+  o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><img id="photoImg" alt="실사 사진 미리보기" hidden style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"><p id="photoWait" style="color:#cbbfa9">사진을 만드는 중이에요…</p></div>'
+    + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
+    + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
+    + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">고해상도·소프트 섀도·환경광으로 다시 그려 몇 초 안에 만들어요. 가구 색과 크기는 그대로예요.</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    + '<button type="button" id="photoSave" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">이 사진 저장하기</button>'
+    + '<button type="button" id="photoPath" style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">빛 반사 렌더로 다시 만들기 (느림)</button>'
+    + '<button type="button" id="photoClose" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
+    + '</div></div>';
+  document.body.appendChild(o); photoOverlay = o;
+  o.querySelector('#photoClose').onclick = closePhoto;
+  o.querySelector('#photoPath').onclick = () => { closePhoto(); openPathtrace(); };
+  try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const photo = await makeRasterPhoto();
+    if (photoOverlay !== o) return;
+    photoUrl = URL.createObjectURL(photo.blob);
+    const img = o.querySelector('#photoImg');
+    img.src = photoUrl; img.hidden = false; o.querySelector('#photoWait').hidden = true;
+    o.querySelector('#photoStatus').textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.`;
+    const save = o.querySelector('#photoSave'); save.disabled = false; save.focus();
+    save.onclick = async () => { save.disabled = true; lMsg(await shareOrDownload(photo.blob, safeName(house.name) + '.png', house.name)); save.disabled = false; };
+  } catch (e) {
+    console.warn(e);
+    if (photoOverlay === o) o.querySelector('#photoStatus').textContent = '사진을 만들지 못했어요. 닫고 다시 눌러 주세요.';
+  }
+}
+// --- 보조: 패스 트레이싱 분리 모듈 연결 (기본 사진은 위 래스터) ---
 // 사진 버튼을 누르면 같은 페이지 안에서 실사 렌더 모듈(three 0.163)을 바로 불러요.
 // iframe·IndexedDB·postMessage 전달 단계가 없어 iOS에서 장면이 중간에 사라질 곳이 없어요.
 // 가구 크기·배치는 장면 JSON 그대로라 정확도가 유지되고, AI 보정은 쓰지 않아요.
@@ -2534,13 +2722,13 @@ function renderFailedUI(msg, err) {
     + '<p style="font-size:14px;line-height:1.6;color:#cbbfa9;margin:0 0 16px"></p>'
     + '<div style="display:flex;flex-direction:column;gap:8px">'
     + '<button type="button" data-a="retry" style="min-height:52px;border:0;border-radius:12px;background:#e8a04c;color:#2a1c0d;font:inherit;font-weight:700;cursor:pointer">실사 사진 다시 시도하기</button>'
-    + '<button type="button" data-a="fast" style="min-height:52px;border:1px solid #57493a;border-radius:12px;background:transparent;color:#fffaf1;font:inherit;cursor:pointer">빠른 캡처 사진으로 저장하기</button>'
+    + '<button type="button" data-a="fast" style="min-height:52px;border:1px solid #57493a;border-radius:12px;background:transparent;color:#fffaf1;font:inherit;cursor:pointer">기본 사진으로 저장하기</button>'
     + '<button type="button" data-a="close" style="min-height:52px;border:0;border-radius:12px;background:transparent;color:#cbbfa9;font:inherit;cursor:pointer">닫기</button></div></div>';
-  o.querySelector('p').textContent = msg + ' 빠른 캡처는 지금 3D 화면을 그대로 찍은 사진이에요.' + (err ? ' 오류 정보: ' + (err.name || 'Error') + ' - ' + (err.message || String(err)) : '');
+  o.querySelector('p').textContent = msg + ' 기본 사진은 고해상도 래스터로 바로 만들어요.' + (err ? ' 오류 정보: ' + (err.name || 'Error') + ' - ' + (err.message || String(err)) : '');
   o.addEventListener('click', (e) => {
     const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return;
     o.remove(); if (renderOverlay === o) renderOverlay = null;
-    if (a === 'retry') openRender(); else if (a === 'fast') savePhotoFast();
+    if (a === 'retry') openPathtrace(); else if (a === 'fast') saveRasterPhoto();
   });
   document.body.appendChild(o); renderOverlay = o;
   o.querySelector('[data-a="retry"]').focus();
@@ -2651,7 +2839,7 @@ function renderPayload(opts = {}) {
     },
   }));
 }
-async function openRender() {
+async function openPathtrace() {
   if (typeof mjT === 'function') mjT('save_photo_render');
   closeRender();
   let payload;
@@ -2664,7 +2852,7 @@ async function openRender() {
   o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><canvas id="renderCv" aria-label="실사 렌더 미리보기" style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"></canvas></div>'
     + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
     + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
-    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 최대 3분까지 걸릴 수 있어요. 중간에 그만둘 수도 있어요.</p>'
+    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">보조 방식이에요. 빛 반사를 오래 계산하지만 기기에 따라 노이즈가 생길 수 있어요. 최대 3분까지 걸리고 중간에 그만둘 수도 있어요.</p>'
     + '<div id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;border-radius:99px;background:#171310;overflow:hidden;margin:12px 0 6px"><i id="barFill" style="display:block;height:100%;width:0%;background:#e8a04c;transition:width .3s"></i></div>'
     + '<p id="status" role="status" aria-live="polite" aria-atomic="true" style="font-size:13px;color:#cbbfa9;min-height:20px;margin:0">실사 렌더를 불러오는 중이에요…</p>'
     + '<p id="diag" style="font-size:12px;color:#ffb4a2;min-height:16px;margin:2px 0 0;word-break:break-word"></p>'
@@ -2672,42 +2860,42 @@ async function openRender() {
     + '<button type="button" id="startBtn" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">사진 만들기</button>'
     + '<button type="button" id="saveBtn" hidden style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">이 사진 저장하기</button>'
     + '<button type="button" id="cancelBtn" hidden style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">그만두기</button>'
-    + '<button type="button" id="fastBtn" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">빠른 캡처 사진으로 저장</button>'
+    + '<button type="button" id="fastBtn" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">기본 사진으로 저장</button>'
     + '<button type="button" id="closeBtn" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
     + '</div></div>';
   document.body.appendChild(o); renderOverlay = o;
   const statusEl = o.querySelector('#status'), diagEl = o.querySelector('#diag');
   // 모듈(CDN)이 아직 안 왔어도 닫기·빠른 캡처는 바로 눌려요. 모듈이 뜨면 render.js가 덮어써요.
   o.querySelector('#closeBtn').onclick = () => closeRender();
-  o.querySelector('#fastBtn').onclick = () => { closeRender(); savePhotoFast(); };
+  o.querySelector('#fastBtn').onclick = () => { closeRender(); saveRasterPhoto(); };
   window.__mirijipInlineRender = {
     payload, run,
     onAction: (msg) => {
       if (run !== renderRun) return;
       if (msg.type === 'mirijip-render-closed') closeRender();
-      else if (msg.type === 'mirijip-render-fallback') { closeRender(); savePhotoFast(); }
+      else if (msg.type === 'mirijip-render-fallback') { closeRender(); saveRasterPhoto(); }
     },
   };
   const bootTimer = setTimeout(() => {
     if (run === renderRun && window.__renderBootedRun !== run) {
-      statusEl.textContent = '실사 렌더 파일이 아직 안 왔어요. 인터넷 연결을 확인하거나 빠른 캡처로 저장해 주세요.';
+      statusEl.textContent = '실사 렌더 파일이 아직 안 왔어요. 인터넷 연결을 확인하거나 기본 사진으로 저장해 주세요.';
       diagEl.textContent = '오류 정보: 렌더 모듈 로딩 20초 초과 (CDN 또는 브라우저 모듈 지원 문제일 수 있어요)';
     }
   }, 20000);
   try {
     // 닫았다 다시 열어도 모듈이 새로 뜨게 실행 번호를 붙여요(장면은 메모리로 직접 전달).
-    await import(new URL('js/render.js?v=20261218-render11&run=' + run, location.href).href);
+    await import(new URL('js/render.js?v=20261218-render12&run=' + run, location.href).href);
     clearTimeout(bootTimer);
   } catch (err) {
     clearTimeout(bootTimer);
     console.warn('render module load fail', err);
     if (run === renderRun) {
-      statusEl.textContent = '실사 렌더를 불러오지 못했어요. 빠른 캡처로 저장하거나 닫아 주세요.';
+      statusEl.textContent = '빛 반사 렌더를 불러오지 못했어요. 기본 사진으로 저장하거나 닫아 주세요.';
       diagEl.textContent = '오류 정보: ' + (err && err.name || 'Error') + ' - ' + (err && err.message || String(err));
     }
   }
 }
-$('shotBtn').onclick = openRender;
+$('shotBtn').onclick = openPhoto;
 
 $('sendBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('share_link', { n: furn.length });
@@ -2745,7 +2933,7 @@ function kakaoSlot() {
   bar.append(kk, send, shot);
   const h = document.createElement('p'); h.className = 'sharehead'; h.textContent = '친구·가족에게 보내기';
   const sub = document.createElement('p'); sub.className = 'ftip sharesub';
-  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>실사 사진 저장</b>: 빛 반사까지 계산해 실제 집 사진처럼 만들어 저장해요(캡처가 아니에요).</span>';
+  sub.innerHTML = '<span><b>카카오톡·링크 복사</b>: 받은 사람이 링크를 누르면 지금 배치 그대로 3D로 열고 가구도 옮겨봐요.</span><span><b>실사 사진 저장</b>: 고해상도·소프트 섀도·환경광으로 다시 그려 몇 초 안에 저장해요.</span>';
   if (tip && tip.classList.contains('ftip')) tip.remove();
   row.replaceWith(h, bar, sub);
   kk.onclick = () => {
