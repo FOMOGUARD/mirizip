@@ -618,8 +618,11 @@ function summarize() {
   S.gate = window.MirijipConfirm ? MirijipConfirm.gate(A.issues, S.problems, S.problems.filter(x=>S.confirmed.has(x.i)).length) : {level:'ok'};
   renderConfirm();
   const head = $('sumHead');
+  const leftRooms = S.problems.filter(x=>!S.confirmed.has(x.i)).length;
   if (S.risky) {
     head.className = 'msg warn'; head.textContent = '인식이 불안한 부분이 있어요. 평면도와 맞는지 꼭 확인해 주세요.';
+  } else if (leftRooms > 0) {
+    head.className = 'msg warn'; head.textContent = `거의 다 만들었어요. 집 크기는 약 ${A.W.toFixed(1)}m × ${A.H.toFixed(1)}m예요. 아래 방 ${leftRooms}곳만 확인해 주세요.`;
   } else {
     head.className = 'msg ok'; head.textContent = `다 만들었어요! 집 크기는 약 ${A.W.toFixed(1)}m × ${A.H.toFixed(1)}m예요.`;
   }
