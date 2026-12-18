@@ -9,8 +9,8 @@ import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
-  LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
-} from './render-core.js?v=20261218-render9';
+  LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, shouldRetryEarly, MAX_RENDER_MS, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
+} from './render-core.js?v=20261218-render10';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
@@ -34,7 +34,7 @@ let renderer = null, pathTracer = null, rafId = 0, startedAt = 0, targetSamples 
 let currentScene = null; // 다시 만들 때마다 이전 장면의 GPU 메모리를 돌려주기 위해 들고 있어요
 let outW = 0, outH = 0, lastSamples = 0, plan = null, rateMark = null, adapted = false, lastSyncSample = 0;
 let finishedCanvas = null; // 디노이즈까지 끝난 저장용 캔버스(화면에도 이걸 보여줘요)
-let renderAttempt = 0, retryArmed = false, contextLost = false, pendingRetry = false, retryTimer = 0, maxPct = 0;
+let renderAttempt = 0, retryArmed = false, sessionStartedAt = 0, retryBudgetMs = 0, contextLost = false, pendingRetry = false, retryTimer = 0, maxPct = 0;
 
 let lastStatusAt = null;
 function setStatus(msg, isErr = false) {
@@ -679,6 +679,10 @@ function fail(reason, msg, runId, err) {
 // 두 번째도 안 되면 실패로 안내하고 저장 버튼은 비활성으로 둬요(흰 사진 저장 방지).
 function scheduleRetry(msg) {
   if (renderAttempt >= 1 || (!payload && !demo)) return false;
+  // 재시도까지 합쳐 최대 3분: 남은 시간이 부족하면 또 시작하지 않고 실패로 안내해요.
+  const elapsedSession = sessionStartedAt ? performance.now() - sessionStartedAt : 0;
+  retryBudgetMs = Math.floor(MAX_RENDER_MS - elapsedSession - 10_000);
+  if (retryBudgetMs < 45_000) return false;
   renderAttempt += 1;
   retryArmed = true;
   runGate.invalidate();
@@ -750,7 +754,7 @@ function canvasIsBlank() {
 
 startBtn.onclick = () => {
   if (!payload && !demo) return;
-  if (!retryArmed) renderAttempt = 0; // 사용자가 직접 다시 만들면 기본 설정부터
+  if (!retryArmed) { renderAttempt = 0; sessionStartedAt = performance.now(); retryBudgetMs = 0; } // 사용자가 직접 다시 만들면 기본 설정부터
   retryArmed = false;
   pendingRetry = false;
   clearTimeout(retryTimer);
@@ -796,7 +800,7 @@ async function startRender(runId) {
     stopRender(); // 새 장면을 만들기 전에 이전 장면·트레이서 메모리를 먼저 돌려줘요(동시 보유 방지)
     const { scene, camera, aspect } = await buildScene();
     if (!runGate.isCurrent(runId) || state.state !== 'preparing') { disposeScene(scene); return; }
-    plan = renderPlan(aspect, renderAttempt > 0 ? { ...RENDER_RETRY_PLAN, ...planOverrides } : planOverrides);
+    plan = renderPlan(aspect, renderAttempt > 0 ? { ...RENDER_RETRY_PLAN, budgetMs: Math.min(RENDER_RETRY_PLAN.budgetMs, retryBudgetMs || RENDER_RETRY_PLAN.budgetMs), ...planOverrides } : planOverrides);
     outW = plan.width;
     outH = plan.height;
     camera.aspect = outW / outH;
@@ -876,6 +880,15 @@ function loop(runId) {
     });
     if (fit !== targetSamples) { targetSamples = fit; adapted = fit < plan.samples; }
   }
+  if (plan && renderAttempt === 0 && rateMark && shouldRetryEarly({
+    samples: samplesF, rateStartSamples: rateMark.samples, rateElapsedMs: now - rateMark.at,
+    elapsedMs: now - startedAt, budgetMs: plan.budgetMs, minSamples: plan.minSamples, reserveMs: plan.finishReserveMs,
+  })) {
+    if (!scheduleRetry('기기 속도에 맞춰 가벼운 설정으로 바꿔 3분 안에 만들어요.')) {
+      fail('too-slow', '이 기기에서는 실사 렌더가 너무 느려요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', runId, new Error('render too slow early: ' + samples + ' samples'));
+    }
+    return;
+  }
   if (plan && shouldAbortRender({
     elapsedMs: now - startedAt, samples: samplesF, budgetMs: plan.budgetMs, minSamples: plan.minSamples,
   })) {
@@ -898,7 +911,7 @@ function loop(runId) {
   const pct = maxPct = Math.max(maxPct, progressPercent(samplesF, targetSamples)); // 목표가 다시 올라가도 막대는 뒤로 안 가요
   setProgress(pct);
   const eta = formatEta(rateMark ? etaFromRate({ samples: samplesF, targetSamples, rateStartSamples: rateMark.samples, rateElapsedMs: now - rateMark.at }) : null);
-  setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples}샘플 · ${outW}×${outH})${eta ? ' · ' + eta : ''}${adapted ? ' · 기기 속도에 맞춰 줄였어요' : ''}`);
+  setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples}샘플 · ${Math.floor((now-startedAt)/1000)}초/최대 3분)${eta ? ' · ' + eta : ''}${adapted ? ' · 기기 속도에 맞춰 줄였어요' : ''}`);
   if (samples >= targetSamples) {
     finish(runId);
     return;
