@@ -2575,7 +2575,7 @@ async function openRender() {
   }, 20000);
   try {
     // 닫았다 다시 열어도 모듈이 새로 뜨게 실행 번호를 붙여요(장면은 메모리로 직접 전달).
-    await import(new URL('js/render.js?v=20261217-render8&run=' + run, location.href).href);
+    await import(new URL('js/render.js?v=20261218-render9&run=' + run, location.href).href);
     clearTimeout(bootTimer);
   } catch (err) {
     clearTimeout(bootTimer);
