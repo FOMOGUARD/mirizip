@@ -2,15 +2,26 @@
 // three/DOM에 의존하지 않아 node로 바로 테스트할 수 있다. (tools/test-render-core.mjs)
 // 원칙: 가구 크기·배치는 건드리지 않는다. AI 보정 없음. 같은 장면을 더 정확히 빛 계산할 뿐이다.
 
-// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산은 0.625배로 줄이고
-// 샘플 40개 + 마무리 노이즈 제거로 깨끗함을 챙겨요. 예전 기본(960px·128샘플·반사7)보다
-// 작업량이 약 1/8이라 훨씬 빠르고, 느린 기기는 적응형 샘플이 20초 예산에 맞춰 줄여요.
+// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산 0.75배(960×720),
+// 샘플 최대 64개 + 강한 마무리 노이즈 제거. 실기기에서 18샘플·9초로 끝나 알갱이가
+// 심했어요(2026-12-18): 예산을 35초로 늘리고, 적응형 목표는 속도 측정이 안정되면
+// 다시 올릴 수 있게 해 빠른 기기가 샘플을 더 쌓아요. 느린 기기는 아래 품질 하한
+// (minSamples)을 못 채우면 흰/거친 사진을 성공으로 저장하지 않고 가벼운 설정으로
+// 한 번 재시도한 뒤 그래도 안 되면 실패로 안내해요.
 export const RENDER_PLAN = {
-  width: 1280, samples: 40, renderScale: 0.625, bounces: 4,
-  denoise: 4.5, budgetMs: 20_000, minSamples: 14,
-  // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요. 샘플만으로 예산을 다 쓰면
-  // "20초"라 해 놓고 실제로는 그 뒤에 몇 초가 더 붙어요.
-  finishReserveMs: 1_200,
+  width: 1280, samples: 64, renderScale: 0.75, bounces: 4,
+  denoise: 5.2, budgetMs: 35_000, minSamples: 24,
+  // 타일을 잘게 나눠 한 번의 GPU 작업이 길어지지 않게 해요(PC에서 긴 셰이더가
+  // 그래픽 드라이버 시간 초과로 컨텍스트를 잃는 일을 줄여요).
+  tiles: 4,
+  // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요.
+  finishReserveMs: 1_500,
+};
+
+// 컨텍스트 손실·너무 느림으로 재시도할 때의 가벼운 단일 설정(사용자가 고르는 종류가 아님).
+export const RENDER_RETRY_PLAN = {
+  width: 1152, samples: 48, renderScale: 0.5, bounces: 3,
+  denoise: 6.2, budgetMs: 35_000, minSamples: 20, tiles: 6, finishReserveMs: 1_500,
 };
 
 // 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
@@ -42,7 +53,7 @@ export function renderPlan(aspect, overrides = {}) {
     internalWidth: Math.max(160, Math.round(out.width * q.renderScale)),
     internalHeight: Math.max(120, Math.round(out.height * q.renderScale)),
     renderScale: q.renderScale, samples: q.samples, bounces: q.bounces,
-    denoise: q.denoise, budgetMs: q.budgetMs, minSamples: q.minSamples,
+    denoise: q.denoise, budgetMs: q.budgetMs, minSamples: q.minSamples, tiles: q.tiles || 4,
     finishReserveMs: q.finishReserveMs || 0,
     work: Math.round(out.width * q.renderScale) * Math.round(out.height * q.renderScale) * q.samples * q.bounces,
   };
@@ -72,24 +83,36 @@ export function rateWindowReady({ windowSamples, windowMs, elapsedMs, budgetMs }
   return false;
 }
 
-// 예산을 넘겼을 때 지금 결과로 마무리할지. 예전엔 샘플이 4개 미만이면 상한이 없어
-// 아주 느린 기기에서 최소 샘플(14개)까지 몇 분씩 끌 수 있었어요. 단계별 상한을 둬요.
+// 예산을 넘겼을 때 지금 결과로 마무리할지. 품질 하한(minSamples)을 채웠을 때만
+// 성공으로 마무리해요. 예전엔 1샘플·79초 흰 화면도 성공으로 저장됐어요(PC 실측).
 export function shouldFinishRender({ elapsedMs, samples, budgetMs, minSamples }) {
   if (!budgetMs || samples < 1) return false;
-  if (elapsedMs > budgetMs && samples >= (minSamples || 14)) return true;
-  if (elapsedMs > budgetMs * 1.5 && samples >= 4) return true;   // 약 30초
-  if (elapsedMs > budgetMs * 2 && samples >= 2) return true;     // 약 40초
-  if (elapsedMs > budgetMs * 3 && samples >= 1) return true;     // 약 60초, 더는 안 기다려요
+  return elapsedMs > budgetMs && samples >= (minSamples || 24);
+}
+
+// 너무 느려 품질 하한을 현실적인 시간 안에 못 채울 때: 성공 마무리가 아니라
+// 가벼운 설정 재시도(또는 실패)로 돌려요. 첫 샘플 컴파일 시간을 감안해
+// 25초까지는 기다리고, 그때도 2샘플 미만이면 샘플당 12초 이상이라 중단해요.
+export function shouldAbortRender({ elapsedMs, samples, budgetMs, minSamples }) {
+  if (elapsedMs > 25_000 && samples < 2) return true;
+  if (budgetMs && elapsedMs > budgetMs * 2.5 && samples < (minSamples || 24)) return true;
   return false;
 }
 
+// 완성 그림이 사실상 빈 화면인지(컨텍스트 손실 뒤 흰 캔버스 등). 흰 벽 사진과
+// 헷갈리지 않게, 거의 전부 흰색이면서 명암 변화까지 없을 때만 빈 화면으로 봐요.
+export function isBlankImage({ whiteRatio, stddev }) {
+  return whiteRatio > 0.92 && stddev < 6;
+}
+
 // 마무리 노이즈 제거 세기: 적응형으로 샘플이 줄었을수록 더 세게 다듬어요.
-// 40샘플을 다 채운 사진까지 세게 뭉개면 마루 결·천 질감이 사라지므로 단계로 나눠요.
+// 실기기 18샘플 사진의 알갱이가 심해 전반적으로 한 단계씩 세게 잡았어요.
+// 64샘플을 다 채운 사진까지 세게 뭉개면 마루 결·천 질감이 사라지므로 단계로 나눠요.
 export function denoisePlan(samples, baseSigma = RENDER_PLAN.denoise) {
   const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
-  if (s <= 16) return { sigma: baseSigma + 1.6, threshold: 0.38 };
-  if (s <= 24) return { sigma: baseSigma + 1.0, threshold: 0.34 };
-  if (s <= 32) return { sigma: baseSigma + 0.5, threshold: 0.32 };
+  if (s <= 24) return { sigma: baseSigma + 2.2, threshold: 0.42 };
+  if (s <= 40) return { sigma: baseSigma + 1.4, threshold: 0.38 };
+  if (s <= 56) return { sigma: baseSigma + 0.7, threshold: 0.34 };
   return { sigma: baseSigma, threshold: 0.3 };
 }
 

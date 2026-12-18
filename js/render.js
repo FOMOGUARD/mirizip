@@ -9,7 +9,7 @@ import { WebGLPathTracer, GradientEquirectTexture, DenoiseMaterial } from 'three
 import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
-  LIGHTING, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, denoisePlan,
+  LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan,
 } from './render-core.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +33,7 @@ let activeRunId = 0; // 컨텍스트 손실 리스너는 한 번만 붙으므로
 let renderer = null, pathTracer = null, rafId = 0, startedAt = 0, targetSamples = 0;
 let currentScene = null; // 다시 만들 때마다 이전 장면의 GPU 메모리를 돌려주기 위해 들고 있어요
 let outW = 0, outH = 0, lastSamples = 0, plan = null, rateMark = null, adapted = false, lastSyncSample = 0;
+let renderAttempt = 0, retryArmed = false, contextLost = false, pendingRetry = false, retryTimer = 0, maxPct = 0;
 
 let lastStatusAt = null;
 function setStatus(msg, isErr = false) {
@@ -70,6 +71,7 @@ function showIdle(msg, startLabel) {
   startBtn.textContent = startLabel || '사진 만들기';
   startBtn.disabled = !payload && !demo;
   saveBtn.hidden = true;
+  saveBtn.disabled = true; // 실패·대기 상태에서는 흰/미완성 사진을 저장할 수 없어요
   cancelBtn.hidden = true;
   if (msg) setStatus(msg);
 }
@@ -137,6 +139,7 @@ setTimeout(() => {
 }, 1200);
 
 closeBtn.onclick = () => {
+  retryArmed = false; pendingRetry = false; clearTimeout(retryTimer);
   runGate.invalidate();
   activeRunId = 0;
   stopRender();
@@ -145,6 +148,7 @@ closeBtn.onclick = () => {
   if (!inParent) showIdle('닫을 창이 없어요. 탭을 닫아 주세요.');
 };
 fastBtn.onclick = () => {
+  retryArmed = false; pendingRetry = false; clearTimeout(retryTimer);
   runGate.invalidate();
   activeRunId = 0;
   stopRender();
@@ -153,6 +157,7 @@ fastBtn.onclick = () => {
   else showIdle('데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.');
 };
 cancelBtn.onclick = () => {
+  retryArmed = false; pendingRetry = false; clearTimeout(retryTimer);
   if (state.to('cancelled')) {
     runGate.invalidate();
     activeRunId = 0;
@@ -204,6 +209,16 @@ function depth(o) {
 }
 function normalizeTexture(t) {
   if (!t) return;
+  // 큰 텍스처는 그래픽 메모리를 크게 먹어 컨텍스트 손실의 원인이 돼요. 1024px로 줄여요.
+  const img = t.image;
+  if (img && img.width > 1024 && img.height > 0 && typeof document !== 'undefined') {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = Math.max(1, Math.round(img.height * 1024 / img.width));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      t.image = c;
+    } catch (e) { /* 줄이기 실패해도 원본으로 진행해요 */ }
+  }
   t.colorSpace = THREE.SRGBColorSpace;
   // 패스 트레이서는 모든 텍스처의 wrap/보간이 같아야 한다(라이브러리 제약).
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -559,6 +574,7 @@ async function rasterPreview() {
   disposeScene(currentScene);
   currentScene = scene;
   const cv = $('renderCv');
+  ensureContextListeners(cv);
   if (!renderer) renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0; // 미리보기(래스터)는 직접광만이라 본 렌더보다 살짝 밝게
@@ -585,7 +601,7 @@ function disposeScene(scene) {
   scene.traverse((o) => {
     drop(o.geometry);
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-    for (const m of mats) { drop(m.map); drop(m.emissiveMap); drop(m); }
+    for (const m of mats) { for (const k in m) { const v = m[k]; if (v && v.isTexture) drop(v); } drop(m); }
   });
   drop(scene.environment);
   if (scene.background && scene.background !== scene.environment) drop(scene.background);
@@ -595,6 +611,7 @@ function disposeScene(scene) {
 // ---------- 렌더 ----------
 function stopRender() {
   if (rafId) cancelAnimationFrame(rafId);
+  if (renderer && renderer.renderLists) { try { renderer.renderLists.dispose(); } catch (e) { /* 무시 */ } }
   rafId = 0;
   if (pathTracer) { try { pathTracer.dispose(); } catch (e) { /* 무시 */ } pathTracer = null; }
   disposeScene(currentScene);
@@ -608,12 +625,93 @@ function fail(reason, msg, runId, err) {
   state = createRenderState();
   // 즉시 폴백하면 재시도 화면이 사라진다. 사용자가 다시 시도/빠른 사진/닫기를 고르게 둔다.
   showIdle(msg || '실사 사진을 만들지 못했어요. 다시 시도하거나 빠른 사진으로 저장해 주세요.', '다시 시도'); diag(err || new Error(reason));
+  saveBtn.hidden = true; saveBtn.disabled = true;
   statusEl.classList.add('err');
   focusBtn(startBtn.disabled ? fastBtn : startBtn);
 }
 
+// 컨텍스트 손실·너무 느림이면 가벼운 설정으로 한 번만 자동 재시도해요.
+// 두 번째도 안 되면 실패로 안내하고 저장 버튼은 비활성으로 둬요(흰 사진 저장 방지).
+function scheduleRetry(msg) {
+  if (renderAttempt >= 1 || (!payload && !demo)) return false;
+  renderAttempt += 1;
+  retryArmed = true;
+  runGate.invalidate();
+  activeRunId = 0;
+  stopRender();
+  state = createRenderState();
+  showIdle(msg, '다시 시도');
+  if (contextLost) {
+    pendingRetry = true;
+    setStatus(msg + ' 그래픽 복구를 기다리는 중이에요…');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      if (!pendingRetry) return;
+      pendingRetry = false;
+      fail('context-lost', '그래픽이 복구되지 않았어요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', null, new Error('WebGL context lost (not restored)'));
+    }, 10_000);
+  } else {
+    setTimeout(() => { if (retryArmed) startBtn.click(); }, 350);
+  }
+  return true;
+}
+
+let contextListenersOn = false;
+function ensureContextListeners(cv) {
+  if (contextListenersOn || !cv) return;
+  contextListenersOn = true;
+  cv.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); // 복구(restored)를 받을 수 있게 해요
+    contextLost = true;
+    saveBtn.hidden = true;
+    saveBtn.disabled = true;
+    if (activeRunId && (state.state === 'preparing' || state.state === 'rendering')) {
+      if (!scheduleRetry('그래픽 메모리가 부족해 가벼운 설정으로 다시 만들어요.')) {
+        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', activeRunId, new Error('WebGL context lost'));
+      }
+    } else if (state.state === 'done') {
+      setStatus('그래픽이 끊겨 사진이 사라졌어요. 다시 만들어 주세요.', true);
+    }
+  });
+  cv.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    if (renderer && renderer.renderLists) { try { renderer.renderLists.dispose(); } catch (err) { /* 무시 */ } }
+    if (pendingRetry) {
+      pendingRetry = false;
+      clearTimeout(retryTimer);
+      setTimeout(() => { if (retryArmed) startBtn.click(); }, 100);
+    }
+  });
+}
+
+// 완성 캔버스가 사실상 빈 화면인지 작은 크기로 줄여 검사해요.
+function canvasIsBlank() {
+  try {
+    const cv = $('renderCv');
+    const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(cv, 0, 0, 64, 48);
+    const d = g.getImageData(0, 0, 64, 48).data;
+    let white = 0, sum = 0, sq = 0; const n = 64 * 48;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      sum += lum; sq += lum * lum;
+      if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) white++;
+    }
+    const mean = sum / n;
+    return isBlankImage({ whiteRatio: white / n, stddev: Math.sqrt(Math.max(0, sq / n - mean * mean)) });
+  } catch (e) { return false; }
+}
+
 startBtn.onclick = () => {
   if (!payload && !demo) return;
+  if (!retryArmed) renderAttempt = 0; // 사용자가 직접 다시 만들면 기본 설정부터
+  retryArmed = false;
+  pendingRetry = false;
+  clearTimeout(retryTimer);
+  saveBtn.hidden = true;
+  saveBtn.disabled = true;
+  maxPct = 0;
   const runId = runGate.begin();
   activeRunId = runId;
   state = createRenderState();
@@ -633,22 +731,26 @@ async function startRender(runId) {
   if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 예약 뒤 취소한 경우
   try {
     const cv = $('renderCv');
+    ensureContextListeners(cv);
+    if (contextLost) {
+      if (!scheduleRetry('그래픽 메모리가 부족해 가벼운 설정으로 다시 만들어요.')) {
+        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', runId, new Error('WebGL context lost'));
+      }
+      return;
+    }
     if (!renderer) {
-      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true });
+      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = LIGHTING.exposure;
-      cv.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-        fail('context-lost', '기기 그래픽 메모리가 부족해요. 빠른 사진으로 저장할 수 있어요.', activeRunId, new Error('WebGL context lost'));
-      });
     }
     if (!renderer.capabilities.isWebGL2) {
       fail('no-webgl2', '이 기기에서는 실사 렌더를 쓸 수 없어요. 빠른 사진으로 저장할 수 있어요.', runId, new Error('WebGL2 unavailable'));
       return;
     }
+    stopRender(); // 새 장면을 만들기 전에 이전 장면·트레이서 메모리를 먼저 돌려줘요(동시 보유 방지)
     const { scene, camera, aspect } = await buildScene();
-    if (!runGate.isCurrent(runId) || state.state !== 'preparing') return; // 준비 중에 취소/재시작한 경우
-    plan = renderPlan(aspect, planOverrides);
+    if (!runGate.isCurrent(runId) || state.state !== 'preparing') { disposeScene(scene); return; }
+    plan = renderPlan(aspect, renderAttempt > 0 ? { ...RENDER_RETRY_PLAN, ...planOverrides } : planOverrides);
     outW = plan.width;
     outH = plan.height;
     camera.aspect = outW / outH;
@@ -656,7 +758,6 @@ async function startRender(runId) {
     renderer.setPixelRatio(1);
     renderer.setSize(outW, outH, false);
 
-    stopRender(); // 이전 장면·트레이서의 GPU 메모리를 먼저 돌려줘요
     currentScene = scene;
     pathTracer = new WebGLPathTracer(renderer);
     pathTracer.bounces = plan.bounces;
@@ -664,7 +765,7 @@ async function startRender(runId) {
     // 내부 계산 해상도를 품질마다 달리해요. 빠르게는 절반 크기로 계산해 키우고,
     // 깨끗하게는 원본 크기로 계산해요. 저장 크기는 선택한 크기 그대로예요.
     pathTracer.renderScale = plan.renderScale;
-    pathTracer.tiles.set(2, 2); // 타일로 나눠 화면이 멈춘 것처럼 보이지 않게
+    pathTracer.tiles.set(plan.tiles, plan.tiles); // 잘게 나눠 한 번의 GPU 작업이 길어지지 않게(컨텍스트 손실 방지)
     pathTracer.minSamples = 1;
     pathTracer.renderDelay = 0;
     pathTracer.fadeDuration = 0;
@@ -719,12 +820,23 @@ function loop(runId) {
     windowSamples: samplesF - rateMark.samples, windowMs: now - rateMark.at,
     elapsedMs: now - startedAt, budgetMs: plan.budgetMs,
   })) {
+    // 목표는 계획 상한(plan.samples) 기준으로 다시 계산해요. 초반 속도 측정(컴파일 포함)에
+    // 한 번 줄었던 목표도 실제 속도가 빠르면 다시 올라가 샘플을 더 쌓아요.
+    // (예전엔 줄인 목표가 고정돼 빠른 기기도 18샘플에서 끝났어요)
     const fit = adaptiveTarget({
       samples: samplesF, rateStartSamples: rateMark.samples, rateElapsedMs: now - rateMark.at,
-      elapsedMs: now - startedAt, target: targetSamples,
+      elapsedMs: now - startedAt, target: plan.samples,
       budgetMs: plan.budgetMs, minSamples: plan.minSamples, reserveMs: plan.finishReserveMs,
     });
-    if (fit < targetSamples) { targetSamples = fit; adapted = true; }
+    if (fit !== targetSamples) { targetSamples = fit; adapted = fit < plan.samples; }
+  }
+  if (plan && shouldAbortRender({
+    elapsedMs: now - startedAt, samples: samplesF, budgetMs: plan.budgetMs, minSamples: plan.minSamples,
+  })) {
+    if (!scheduleRetry('기기 속도가 느려 가벼운 설정으로 다시 만들어요.')) {
+      fail('too-slow', '이 기기에서는 실사 렌더가 너무 느려요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', runId, new Error('render too slow: ' + samples + ' samples'));
+    }
+    return;
   }
   if (plan && shouldFinishRender({
     elapsedMs: now - startedAt, samples, budgetMs: plan.budgetMs, minSamples: plan.minSamples,
@@ -737,7 +849,7 @@ function loop(runId) {
     fail(wd, '너무 오래 걸려요. 빠른 사진으로 저장할 수 있어요. (크기를 줄이면 될 수도 있어요)', runId);
     return;
   }
-  const pct = progressPercent(samplesF, targetSamples); // 타일 단위 소수점까지 반영해 막대가 부드럽게 움직여요
+  const pct = maxPct = Math.max(maxPct, progressPercent(samplesF, targetSamples)); // 목표가 다시 올라가도 막대는 뒤로 안 가요
   setProgress(pct);
   const eta = formatEta(rateMark ? etaFromRate({ samples: samplesF, targetSamples, rateStartSamples: rateMark.samples, rateElapsedMs: now - rateMark.at }) : null);
   setProgressStatus(`사진 만드는 중… ${pct}% (${samples}/${targetSamples}샘플 · ${outW}×${outH})${eta ? ' · ' + eta : ''}${adapted ? ' · 기기 속도에 맞춰 줄였어요' : ''}`);
@@ -778,16 +890,33 @@ async function denoiseCanvas() {
 }
 
 async function finish(runId) {
-  if (!runGate.isCurrent(runId) || !state.to('done')) return;
+  if (!runGate.isCurrent(runId)) return;
+  // 품질 하한 미달·빈 화면·컨텍스트 손실이면 성공으로 저장하지 않아요.
+  if (contextLost || (plan && lastSamples < plan.minSamples) || canvasIsBlank()) {
+    if (!scheduleRetry('사진 품질이 부족해 가벼운 설정으로 다시 만들어요.')) {
+      fail('low-quality', '사진을 제대로 만들지 못했어요. 빠른 사진으로 저장하거나 다시 시도해 주세요.', runId,
+        new Error('low quality: ' + lastSamples + ' samples, contextLost=' + contextLost));
+    }
+    return;
+  }
+  if (!state.to('done')) return;
   activeRunId = 0;
   stopRender();
   setProgress(100);
   setStatus('노이즈를 다듬고 있어요…');
   let denoised = false;
   try { denoised = await denoiseCanvas(); } catch (e) { console.warn('denoise fail', e); }
+  if (contextLost || canvasIsBlank()) { // 다듬는 중에 그래픽이 끊기면 흰 사진을 저장하게 두지 않아요
+    saveBtn.hidden = true; saveBtn.disabled = true;
+    showIdle('그래픽이 끊겨 사진이 사라졌어요. 다시 만들어 주세요.', '다시 만들기');
+    statusEl.classList.add('err');
+    focusBtn(startBtn);
+    return;
+  }
   const secs = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
   cancelBtn.hidden = true;
   saveBtn.hidden = false;
+  saveBtn.disabled = false;
   startBtn.hidden = false;
   startBtn.disabled = false;
   startBtn.textContent = '다시 만들기';
@@ -798,6 +927,7 @@ async function finish(runId) {
 
 // ---------- 저장 (기존 사진 저장과 같은 캡션 바) ----------
 saveBtn.onclick = async () => {
+  if (saveBtn.disabled || state.state !== 'done' || contextLost || (plan && lastSamples < plan.minSamples)) return;
   try {
     const cv = $('renderCv');
     const bar = Math.round(Math.max(48, outH * 0.06));
