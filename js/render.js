@@ -10,7 +10,7 @@ import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
   LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, shouldRetryEarly, MAX_RENDER_MS, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
-} from './render-core.js?v=20261218-render10';
+} from './render-core.js?v=20261218-render11';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
@@ -176,6 +176,20 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- 장면 준비 ----------
 function sanitize(scene) {
+  // 색 이중 변환 복원: 본체(r147)는 색 값을 그대로 선형으로 쓰고 화면에서 sRGB로
+  // 인코딩해 보여줘요. toJSON의 hex를 r163 ObjectLoader가 sRGB로 보고 또 디코딩하면
+  // 모든 색이 한 번 더 어두워져 회색·베이지로 빠져요(트리 초록이 회색이 된 원인).
+  // 파싱된 색을 다시 인코딩해 본체와 같은 선형 값으로 되돌려요. 데모 장면은
+  // sanitize를 거치지 않아 영향이 없어요.
+  const seenMat = new Set();
+  scene.traverse((o) => {
+    const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of mats) {
+      if (!m || seenMat.has(m)) continue; seenMat.add(m);
+      if (m.color && m.color.convertLinearToSRGB) m.color.convertLinearToSRGB();
+      if (m.emissive && m.emissive.convertLinearToSRGB) m.emissive.convertLinearToSRGB();
+    }
+  });
   const remove = [];
   scene.traverse((o) => {
     if (o !== scene && (nodeExcluded(o) || o.isLight || o.isCamera)) remove.push(o);
@@ -204,7 +218,7 @@ function sanitize(scene) {
         o.geometry.parameters.width > 2 && o.geometry.parameters.width < 30 && o.material && o.material.isMeshStandardMaterial) {
       o.material = o.material.clone();
       o.material.roughness = 0.5; // 마루 반사로 창빛이 비치고 벽과 구분돼요
-      if (o.material.color) o.material.color.multiply(new THREE.Color(0xf2e3cb)); // 따뜻한 오크 톤
+      // 바닥 텍스처 색을 그대로 써요. 따뜻한 색을 곱하면 베이지로 뭉개져요.
     }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const next = mats.map(convertMaterial);
@@ -327,11 +341,11 @@ function addLighting(scene, mode, camera, focus, ceilingM, geo) {
     const ceilY = Math.max(1.9, (ceilingM || 2.3) - 0.22);
     if (focus) {
       const ceilLamp = new THREE.PointLight(0xfff1dd, LIGHTING.ceilingLamp, 0, 2);
-      ceilLamp.position.set(focus[0], ceilY, focus[2]);
+      ceilLamp.position.set(focus[0], Math.max(1.55, ceilY - 0.5), focus[2]); // 천장에 붙이면 거리감쇠로 천장만 하얗게 날아가요
       scene.add(ceilLamp);
     }
     const lamp = new THREE.PointLight(0xfff1dd, LIGHTING.cameraLamp, 0, 2);
-    lamp.position.set(p.x + fwd.x * 1.6, Math.min(ceilY, p.y + 0.55), p.z + fwd.z * 1.6);
+    lamp.position.set(p.x + fwd.x * 1.6, Math.min(ceilY - 0.35, p.y + 0.35), p.z + fwd.z * 1.6);
     scene.add(lamp);
     // 뒤쪽 따뜻한 반사광(벽에 튕긴 빛 느낌)
     const bounce = new THREE.PointLight(0xffe4c0, LIGHTING.bounceLamp, 0, 2);
@@ -425,7 +439,7 @@ async function buildScene() {
   const meta = payload.meta || {};
   // 전체보기·3인칭에서 눌렀으면 위에서 본 카메라를 버리고 가구 중심 방 안 눈높이 구도로 바꿔요.
   const photo = meta.autoPhoto ? choosePhotoCamera(meta.geo) : null;
-  const camera = new THREE.PerspectiveCamera(photo ? photo.fov : cam.fov, 1, 0.03, 120);
+  const camera = new THREE.PerspectiveCamera(photo ? photo.fov : Math.min(cam.fov, 55), 1, 0.03, 120);
   if (photo) {
     camera.position.fromArray(photo.position);
     camera.lookAt(photo.target[0], photo.target[1], photo.target[2]);
@@ -436,7 +450,7 @@ async function buildScene() {
   camera.updateMatrixWorld();
   if (photo || meta.autoPhoto) { addCeiling(scene, meta.geo, meta.ceilingM); addWindowSky(scene, meta.geo, meta.ceilingM); }
   addLighting(scene, photo ? 'photo' : (meta.mode || 'ov'), camera, photo && photo.focus, meta.ceilingM, meta.geo);
-  return { scene, camera, aspect: photo ? photo.aspect : (cam.aspect || 4 / 3) };
+  return { scene, camera, aspect: Math.max(4 / 3, photo ? photo.aspect : (cam.aspect || 4 / 3)) }; // 세로 화면에서도 가로 사진 구도로(천장이 화면 절반을 차지하지 않게)
 }
 
 // 데모 장면: 부모 없이 열었을 때 속도 측정 + 실사 느낌 확인용 거실.
@@ -935,8 +949,8 @@ async function denoiseCanvas() {
   const dn = denoisePlan(lastSamples, plan.denoise);
   img.data.set(denoisePixels(img.data, hw, hh, dn));
   let after = noiseSigma(img.data, hw, hh);
-  if (after > 3) { // 아직 점박이면 저장 전에 더 세게 한 번 더(원본 해상도에서)
-    img.data.set(denoisePixels(img.data, hw, hh, { rangeSigma: dn.rangeSigma + 14, median: true }));
+  if (after > 4.5) { // 아직 점박이면 한 번 더. 너무 세게 하면 흐려져요
+    img.data.set(denoisePixels(img.data, hw, hh, { rangeSigma: dn.rangeSigma + 6, median: true }));
     after = noiseSigma(img.data, hw, hh);
   }
   hg.putImageData(img, 0, 0);

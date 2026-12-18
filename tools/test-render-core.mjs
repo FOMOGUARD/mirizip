@@ -157,10 +157,10 @@ t('choosePhotoCamera: 전체보기에서도 가구 중심 방 안 눈높이 구�
 t('renderPlan: 종류 없이 하나로, 샘플·내부 해상도를 올려 알갱이를 줄인다', () => {
   const plan = renderPlan(4 / 3);
   assert.equal(plan.width, 1440); assert.equal(plan.height, 1080);
-  assert.equal(plan.internalWidth, 1080); // 0.75배 내부 렌더 후 디노이즈, 그 다음 업스케일
-  assert.equal(plan.samples, 512);
+  assert.equal(plan.internalWidth, 1440); // 원본 해상도로 계산해 업스케일 흐림 방지
+  assert.equal(plan.samples, 384);
   assert.equal(plan.budgetMs, 170_000); assert.ok(plan.budgetMs + plan.finishReserveMs <= MAX_RENDER_MS);
-  assert.equal(plan.minSamples, 160);
+  assert.equal(plan.minSamples, 128);
   assert.equal(plan.tiles, 6); // 잘게 나눠 컨텍스트 손실 방지
   const retry = renderPlan(4 / 3, RENDER_RETRY_PLAN);
   assert.ok(retry.internalWidth < plan.internalWidth && retry.tiles > plan.tiles && retry.bounces < plan.bounces);
@@ -182,7 +182,8 @@ t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
   assert.ok(LIGHTING.sun < 2.5 && LIGHTING.envPhoto > 0.45 && LIGHTING.bounceLamp > LIGHTING.cameraLamp); // 직접광↓ 간접광↑ 클리핑·회색 방지
   assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 10); // 예전 35, 플래시처럼 평평해지지 않게
   assert.ok(LIGHTING.windowSky < 1.2); // 예전 1.75
-  assert.equal(RENDER_PLAN.samples, 512); assert.ok(RENDER_PLAN.renderScale >= 0.75 && RENDER_PLAN.minSamples >= 160);
+  assert.equal(RENDER_PLAN.samples, 384); assert.ok(RENDER_PLAN.renderScale >= 1 && RENDER_PLAN.minSamples >= 128);
+  assert.ok(LIGHTING.ceilingLamp <= 1.5, '천장등이 세면 천장만 하얗게 날아가요');
 });
 
 t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
