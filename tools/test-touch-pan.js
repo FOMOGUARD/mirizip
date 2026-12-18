@@ -23,8 +23,11 @@ eq('길게 누르면 가구 잡기 타이머', v.includes('F_GESTURE.holdMs') &&
 eq('스와이프로는 가구 선택이 안 바뀜(판단 전 selectF 없음)', /const q = fPend =/.test(v) && v.includes("if (intent === 'pan') clearFPend();"), true);
 eq('탭하면 가구 고르기', v.includes('dist < 10 && performance.now() - q.t < 450'), true);
 eq('마우스는 기존처럼 바로 가구 잡기', v.includes("e.pointerType === 'mouse' || mode !== 'ov'"), true);
-eq('가구 카드가 좁아짐(최대 340px·86vw)', css.includes('max-width:min(86vw,340px)'), true);
-eq('카드 정보가 한 줄(이름·크기·상태)', css.includes('.finfo{flex-basis:100%;display:flex;') && css.includes('.finfo .st{margin-left:auto;'), true);
+eq('휴대폰 가구 카드는 세로형 72px', css.includes('.ftool{flex-direction:column;flex-wrap:nowrap;width:72px;max-width:72px;'), true);
+eq('카드 버튼 44px 유지', css.includes('.ftool button{width:100%;padding:4px 2px;') && css.includes('.ftool button,.view .meas button'), true);
+eq('길게 누르기 선택·콜아웃 차단(CSS)', css.includes('-webkit-touch-callout:none') && css.includes('-webkit-user-select:none;user-select:none'), true);
+eq('입력칸은 선택 예외', css.includes('input,textarea,select,[contenteditable]{-webkit-user-select:text'), true);
+eq('contextmenu·selectstart 차단(JS)', v.includes("document.addEventListener('contextmenu', noSelect);") && v.includes("document.addEventListener('selectstart', noSelect);"), true);
 eq('세게 밀어도 집을 잃지 않게 중심 범위 제한', v.includes('function clampOverviewTarget()') && v.includes('orbit.update(); clampOverviewTarget();'), true);
 eq('안내 문구가 탭·천천히 끌기·길게 누르기로 바뀜', v.includes('가구는 탭해 고르고 천천히 끌거나 길게 눌러 옮기기') && v.includes('mirijip-mhint4'), true);
 console.log(bad ? bad + '개 실패' : '\n모두 통과'); process.exit(bad ? 1 : 0);
