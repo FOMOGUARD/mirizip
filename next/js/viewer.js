@@ -226,7 +226,7 @@ const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
 
 // ---------- 바닥: 평면도 색을 보고 나무 마루·타일로 다시 그려요 (글씨와 점선은 지워져요) ----------
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: .75 });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: .5 });
 let floorTex = null; const topMats = [];
 const img = new Image();
 img.onload = () => {
@@ -1340,17 +1340,18 @@ const CONTACT_TEX = (() => { const c = document.createElement('canvas'); c.width
   const g = x.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(60,45,30,.34)'); g.addColorStop(.7, 'rgba(60,45,30,.16)'); g.addColorStop(1, 'rgba(60,45,30,0)');
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; })();
 // 절차적 재질: 외부 파일 없이 캔버스로 만든 천·나무결·러그 무늬 (128~256px, 모바일 부담 적게)
-const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f1ec'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(120,105,90,${.05 + (i % 4) * .015})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); } }, [3, 3]);
-const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#e8dcc8'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 46; i++) { const y = Math.random() * h; x.strokeStyle = `rgba(140,105,70,${.12 + Math.random() * .22})`; x.lineWidth = .6 + Math.random() * 1.6;
+const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f2ede3'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(105,90,75,${.09 + (i % 4) * .03})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); }
+  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(90,75,60,${Math.random() * .12})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } }, [3, 3]);
+const WOOD_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#e2cda9'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 64; i++) { const y = Math.random() * h; x.strokeStyle = `rgba(125,88,52,${.18 + Math.random() * .3})`; x.lineWidth = .6 + Math.random() * 1.8;
     x.beginPath(); x.moveTo(0, y); for (let px = 0; px <= w; px += 16) x.lineTo(px, y + Math.sin(px * .05 + i) * 2.2); x.stroke(); } }, [1, 1]);
 const RUG_TEX = canvasTex(512, 384, (x, w, h) => { x.fillStyle = '#e9e2d4'; x.fillRect(0, 0, w, h);
   const tri = (pts, c) => { x.fillStyle = c; x.beginPath(); pts.forEach(([px, py], i) => i ? x.lineTo(px * w, py * h) : x.moveTo(px * w, py * h)); x.closePath(); x.fill(); };
-  tri([[0,1],[.34,.28],[.52,1]], '#4a4d55'); tri([[.34,.28],[.58,.62],[.52,1]], '#d9a13b');
-  tri([[.58,.62],[.86,.18],[1,.72],[.72,1],[.52,1]], '#8d929c'); tri([[.86,.18],[1,0],[1,.72]], '#e5ddcb');
+  tri([[0,1],[.34,.28],[.52,1]], '#3d4048'); tri([[.34,.28],[.58,.62],[.52,1]], '#c98f24');
+  tri([[.58,.62],[.86,.18],[1,.72],[.72,1],[.52,1]], '#7c828e'); tri([[.86,.18],[1,0],[1,.72]], '#e5ddcb');
   tri([[0,0],[.3,0],[.34,.28],[0,.62]], '#c9c2b2'); tri([[.3,0],[.62,0],[.58,.62],[.34,.28]], '#f0e9da');
-  tri([[.62,0],[.86,.18],[.58,.62]], '#5d6068'); tri([[0,.62],[.34,.28],[0,1]], '#d9a13b');
+  tri([[.62,0],[.86,.18],[.58,.62]], '#4c4f57'); tri([[0,.62],[.34,.28],[0,1]], '#c98f24');
   x.strokeStyle = 'rgba(90,80,65,.35)'; x.lineWidth = 2;
   for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(0, i * h / 25); x.lineTo(w, i * h / 25 + 14); x.stroke(); }
   for (let i = 0; i < 5200; i++) { x.fillStyle = `rgba(90,75,55,${Math.random() * .1})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 1); } }, [1, 1]);
@@ -1370,14 +1371,14 @@ const TV_TEX = canvasTex(512, 288, (x, w, h) => {
 }, [1, 1]);
 // 액자 그림: 추상 아치·붓결
 const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fillRect(0, 0, w, h);
-  x.fillStyle = '#d9a13b'; x.beginPath(); x.arc(w*.62, h*.42, w*.26, Math.PI, 0); x.lineTo(w*.88, h*.78); x.lineTo(w*.36, h*.78); x.closePath(); x.fill();
+  x.fillStyle = '#c98f24'; x.beginPath(); x.arc(w*.62, h*.42, w*.26, Math.PI, 0); x.lineTo(w*.88, h*.78); x.lineTo(w*.36, h*.78); x.closePath(); x.fill();
   x.fillStyle = 'rgba(125,148,168,.75)'; x.beginPath(); x.ellipse(w*.36, h*.34, w*.24, h*.1, -.5, 0, 7); x.fill();
   x.strokeStyle = 'rgba(70,60,45,.6)'; x.lineWidth = 3; x.beginPath(); x.moveTo(w*.18, h*.86); x.quadraticCurveTo(w*.5, h*.74, w*.84, h*.88); x.stroke();
 }, [1, 1]);
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
-  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .72, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
-  const woodM = new THREE.MeshStandardMaterial({ color: col, roughness: .55, map: WOOD_TEX });
+  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .85, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
+  const woodM = new THREE.MeshStandardMaterial({ color: col, roughness: .48, map: WOOD_TEX });
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
   const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
@@ -2542,7 +2543,7 @@ async function openRender() {
   o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><canvas id="renderCv" aria-label="실사 렌더 미리보기" style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"></canvas></div>'
     + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
     + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
-    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 40초 안팎 걸려요.</p>'
+    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 45초 안팎 걸려요.</p>'
     + '<div id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;border-radius:99px;background:#171310;overflow:hidden;margin:12px 0 6px"><i id="barFill" style="display:block;height:100%;width:0%;background:#e8a04c;transition:width .3s"></i></div>'
     + '<p id="status" role="status" aria-live="polite" aria-atomic="true" style="font-size:13px;color:#cbbfa9;min-height:20px;margin:0">실사 렌더를 불러오는 중이에요…</p>'
     + '<p id="diag" style="font-size:12px;color:#ffb4a2;min-height:16px;margin:2px 0 0;word-break:break-word"></p>'

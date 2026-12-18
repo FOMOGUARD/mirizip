@@ -8,37 +8,40 @@
 // DenoiseMaterial 패스는 결과에 사실상 반영되지 않아(threshold를 크게 올려도 동일)
 // 직접 검증 가능한 자체 필터로 바꿨어요. 내부 해상도를 낮추면 같은 시간에 샘플을
 // 약 2배 쌓을 수 있고(노이즈는 샘플 수의 제곱근에 반비례), 마무리 필터도 내부
-// 해상도에서 돌린 뒤 키워 저장해 반점이 훨씬 덜해요. 예산 40초, 품질 하한 미달이면
+// 해상도에서 돌린 뒤 키워 저장해 반점이 훨씬 덜해요. 예산 45초, 품질 하한 미달이면
 // 거친 사진을 성공으로 저장하지 않고 가벼운 설정으로 재시도해요.
 export const RENDER_PLAN = {
-  width: 1280, samples: 128, renderScale: 0.5, bounces: 4,
-  denoise: 38, budgetMs: 40_000, minSamples: 48,
+  // 오늘의집 렌더처럼 가구 경계·재질이 구분되려면 내부 해상도를 절반으로 줄여
+  // 2배 확대하는 방식으로는 부족해요(뭉개짐). 1440 저장·내부 0.625배(900×675)로
+  // 확대 배율을 1.6배로 낮추고, 샘플 144개까지 쌓아요. 예산 45초.
+  width: 1440, samples: 144, renderScale: 0.625, bounces: 4,
+  denoise: 20, budgetMs: 45_000, minSamples: 64,
   // 타일을 잘게 나눠 한 번의 GPU 작업이 길어지지 않게 해요(PC에서 긴 셰이더가
   // 그래픽 드라이버 시간 초과로 컨텍스트를 잃는 일을 줄여요).
   tiles: 4,
   // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요.
-  finishReserveMs: 2_500,
+  finishReserveMs: 4_000,
 };
 
 // 컨텍스트 손실·너무 느림으로 재시도할 때의 가벼운 단일 설정(사용자가 고르는 종류가 아님).
 export const RENDER_RETRY_PLAN = {
-  width: 1152, samples: 96, renderScale: 0.5, bounces: 3,
-  denoise: 44, budgetMs: 40_000, minSamples: 36, tiles: 6, finishReserveMs: 2_500,
+  width: 1280, samples: 112, renderScale: 0.5, bounces: 3,
+  denoise: 24, budgetMs: 45_000, minSamples: 48, tiles: 6, finishReserveMs: 4_000,
 };
 
 // 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
 // 겹쳐 벽·가구가 하얗게 날아갔어요(실기기 첨부, 흰 픽셀 45%). 합쳐서 약 절반으로 낮춰 색이 남게 해요.
 export const LIGHTING = {
-  exposure: 1.06,        // ACES 톤매핑 노출 (예전 1.18)
-  sun: 2.6,             // 창 자연광 (예전 3.4)
-  fill: 0.22,            // 반대쪽 하늘빛 채움 (예전 0.55)
-  envPhoto: 0.42,         // 실내 환경광 (예전 0.38)
-  envOverview: 0.45,      // 전체보기 환경광 (예전 0.7)
+  exposure: 1.12,        // ACES 톤매핑 노출 (예전 1.18)
+  sun: 3.3,             // 창 자연광 (예전 3.4)
+  fill: 0.12,            // 반대쪽 하늘빛 채움 (예전 0.55)
+  envPhoto: 0.34,         // 실내 환경광 (예전 0.38)
+  envOverview: 0.38,      // 전체보기 환경광 (예전 0.7)
   background: 0.75,      // 창밖 배경 밝기
-  ceilingLamp: 5.2,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
-  cameraLamp: 2.4,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
-  bounceLamp: 2.8,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
-  windowSky: 0.9,       // 창밖 하늘 패널 발광 (예전 1.75)
+  ceilingLamp: 4.0,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
+  cameraLamp: 1.5,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
+  bounceLamp: 2.0,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
+  windowSky: 1.05,       // 창밖 하늘 패널 발광 (예전 1.75)
   emissiveCap: 0.35,     // 가구 발광 재질 상한 (예전 0.5)
 };
 
@@ -110,9 +113,9 @@ export function isBlankImage({ whiteRatio, stddev }) {
 // 마무리 노이즈 제거 세기: 샘플이 적을수록 색 차이 허용(rangeSigma)을 넓혀 세게 다듬어요.
 export function denoisePlan(samples, baseRange = RENDER_PLAN.denoise) {
   const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
-  if (s <= 48) return { rangeSigma: baseRange + 14, median: true };
-  if (s <= 80) return { rangeSigma: baseRange + 7, median: true };
-  if (s <= 110) return { rangeSigma: baseRange + 3, median: true };
+  if (s <= 64) return { rangeSigma: baseRange + 8, median: true };
+  if (s <= 96) return { rangeSigma: baseRange + 4, median: true };
+  if (s <= 128) return { rangeSigma: baseRange + 2, median: true };
   return { rangeSigma: baseRange, median: false };
 }
 
@@ -137,74 +140,133 @@ export function noiseSigma(data, width, height) {
 // 입력은 내부 해상도(640×480) ImageData.data, 반환은 새 Uint8ClampedArray예요.
 // 가구 크기·배치는 건드리지 않고 픽셀 알갱이와 색만 다듬어요.
 export function denoisePixels(src, width, height, opts = {}) {
+  // 경계 보존이 핵심이에요. 예전 양방향 필터는 색 허용폭(rangeSigma 38)이 너무 넓어
+  // 비슷한 톤의 소파·벽·바닥이 서로 섞여 가구가 구분되지 않았어요.
+  // 이제 밝기(Y)는 좁게, 색차(chroma)는 넓게 다듬어요: 색 반점은 지우고 가구 경계는 남겨요.
   const rangeSigma = opts.rangeSigma || RENDER_PLAN.denoise;
   let cur = Float32Array.from(src);
   const clampXY = (x, y) => [Math.max(0, Math.min(width - 1, x)), Math.max(0, Math.min(height - 1, y))];
+  // exp 조회표: 모바일에서 픽셀마다 exp를 부르면 마무리만 수 초 걸려요.
+  const LUT_N = 1024, lut = new Float32Array(LUT_N + 1);
+  for (let i = 0; i <= LUT_N; i++) lut[i] = Math.exp(-(i / LUT_N) * 9);
+  const expLut = (x) => (x >= 9 ? 0 : lut[Math.floor(x / 9 * LUT_N)]);
   if (opts.median !== false) {
+    // 벡터 중간값: 밝기 중앙인 픽셀의 색을 통째로 골라 반점만 지우고 경계·색은 안 섞어요.
     const out = new Float32Array(cur.length);
-    const vals = new Float32Array(9);
+    const idx = new Int32Array(9), lum = new Float32Array(9);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const o = (y * width + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        let k = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const [nx, ny] = clampXY(x + dx, y + dy);
-          vals[k++] = cur[(ny * width + nx) * 4 + c];
-        }
-        vals.sort();
-        out[o + c] = vals[4];
+      let k = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const [nx, ny] = clampXY(x + dx, y + dy);
+        const j = (ny * width + nx) * 4;
+        idx[k] = j; lum[k] = 0.2126 * cur[j] + 0.7152 * cur[j + 1] + 0.0722 * cur[j + 2]; k++;
       }
-      out[o + 3] = 255;
+      // 9개 삽입 정렬(중앙값 위치만 필요)
+      for (let a = 1; a < 9; a++) { const lv = lum[a], iv = idx[a]; let b = a - 1;
+        while (b >= 0 && lum[b] > lv) { lum[b + 1] = lum[b]; idx[b + 1] = idx[b]; b--; }
+        lum[b + 1] = lv; idx[b + 1] = iv; }
+      const o = (y * width + x) * 4, j = idx[4];
+      out[o] = cur[j]; out[o + 1] = cur[j + 1]; out[o + 2] = cur[j + 2]; out[o + 3] = 255;
     }
     cur = out;
   }
-  const bilateral = (radius, spatial, range) => {
-    const out = new Float32Array(cur.length);
-    const invR = 1 / (2 * range * range * 3);
+  // 가이드 기반 양방향 필터: 가중치를 노이즈 낀 원본이 아니라 흐릿한 가이드에서 재요.
+  // 원본으로 재면 노이즈 큰 픽셀끼리 서로를 거부해 얼룩(블로치)이 남고,
+  // 가이드는 평면에서 매끈해 평면은 완전히 펴지고 가구 경계에서만 멈춰요.
+  const boxBlur = (input, R) => {
+    const tmp = new Float32Array(input.length), out = new Float32Array(input.length);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const o = (y * width + x) * 4;
-      const cr = cur[o], cg = cur[o + 1], cb = cur[o + 2];
-      let sr = 0, sg = 0, sb = 0, sw = 0;
-      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      for (let c = 0; c < 3; c++) { let sum = 0;
+        for (let dx = -R; dx <= R; dx++) sum += input[(y * width + Math.max(0, Math.min(width - 1, x + dx))) * 4 + c];
+        tmp[o + c] = sum / (2 * R + 1); }
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) { let sum = 0;
+        for (let dy = -R; dy <= R; dy++) sum += tmp[(Math.max(0, Math.min(height - 1, y + dy)) * width + x) * 4 + c];
+        out[o + c] = sum / (2 * R + 1); }
+      out[o + 3] = 255;
+    }
+    return out;
+  };
+  const bilateral = (radius, spatial, sigmaY, sigmaC) => {
+    const guide = boxBlur(cur, 3);
+    const out = new Float32Array(cur.length);
+    const invY = 1 / (2 * sigmaY * sigmaY), invC = 1 / (2 * sigmaC * sigmaC);
+    const sw = [];
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++)
+      sw.push(Math.exp(-(dx * dx + dy * dy) / (2 * spatial * spatial)));
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      const gr = guide[o], gg = guide[o + 1], gb = guide[o + 2];
+      const gy = 0.2126 * gr + 0.7152 * gg + 0.0722 * gb;
+      let sr = 0, sg = 0, sb = 0, tw = 0, k = 0;
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++, k++) {
         const [nx, ny] = clampXY(x + dx, y + dy);
         const j = (ny * width + nx) * 4;
-        const dr = cur[j] - cr, dg = cur[j + 1] - cg, db = cur[j + 2] - cb;
-        const w = Math.exp(-(dx * dx + dy * dy) / (2 * spatial * spatial)) *
-          Math.exp(-(dr * dr + dg * dg + db * db) * invR);
-        sr += cur[j] * w; sg += cur[j + 1] * w; sb += cur[j + 2] * w; sw += w;
+        const dr = guide[j] - gr, dg = guide[j + 1] - gg, db = guide[j + 2] - gb;
+        const dY = 0.2126 * dr + 0.7152 * dg + 0.0722 * db;
+        const dC2 = Math.max(0, dr * dr + dg * dg + db * db - dY * dY);
+        const w = sw[k] * expLut(dY * dY * invY + dC2 * invC);
+        sr += cur[j] * w; sg += cur[j + 1] * w; sb += cur[j + 2] * w; tw += w;
       }
-      out[o] = sr / sw; out[o + 1] = sg / sw; out[o + 2] = sb / sw; out[o + 3] = 255;
+      out[o] = sr / tw; out[o + 1] = sg / tw; out[o + 2] = sb / tw; out[o + 3] = 255;
     }
     cur = out;
   };
-  bilateral(3, 2.0, rangeSigma);
-  bilateral(2, 1.5, rangeSigma * 0.8);
-  // 약한 선명화: 디노이즈로 뭉개진 경계를 되살려요(반점은 이미 제거된 뒤라 안 살아나요)
+  bilateral(3, 2.2, rangeSigma * 0.65, rangeSigma * 1.5);
+  bilateral(3, 1.8, rangeSigma * 0.5, rangeSigma * 1.2);
+  // 선명화 + 국소 대비(clarity): 경계만 되살리고, 노이즈 크기 이하의 잔결은 건드리지 않아요.
   {
-    const src2 = cur, out2 = new Float32Array(cur.length);
+    const base = cur, out = new Float32Array(cur.length);
+    // 큰 반경 흐림(분리형 박스 블러)으로 국소 평균을 구해요.
+    const R = 6, tmp = new Float32Array(cur.length), blur = new Float32Array(cur.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) { let sum = 0;
+        for (let dx = -R; dx <= R; dx++) sum += base[(y * width + Math.max(0, Math.min(width - 1, x + dx))) * 4 + c];
+        tmp[o + c] = sum / (2 * R + 1); }
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) { let sum = 0;
+        for (let dy = -R; dy <= R; dy++) sum += tmp[(Math.max(0, Math.min(height - 1, y + dy)) * width + x) * 4 + c];
+        blur[o + c] = sum / (2 * R + 1); }
+    }
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const o = (y * width + x) * 4;
       for (let c = 0; c < 3; c++) {
         let sum = 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           const [nx, ny] = clampXY(x + dx, y + dy);
-          sum += src2[(ny * width + nx) * 4 + c];
+          sum += base[(ny * width + nx) * 4 + c];
         }
-        out2[o + c] = src2[o + c] + (src2[o + c] - sum / 9) * 0.55;
+        const detail = base[o + c] - sum / 9;
+        const sharp = Math.abs(detail) > 4 ? detail * 0.6 : detail * 0.15;
+        const clarity = (base[o + c] - blur[o + c]) * 0.12;
+        out[o + c] = base[o + c] + sharp + clarity;
       }
-      out2[o + 3] = 255;
+      out[o + 3] = 255;
     }
-    cur = out2;
+    cur = out;
   }
-  // 색보정: ACES+회색 환경광으로 빠진 채도를 되살리고 따뜻하게(가구 색 자체는 유지 범위)
+  // 색보정: 밝고 깨끗한 오늘의집 톤. 중간톤을 살짝 들어 올리고(gamma), S커브로
+  // 그림자·가구 경계 대비를 세우고, 채도가 낮은 색만 더 살리는 vibrance를 써요.
   const out = new Uint8ClampedArray(cur.length);
   for (let i = 0; i < cur.length; i += 4) {
     let r = cur[i], g = cur[i + 1], b = cur[i + 2];
     const gray = (r + g + b) / 3;
-    r = gray + (r - gray) * 1.22; g = gray + (g - gray) * 1.22; b = gray + (b - gray) * 1.22;
-    out[i] = (r - 128) * 1.05 + 128 + 3;
-    out[i + 1] = (g - 128) * 1.05 + 128;
-    out[i + 2] = (b - 128) * 1.05 + 128 - 3;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    const vib = 1.28 - Math.min(0.22, sat / 420); // 무채색에 가까운 벽은 덜, 가구 색은 더
+    r = gray + (r - gray) * vib; g = gray + (g - gray) * vib; b = gray + (b - gray) * vib;
+    const grade = (v, warm) => {
+      let t = Math.max(0, Math.min(255, v)) / 255;
+      t = Math.pow(t, 0.94);                       // 중간톤 lift
+      t = t + (t - 0.5) * 0.14 * (1 - Math.abs(t - 0.5) * 1.4); // 약한 S커브
+      return t * 255 + warm;
+    };
+    out[i] = grade(r, 4); out[i + 1] = grade(g, 1); out[i + 2] = grade(b, -4);
     out[i + 3] = 255;
   }
   return out;
@@ -322,6 +384,7 @@ export function materialTune(m) {
   const r = m.roughness;
   if (Number.isFinite(r)) {
     if (m.map && !m.emissiveMap && r > 0.6 && r < 0.85) tune.roughness = 0.92;
+    else if (m.map && !m.emissiveMap && r >= 0.45 && r <= 0.6) tune.roughness = 0.44; // 나무결은 은은한 반사로 구분
     else if (r < 0.12 && (m.metalness || 0) < 0.5 && !m.transparent) tune.roughness = 0.16;
   }
   if (Number.isFinite(m.emissiveIntensity) && m.emissiveIntensity > LIGHTING.emissiveCap) {
@@ -513,7 +576,7 @@ export function choosePhotoCamera(geo) {
     }
     return false;
   };
-  const tanH = Math.tan((58 * Math.PI) / 360) * (4 / 3); // 세로 화각 58도, 4:3 가로 반각
+  const tanH = Math.tan((52 * Math.PI) / 360) * (4 / 3); // 세로 화각 52도(왜곡 적게), 4:3 가로 반각
   const inFrame = (px, py, camX, camY, fwdX, fwdY) => {
     const rx = px - camX, ry = py - camY;
     const depth = rx * fwdX + ry * fwdY;
@@ -580,10 +643,10 @@ export function choosePhotoCamera(geo) {
     }
     if (best) {
       return {
-        position: toWorld(best.x, best.y, 1.5),
-        target: toWorld(tx, ty, 0.92),
+        position: toWorld(best.x, best.y, 1.45),
+        target: toWorld(tx, ty, 1.0),
         focus: toWorld(fx, fy, 0),
-        fov: 58,
+        fov: 52,
         aspect: 4 / 3,
         room: focusRoom ? focusRoom.name : '',
         score: best.score,
