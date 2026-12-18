@@ -1,1 +1,301 @@
-{"cases":[{"file":"~/workspace/user/files/A-1BL.pdf","id":"goyang-44A-pdf","page":9,"truth":{"doors":5,"rooms":9,"size":"7.0x9.4m","windows":7}},{"file":"~/workspace/mirizip-qa/floorplan-44A-crop.png","id":"goyang-44A-png","truth":{"rooms":9,"size":"6.9-7.0x9.4m"}},{"file":"~/workspace/mirizip-qa/page9-44A-full.jpg","id":"goyang-44A-jpg","truth":{"rooms":9,"size":"6.9x9.4m"}},{"file":"~/workspace/user/files/A-1BL.pdf","id":"goyang-21A-pdf","page":6,"truth":{"type":"21A"}},{"file":"~/workspace/user/files/A-1BL.pdf","id":"goyang-26A-pdf","page":7,"truth":{"type":"26A"}},{"file":"~/workspace/user/files/A-1BL.pdf","id":"goyang-36A-pdf","page":8,"truth":{"type":"36A"}},{"file":"~/workspace/mirizip-qa/pamphlets/cheongju.pdf","id":"cheongju-51A-pdf","page":8,"truth":{"size":"7.2x10.0m"}},{"file":"~/workspace/mirizip-qa/pamphlets/minrak.pdf","id":"minrak-74A-pdf","page":12,"truth":{"type":"74A"}},{"file":"~/workspace/mirizip-qa/pamphlets/gosan.pdf","id":"gosan-59B-pdf","page":16,"truth":{"rooms":13,"size":"13.1x9.7m"}},{"file":"~/workspace/mirizip-qa/pamphlets/sosabeol.pdf","id":"sosabeol-26A-pdf","page":6,"truth":{"type":"26A"}},{"file":"~/workspace/mirizip-qa/pamphlets/sh-2020.pdf","id":"sh-29AB-pdf","page":6,"truth":{"type":"29A/29B 한쪽 2타입"}},{"file":"~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf","id":"incheon-74A-pdf","page":7,"truth":{"rooms":"거실·침실1-3·주방/식당·욕실1·2·현관·드레스룸·현관창고·팬트리"}},{"file":"~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf","id":"incheon-84B-pdf","page":11,"truth":{"rooms":"거실·침실1-3·주방/식당·욕실1·2·현관·드레스룸·현관창고·알파룸"}}],"note":"공개 팸플릿 PDF는 로컬 보관만, 저장소에 커밋하지 않는다. file 경로는 로컬 절대경로이며 환경마다 다르다."}
+{
+ "cases": [
+  {
+   "file": "~/workspace/user/files/A-1BL.pdf",
+   "id": "goyang-44A-pdf",
+   "page": 9,
+   "truth": {
+    "doors": 5,
+    "rooms": 9,
+    "size": "7.0x9.4m",
+    "windows": 7
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/floorplan-44A-crop.png",
+   "id": "goyang-44A-png",
+   "truth": {
+    "rooms": 9,
+    "size": "6.9-7.0x9.4m"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/page9-44A-full.jpg",
+   "id": "goyang-44A-jpg",
+   "truth": {
+    "rooms": 9,
+    "size": "6.9x9.4m"
+   }
+  },
+  {
+   "file": "~/workspace/user/files/A-1BL.pdf",
+   "id": "goyang-21A-pdf",
+   "page": 6,
+   "truth": {
+    "type": "21A"
+   }
+  },
+  {
+   "file": "~/workspace/user/files/A-1BL.pdf",
+   "id": "goyang-26A-pdf",
+   "page": 7,
+   "truth": {
+    "type": "26A"
+   }
+  },
+  {
+   "file": "~/workspace/user/files/A-1BL.pdf",
+   "id": "goyang-36A-pdf",
+   "page": 8,
+   "truth": {
+    "type": "36A"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/pamphlets/cheongju.pdf",
+   "id": "cheongju-51A-pdf",
+   "page": 8,
+   "truth": {
+    "size": "7.2x10.0m"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/pamphlets/minrak.pdf",
+   "id": "minrak-74A-pdf",
+   "page": 12,
+   "truth": {
+    "type": "74A"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/pamphlets/gosan.pdf",
+   "id": "gosan-59B-pdf",
+   "page": 16,
+   "truth": {
+    "rooms": 13,
+    "size": "13.1x9.7m"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/pamphlets/sosabeol.pdf",
+   "id": "sosabeol-26A-pdf",
+   "page": 6,
+   "truth": {
+    "type": "26A"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-qa/pamphlets/sh-2020.pdf",
+   "id": "sh-29AB-pdf",
+   "page": 6,
+   "truth": {
+    "type": "29A/29B 한쪽 2타입"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf",
+   "id": "incheon-74A-pdf",
+   "page": 7,
+   "truth": {
+    "rooms": "거실·침실1-3·주방/식당·욕실1·2·현관·드레스룸·현관창고·팬트리"
+   }
+  },
+  {
+   "file": "~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf",
+   "id": "incheon-84B-pdf",
+   "page": 11,
+   "truth": {
+    "rooms": "거실·침실1-3·주방/식당·욕실1·2·현관·드레스룸·현관창고·알파룸"
+   }
+  },
+  {
+   "id": "seokmun-21-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-석문산단A3-행복21-31.pdf",
+   "page": 6,
+   "truth": {
+    "type": "21A/21B",
+    "rooms": "현관·욕실·거실/침실·발코니"
+   }
+  },
+  {
+   "id": "seokmun-26-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-석문산단A3-행복21-31.pdf",
+   "page": 7,
+   "truth": {
+    "type": "26A/26B/26C"
+   }
+  },
+  {
+   "id": "seokmun-36C-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-석문산단A3-행복21-31.pdf",
+   "page": 8,
+   "truth": {
+    "type": "36C"
+   }
+  },
+  {
+   "id": "gyeongbuk-21A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-경북도청이전-행복21-36.pdf",
+   "page": 6,
+   "truth": {
+    "type": "21A",
+    "rooms": "거실/침실·주방/식당·욕실·현관"
+   }
+  },
+  {
+   "id": "gyeongbuk-26A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-경북도청이전-행복21-36.pdf",
+   "page": 8,
+   "truth": {
+    "type": "26A/26A-1"
+   }
+  },
+  {
+   "id": "gyeongbuk-36A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-경북도청이전-행복21-36.pdf",
+   "page": 9,
+   "truth": {
+    "type": "36A/36A-1"
+   }
+  },
+  {
+   "id": "gyeongbuk-36B-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-경북도청이전-행복21-36.pdf",
+   "page": 10,
+   "truth": {
+    "type": "36B"
+   }
+  },
+  {
+   "id": "songjeong-16A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-울산송정-행복16-36.pdf",
+   "page": 6,
+   "truth": {
+    "type": "16A",
+    "rooms": "거실/침실·주방/식당·욕실·현관·발코니"
+   }
+  },
+  {
+   "id": "songjeong-26A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-울산송정-행복16-36.pdf",
+   "page": 7,
+   "truth": {
+    "type": "26A"
+   }
+  },
+  {
+   "id": "songjeong-36A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-울산송정-행복16-36.pdf",
+   "page": 9,
+   "truth": {
+    "type": "36A",
+    "rooms": "거실/침실·침실1·주방/식당·욕실·현관"
+   }
+  },
+  {
+   "id": "incheon-84A-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf",
+   "page": 9,
+   "truth": {
+    "type": "84A/84A1/84A2"
+   }
+  },
+  {
+   "id": "incheon-84C-pdf",
+   "file": "~/workspace/mirizip-samples-local/LH-인천가정2B2-공공분양74-84.pdf",
+   "page": 13,
+   "truth": {
+    "type": "84C"
+   }
+  },
+  {
+   "id": "sosabeol-36A-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sosabeol.pdf",
+   "page": 7,
+   "truth": {
+    "type": "36A"
+   }
+  },
+  {
+   "id": "sosabeol-46A-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sosabeol.pdf",
+   "page": 8,
+   "truth": {
+    "type": "46A"
+   }
+  },
+  {
+   "id": "sosabeol-51A-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sosabeol.pdf",
+   "page": 9,
+   "truth": {
+    "type": "51A"
+   }
+  },
+  {
+   "id": "sh-29C-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sh-2020.pdf",
+   "page": 7,
+   "truth": {
+    "type": "29C"
+   }
+  },
+  {
+   "id": "sh-44-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sh-2020.pdf",
+   "page": 13,
+   "truth": {
+    "type": "44A/44B"
+   }
+  },
+  {
+   "id": "sh-59B-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sh-2020.pdf",
+   "page": 16,
+   "truth": {
+    "type": "59B"
+   }
+  },
+  {
+   "id": "sh-28A40B-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/sh-2020.pdf",
+   "page": 28,
+   "truth": {
+    "type": "28A/40B"
+   }
+  },
+  {
+   "id": "gosan-59C-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/gosan.pdf",
+   "page": 17,
+   "truth": {
+    "type": "59C"
+   }
+  },
+  {
+   "id": "gosan-74A-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/gosan.pdf",
+   "page": 30,
+   "truth": {
+    "type": "74A"
+   }
+  },
+  {
+   "id": "gosan-84A-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/gosan.pdf",
+   "page": 32,
+   "truth": {
+    "type": "84A"
+   }
+  },
+  {
+   "id": "minrak-74B-pdf",
+   "file": "~/workspace/mirizip-qa/pamphlets/minrak.pdf",
+   "page": 13,
+   "truth": {
+    "type": "74B"
+   }
+  }
+ ],
+ "note": "공개 팸플릿 PDF는 로컬 보관만, 저장소에 커밋하지 않는다. file 경로는 로컬 절대/홈 경로이며 환경마다 다르다. 2026-12-18 확대: 공식 LH 팸플릿 3종(석문·경북도청·울산송정) 로컬 수집 추가, 총 10종 36케이스."
+}
