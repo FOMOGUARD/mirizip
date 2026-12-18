@@ -641,7 +641,9 @@ const MirijipAuto = (() => {
         // 블록 패스는 거실·침실 구제 전용이에요: '기실→실외기실' 같은 작은 이름 오인(민락 실측)은 받지 않아요
         if (coreOnly && !/거실|침실|욕실|현관|주방|식당/.test(hit)) continue;
         const num = (t.match(/[0-9]/) || [''])[0];
-        const name = hit + (num && /^(침실|욕실|발코니)$/.test(hit) ? num : '');   // 번호는 침실·욕실·발코니만. '주방/식당7' 같은 치수 숫자 잡음 방지
+        // 번호는 침실·욕실·발코니만, 1~4만 인정해요. '침실7·욕실7'은 치수·면적표 숫자가 붙은 오독이라
+        // 번호를 떼면 뒤 번호 채우기가 빈 번호로 바로잡아요(인천가정2 검증 세트 실측).
+        const name = hit + (num && num >= '1' && num <= '4' && /^(침실|욕실|발코니)$/.test(hit) ? num : '');
         out.push(mk(wd, name));
       }
     };
@@ -893,7 +895,7 @@ const MirijipAuto = (() => {
       const kinds = fx.filter(inside).map(f => f.kind), area = c.nA * A2;
       // '실1' 힌트: 제대로 읽은 이름이 같은 덩어리에 있으면 버리고, 없으면 넓이로 침실/욕실을 가려요
       const proper = names.filter(n => !/^실\d?$/.test(n.name));
-      let useNames = proper.length ? proper : [...new Map(names.map(n => { const nm = (area >= 4.5 ? '침실' : '욕실') + n.name.slice(1); return [nm, { ...n, name: nm }]; })).values()];
+      let useNames = proper.length ? proper : [...new Map(names.map(n => { const d = n.name.slice(1); const nm = (area >= 4.5 ? '침실' : '욕실') + (d >= '1' && d <= '4' ? d : ''); return [nm, { ...n, name: nm }]; })).values()];
       if (useNames.some(n => /\d$/.test(n.name))) useNames = useNames.filter(n => /\d$/.test(n.name) || !useNames.some(q => q.name.startsWith(n.name) && q !== n));   // '실'과 '실3'이 같은 방에 있으면 번호 있는 쪽만
       useNames = [...new Map(useNames.map(n => [n.name, n])).values()];   // 같은 덩어리에서 같은 이름을 두 번 읽으면 한 번만 (이미지에서 '주방/식당'이 두 번 나온 실측)
       // 복합 이름의 조각이 따로 읽힌 경우('주방/식당'+'식당', '거실/침실'+'침실') 조각은 빼요
@@ -950,6 +952,18 @@ const MirijipAuto = (() => {
       if (!cand) break;
       res.splice(res.indexOf(cand), 1);
     }
+    // '드레스룸'과 조각 이름 '드레스'가 함께 있으면 조각은 중복이에요(인천 84A·84C 검증 세트 실측).
+    if (res.some(r => r.name === '드레스룸')) for (let i = res.length - 1; i >= 0; i--) if (res[i].name === '드레스') res.splice(i, 1);
+    // 같은 번호가 두 번이면(발코니2 중복, 고산 74A 실측) 뒤쪽을 빈 번호로 바꿔요.
+    for (const base of ['침실', '욕실', '발코니']) {
+      const seen = new Set();
+      for (const r of res) {
+        const m = r.name.match(new RegExp('^' + base + '([1-4])$'));
+        if (!m) continue;
+        if (!seen.has(m[1])) { seen.add(m[1]); continue; }
+        for (let k = 1; k < 7; k++) if (!seen.has(String(k))) { r.name = base + k; seen.add(String(k)); break; }
+      }
+    }
     // 번호 없는 침실('실'로만 읽혔거나 크게 짐작한 경우)에 빈 번호 붙이기: 넓은 쪽부터, 침실1·3이 있으면 침실2로.
     // 번호 있는 침실이 없고 번호 없는 침실이 여럿이면 넓은 쪽부터 1·2·3으로 구분해요.
     const bedPlain = res.filter(r => r.name === '침실').sort((a, b) => (b.area || 0) - (a.area || 0));
@@ -960,10 +974,14 @@ const MirijipAuto = (() => {
     const cnt = {};
     for (const r of res) if (r.guessed && (r.name === '방' || r.name === '욕실' || r.name === '발코니')) { cnt[r.name] = (cnt[r.name] || 0) + 1; }
     const k = {};
-    for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
+    for (const r of res.slice().sort((a, b) => (b.area || 0) - (a.area || 0))) if (r.guessed && cnt[r.name] > 1) {
+      if (r.name === '방') { k[r.name] = (k[r.name] || 0) + 1; r.name += ' ' + k[r.name]; }
+      else { const base = r.name; for (let n = 1; n < 7; n++) if (!res.some(q => q.name === base + n)) { r.name = base + n; break; } }
+    }
     // 이름 읽은 발코니가 둘 이상이면(발코니-1·-2의 번호를 못 읽은 경우) 왼쪽부터 번호를 붙여요
     const bal = res.filter(r => r.name === '발코니');
-    if (bal.length > 1) bal.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '발코니' + (i + 1); });
+    if (bal.length > 1 && !res.some(r => /^발코니\d$/.test(r.name))) bal.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '발코니' + (i + 1); });
+    else if (bal.length && res.some(r => /^발코니\d$/.test(r.name))) for (const r of bal) { for (let k = 1; k < 7; k++) if (!res.some(q => q.name === '발코니' + k)) { r.name = '발코니' + k; break; } }
     // 공용욕실·부부욕실처럼 둘 다 '욕실'로 읽힌 경우도 번호로 구분해요 (같은 이름 경고 방지)
     const bath = res.filter(r => r.name === '욕실');
     if (bath.length > 1 && !res.some(r => /^욕실\d$/.test(r.name))) bath.slice().sort((a, b) => a.x - b.x).forEach((r, i) => { r.name = '욕실' + (i + 1); });

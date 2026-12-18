@@ -1,7 +1,11 @@
 const { chromium } = require('playwright-core');
 const fs=require('fs'),path=require('path');
 const REPO='/home/hatch/workspace/mirizip-combined',NM='/tmp/h/node_modules';
-const cases=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+const raw=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+const only=(process.argv[4]||'').split(',').filter(Boolean);
+const cases=(Array.isArray(raw)?raw:raw.cases)
+ .filter(c=>!only.length||only.includes(c.id))
+ .map(c=>({...c,file:c.file.replace(/^~\//,process.env.HOME+'/')}));
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--no-sandbox']});
  const out=[];
@@ -41,6 +45,6 @@ const cases=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
   console.log(JSON.stringify(out[out.length-1]));
   await pg.close();
  }
- fs.writeFileSync('/tmp/h/results.json',JSON.stringify(out,null,1));
+ fs.writeFileSync(process.argv[3]||'/tmp/h/results.json',JSON.stringify(out,null,1));
  await b.close();
 })();
