@@ -2,39 +2,41 @@
 // three/DOM에 의존하지 않아 node로 바로 테스트할 수 있다. (tools/test-render-core.mjs)
 // 원칙: 가구 크기·배치는 건드리지 않는다. AI 보정 없음. 같은 장면을 더 정확히 빛 계산할 뿐이다.
 
-// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산 0.75배(960×720),
-// 샘플 최대 64개 + 강한 마무리 노이즈 제거. 실기기에서 18샘플·9초로 끝나 알갱이가
-// 심했어요(2026-12-18): 예산을 35초로 늘리고, 적응형 목표는 속도 측정이 안정되면
-// 다시 올릴 수 있게 해 빠른 기기가 샘플을 더 쌓아요. 느린 기기는 아래 품질 하한
-// (minSamples)을 못 채우면 흰/거친 사진을 성공으로 저장하지 않고 가벼운 설정으로
-// 한 번 재시도한 뒤 그래도 안 되면 실패로 안내해요.
+// 종류를 고르게 하지 않고 하나로 제대로: 저장 1280px, 내부 계산 0.5배(640×480),
+// 샘플 최대 128개 + 자체 마무리 노이즈 제거(denoisePixels).
+// 실기기 사진(2026-12-18) 노이즈 지표 σ≈18로 알갱이가 심했어요. 라이브러리
+// DenoiseMaterial 패스는 결과에 사실상 반영되지 않아(threshold를 크게 올려도 동일)
+// 직접 검증 가능한 자체 필터로 바꿨어요. 내부 해상도를 낮추면 같은 시간에 샘플을
+// 약 2배 쌓을 수 있고(노이즈는 샘플 수의 제곱근에 반비례), 마무리 필터도 내부
+// 해상도에서 돌린 뒤 키워 저장해 반점이 훨씬 덜해요. 예산 40초, 품질 하한 미달이면
+// 거친 사진을 성공으로 저장하지 않고 가벼운 설정으로 재시도해요.
 export const RENDER_PLAN = {
-  width: 1280, samples: 64, renderScale: 0.75, bounces: 4,
-  denoise: 5.2, budgetMs: 35_000, minSamples: 24,
+  width: 1280, samples: 128, renderScale: 0.5, bounces: 4,
+  denoise: 38, budgetMs: 40_000, minSamples: 48,
   // 타일을 잘게 나눠 한 번의 GPU 작업이 길어지지 않게 해요(PC에서 긴 셰이더가
   // 그래픽 드라이버 시간 초과로 컨텍스트를 잃는 일을 줄여요).
   tiles: 4,
   // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요.
-  finishReserveMs: 1_500,
+  finishReserveMs: 2_500,
 };
 
 // 컨텍스트 손실·너무 느림으로 재시도할 때의 가벼운 단일 설정(사용자가 고르는 종류가 아님).
 export const RENDER_RETRY_PLAN = {
-  width: 1152, samples: 48, renderScale: 0.5, bounces: 3,
-  denoise: 6.2, budgetMs: 35_000, minSamples: 20, tiles: 6, finishReserveMs: 1_500,
+  width: 1152, samples: 96, renderScale: 0.5, bounces: 3,
+  denoise: 44, budgetMs: 40_000, minSamples: 36, tiles: 6, finishReserveMs: 2_500,
 };
 
 // 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
 // 겹쳐 벽·가구가 하얗게 날아갔어요(실기기 첨부, 흰 픽셀 45%). 합쳐서 약 절반으로 낮춰 색이 남게 해요.
 export const LIGHTING = {
-  exposure: 1.0,        // ACES 톤매핑 노출 (예전 1.18)
-  sun: 2.0,             // 창 자연광 (예전 3.4)
-  fill: 0.3,            // 반대쪽 하늘빛 채움 (예전 0.55)
-  envPhoto: 0.3,         // 실내 환경광 (예전 0.38)
+  exposure: 1.06,        // ACES 톤매핑 노출 (예전 1.18)
+  sun: 2.6,             // 창 자연광 (예전 3.4)
+  fill: 0.22,            // 반대쪽 하늘빛 채움 (예전 0.55)
+  envPhoto: 0.42,         // 실내 환경광 (예전 0.38)
   envOverview: 0.45,      // 전체보기 환경광 (예전 0.7)
   background: 0.75,      // 창밖 배경 밝기
-  ceilingLamp: 6.4,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
-  cameraLamp: 3.4,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
+  ceilingLamp: 5.2,    // 천장등 (예전 16, 거리 제곱 감쇠라 가까우면 과했어요)
+  cameraLamp: 2.4,       // 카메라 앞 조명 (예전 13). 세면 플래시처럼 평평해져서 줄였어요
   bounceLamp: 2.8,     // 뒤쪽 반사광 (예전 6). 카메라등에서 옮겨와 벽 반사 느낌을 살려요
   windowSky: 0.9,       // 창밖 하늘 패널 발광 (예전 1.75)
   emissiveCap: 0.35,     // 가구 발광 재질 상한 (예전 0.5)
@@ -105,15 +107,107 @@ export function isBlankImage({ whiteRatio, stddev }) {
   return whiteRatio > 0.92 && stddev < 6;
 }
 
-// 마무리 노이즈 제거 세기: 적응형으로 샘플이 줄었을수록 더 세게 다듬어요.
-// 실기기 18샘플 사진의 알갱이가 심해 전반적으로 한 단계씩 세게 잡았어요.
-// 64샘플을 다 채운 사진까지 세게 뭉개면 마루 결·천 질감이 사라지므로 단계로 나눠요.
-export function denoisePlan(samples, baseSigma = RENDER_PLAN.denoise) {
+// 마무리 노이즈 제거 세기: 샘플이 적을수록 색 차이 허용(rangeSigma)을 넓혀 세게 다듬어요.
+export function denoisePlan(samples, baseRange = RENDER_PLAN.denoise) {
   const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
-  if (s <= 24) return { sigma: baseSigma + 2.2, threshold: 0.42 };
-  if (s <= 40) return { sigma: baseSigma + 1.4, threshold: 0.38 };
-  if (s <= 56) return { sigma: baseSigma + 0.7, threshold: 0.34 };
-  return { sigma: baseSigma, threshold: 0.3 };
+  if (s <= 48) return { rangeSigma: baseRange + 14, median: true };
+  if (s <= 80) return { rangeSigma: baseRange + 7, median: true };
+  if (s <= 110) return { rangeSigma: baseRange + 3, median: true };
+  return { rangeSigma: baseRange, median: false };
+}
+
+// 노이즈 지표: 라플라시안 중앙값 기반 σ 추정(Immerkaer). 평평한 벽에서 알갱이 크기를
+// 숫자로 비교해요. 실기기 원본 σ≈18, 목표는 한 자릿수 초반이에요.
+export function noiseSigma(data, width, height) {
+  if (!data || width < 3 || height < 3) return 0;
+  const lap = [];
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4;
+      const g = (j) => (data[j] + data[j + 1] + data[j + 2]) / 3;
+      lap.push(Math.abs(-4 * g(i) + g(i - width * 4) + g(i + width * 4) + g(i - 4) + g(i + 4)));
+    }
+  }
+  lap.sort((a, b) => a - b);
+  return lap[Math.floor(lap.length / 2)] / 0.6745 / Math.sqrt(20);
+}
+
+// 자체 마무리 디노이즈: 중간값(반점 제거) -> 양방향 필터 2회(경계 유지) -> 색보정.
+// 라이브러리 DenoiseMaterial이 실기기 결과에 반영되지 않아 직접 구현·검증해요.
+// 입력은 내부 해상도(640×480) ImageData.data, 반환은 새 Uint8ClampedArray예요.
+// 가구 크기·배치는 건드리지 않고 픽셀 알갱이와 색만 다듬어요.
+export function denoisePixels(src, width, height, opts = {}) {
+  const rangeSigma = opts.rangeSigma || RENDER_PLAN.denoise;
+  let cur = Float32Array.from(src);
+  const clampXY = (x, y) => [Math.max(0, Math.min(width - 1, x)), Math.max(0, Math.min(height - 1, y))];
+  if (opts.median !== false) {
+    const out = new Float32Array(cur.length);
+    const vals = new Float32Array(9);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        let k = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const [nx, ny] = clampXY(x + dx, y + dy);
+          vals[k++] = cur[(ny * width + nx) * 4 + c];
+        }
+        vals.sort();
+        out[o + c] = vals[4];
+      }
+      out[o + 3] = 255;
+    }
+    cur = out;
+  }
+  const bilateral = (radius, spatial, range) => {
+    const out = new Float32Array(cur.length);
+    const invR = 1 / (2 * range * range * 3);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      const cr = cur[o], cg = cur[o + 1], cb = cur[o + 2];
+      let sr = 0, sg = 0, sb = 0, sw = 0;
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        const [nx, ny] = clampXY(x + dx, y + dy);
+        const j = (ny * width + nx) * 4;
+        const dr = cur[j] - cr, dg = cur[j + 1] - cg, db = cur[j + 2] - cb;
+        const w = Math.exp(-(dx * dx + dy * dy) / (2 * spatial * spatial)) *
+          Math.exp(-(dr * dr + dg * dg + db * db) * invR);
+        sr += cur[j] * w; sg += cur[j + 1] * w; sb += cur[j + 2] * w; sw += w;
+      }
+      out[o] = sr / sw; out[o + 1] = sg / sw; out[o + 2] = sb / sw; out[o + 3] = 255;
+    }
+    cur = out;
+  };
+  bilateral(3, 2.0, rangeSigma);
+  bilateral(2, 1.5, rangeSigma * 0.8);
+  // 약한 선명화: 디노이즈로 뭉개진 경계를 되살려요(반점은 이미 제거된 뒤라 안 살아나요)
+  {
+    const src2 = cur, out2 = new Float32Array(cur.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const [nx, ny] = clampXY(x + dx, y + dy);
+          sum += src2[(ny * width + nx) * 4 + c];
+        }
+        out2[o + c] = src2[o + c] + (src2[o + c] - sum / 9) * 0.55;
+      }
+      out2[o + 3] = 255;
+    }
+    cur = out2;
+  }
+  // 색보정: ACES+회색 환경광으로 빠진 채도를 되살리고 따뜻하게(가구 색 자체는 유지 범위)
+  const out = new Uint8ClampedArray(cur.length);
+  for (let i = 0; i < cur.length; i += 4) {
+    let r = cur[i], g = cur[i + 1], b = cur[i + 2];
+    const gray = (r + g + b) / 3;
+    r = gray + (r - gray) * 1.22; g = gray + (g - gray) * 1.22; b = gray + (b - gray) * 1.22;
+    out[i] = (r - 128) * 1.05 + 128 + 3;
+    out[i + 1] = (g - 128) * 1.05 + 128;
+    out[i + 2] = (b - 128) * 1.05 + 128 - 3;
+    out[i + 3] = 255;
+  }
+  return out;
 }
 
 // 화면 비율(aspect=가로/세로)을 유지하며 목표 가로폭으로 크기를 정한다.
