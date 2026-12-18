@@ -2542,7 +2542,7 @@ async function openRender() {
   o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><canvas id="renderCv" aria-label="실사 렌더 미리보기" style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"></canvas></div>'
     + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
     + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
-    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 35초 안팎 걸려요.</p>'
+    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 40초 안팎 걸려요.</p>'
     + '<div id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;border-radius:99px;background:#171310;overflow:hidden;margin:12px 0 6px"><i id="barFill" style="display:block;height:100%;width:0%;background:#e8a04c;transition:width .3s"></i></div>'
     + '<p id="status" role="status" aria-live="polite" aria-atomic="true" style="font-size:13px;color:#cbbfa9;min-height:20px;margin:0">실사 렌더를 불러오는 중이에요…</p>'
     + '<p id="diag" style="font-size:12px;color:#ffb4a2;min-height:16px;margin:2px 0 0;word-break:break-word"></p>'
