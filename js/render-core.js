@@ -9,25 +9,25 @@
 // DenoiseMaterial 패스는 결과에 사실상 반영되지 않아(threshold를 크게 올려도 동일)
 // 직접 검증 가능한 자체 필터로 바꿨어요. 내부 해상도를 낮추면 같은 시간에 샘플을
 // 약 2배 쌓을 수 있고(노이즈는 샘플 수의 제곱근에 반비례), 마무리 필터도 내부
-// 해상도에서 돌린 뒤 키워 저장해 반점이 훨씬 덜해요. 예산 45초, 품질 하한 미달이면
+// 해상도에서 돌린 뒤 키워 저장해 반점이 훨씬 덜해요. 최대 3분 예산, 품질 하한 미달이면
 // 거친 사진을 성공으로 저장하지 않고 가벼운 설정으로 재시도해요.
 export const RENDER_PLAN = {
   // 오늘의집 렌더처럼 가구 경계·재질이 구분되려면 내부 해상도를 절반으로 줄여
   // 2배 확대하는 방식으로는 부족해요(뭉개짐). 1440 저장·내부 0.625배(900×675)로
-  // 확대 배율을 1.6배로 낮추고, 샘플 144개까지 쌓아요. 예산 45초.
-  width: 1440, samples: 192, renderScale: 0.75, bounces: 4,
-  denoise: 24, budgetMs: 60_000, minSamples: 96,
+  // 확대 배율을 1.6배로 낮추고, 샘플 512개까지 쌓아요. 최대 3분(마무리 포함).
+  width: 1440, samples: 512, renderScale: 0.75, bounces: 4,
+  denoise: 20, budgetMs: 170_000, minSamples: 160,
   // 타일을 잘게 나눠 한 번의 GPU 작업이 길어지지 않게 해요(PC에서 긴 셰이더가
   // 그래픽 드라이버 시간 초과로 컨텍스트를 잃는 일을 줄여요).
-  tiles: 4,
+  tiles: 6,
   // 예산에는 마지막 노이즈 제거·저장 준비 시간까지 포함해요.
-  finishReserveMs: 5_000,
+  finishReserveMs: 10_000,
 };
 
 // 컨텍스트 손실·너무 느림으로 재시도할 때의 가벼운 단일 설정(사용자가 고르는 종류가 아님).
 export const RENDER_RETRY_PLAN = {
-  width: 1280, samples: 144, renderScale: 0.625, bounces: 3,
-  denoise: 28, budgetMs: 60_000, minSamples: 72, tiles: 6, finishReserveMs: 5_000,
+  width: 1280, samples: 320, renderScale: 0.625, bounces: 3,
+  denoise: 24, budgetMs: 150_000, minSamples: 128, tiles: 8, finishReserveMs: 10_000,
 };
 
 // 조명·노출 상수. 예전엔 햇빛 3.4 + 천장등 16 + 카메라등 13 + 창 패널 발광 1.75 + 노출 1.18이
@@ -47,8 +47,9 @@ export const LIGHTING = {
 };
 
 // 첫 샘플이 이 시간 안에 안 나오면 기기가 버티지 못하는 것으로 보고 폴백한다.
-export const FIRST_SAMPLE_TIMEOUT_MS = 90_000;
-export const TOTAL_TIMEOUT_MS = 15 * 60_000;
+export const FIRST_SAMPLE_TIMEOUT_MS = 45_000;
+export const TOTAL_TIMEOUT_MS = 180_000; // 사용자 허용 최대 3분(재시도·마무리 포함)
+export const MAX_RENDER_MS = TOTAL_TIMEOUT_MS;
 
 // 단일 렌더 계획: 화면 비율만 받아 저장 크기·내부 계산 크기를 정해요.
 export function renderPlan(aspect, overrides = {}) {
@@ -101,8 +102,18 @@ export function shouldFinishRender({ elapsedMs, samples, budgetMs, minSamples })
 // 25초까지는 기다리고, 그때도 2샘플 미만이면 샘플당 12초 이상이라 중단해요.
 export function shouldAbortRender({ elapsedMs, samples, budgetMs, minSamples }) {
   if (elapsedMs > 25_000 && samples < 2) return true;
-  if (budgetMs && elapsedMs > budgetMs * 2.5 && samples < (minSamples || 24)) return true;
+  if (budgetMs && elapsedMs > budgetMs * 1.05 && samples < (minSamples || 24)) return true;
   return false;
+}
+
+// 느린 기기 조기 판정: 지금 속도로 품질 하한까지 예산 안에 못 가면, 3분을 다 쓰고
+// 실패하지 말고 일찍 가벼운 설정으로 바꿔 전체 3분 안에 끝낼 시간을 남겨요.
+export function shouldRetryEarly({ samples, rateStartSamples = 0, rateElapsedMs, elapsedMs, budgetMs, minSamples, reserveMs = 0 }) {
+  const done = samples - rateStartSamples;
+  if (done < 2 || rateElapsedMs < 4_000 || elapsedMs < 15_000 || !budgetMs || !minSamples) return false;
+  if (samples >= minSamples) return false;
+  const perSample = rateElapsedMs / done;
+  return elapsedMs + (minSamples - samples) * perSample > budgetMs - reserveMs;
 }
 
 // 완성 그림이 사실상 빈 화면인지(컨텍스트 손실 뒤 흰 캔버스 등). 흰 벽 사진과
@@ -114,9 +125,9 @@ export function isBlankImage({ whiteRatio, stddev }) {
 // 마무리 노이즈 제거 세기: 샘플이 적을수록 색 차이 허용(rangeSigma)을 넓혀 세게 다듬어요.
 export function denoisePlan(samples, baseRange = RENDER_PLAN.denoise) {
   const s = Number.isFinite(samples) ? samples : RENDER_PLAN.samples;
-  if (s <= 96) return { rangeSigma: baseRange + 12, median: true };
-  if (s <= 144) return { rangeSigma: baseRange + 8, median: true };
-  if (s <= 192) return { rangeSigma: baseRange + 4, median: true };
+  if (s <= 128) return { rangeSigma: baseRange + 12, median: true };
+  if (s <= 256) return { rangeSigma: baseRange + 8, median: true };
+  if (s <= 384) return { rangeSigma: baseRange + 4, median: true };
   return { rangeSigma: baseRange, median: false };
 }
 

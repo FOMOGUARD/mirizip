@@ -115,7 +115,7 @@ await t('뷰어는 iframe·전달함 없이 같은 페이지에서 장면을 메
   assert.doesNotMatch(viewer, /createElement\('iframe'\)|MirijipRenderMailbox|putPayload/);
   assert.match(viewer, /__mirijipInlineRender = \{/);
   assert.match(viewer, /payload = renderPayload\(\)/);
-  assert.match(viewer, /import\(new URL\('js\/render\.js\?v=20261218-render9&run='/);
+  assert.match(viewer, /import\(new URL\('js\/render\.js\?v=20261218-render10&run='/);
   assert.match(viewer, /오류 정보:/); // 실패 원문을 화면에 보여준다
   const render = readFileSync(new URL('../js/render.js', import.meta.url), 'utf8');
   assert.match(render, /acceptPayload\(inline\.payload\)/);

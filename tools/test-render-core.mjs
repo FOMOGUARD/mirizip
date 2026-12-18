@@ -4,7 +4,7 @@ import {
   outputSize, progressPercent, etaSeconds, validatePayload, dedupeSceneImages,
   materialPlan, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName,
   FIRST_SAMPLE_TIMEOUT_MS, choosePhotoCamera, LIGHTING, RENDER_PLAN, renderPlan, adaptiveTarget,
-  rateWindowReady, shouldFinishRender, shouldAbortRender, isBlankImage, denoisePlan, denoisePixels, noiseSigma, etaFromRate, materialTune, RENDER_RETRY_PLAN,
+  rateWindowReady, shouldFinishRender, shouldAbortRender, shouldRetryEarly, MAX_RENDER_MS, isBlankImage, denoisePlan, denoisePixels, noiseSigma, etaFromRate, materialTune, RENDER_RETRY_PLAN,
 } from '../js/render-core.js';
 
 let n = 0;
@@ -111,7 +111,7 @@ t('statusDue: 진행 문구는 1초 간격으로만 알린다', () => {
 t('watchdog: 첫 샘플 지연/전체 초과', () => {
   assert.equal(watchdog({ samples: 0, startedAt: 0, now: 1000 }), null);
   assert.equal(watchdog({ samples: 0, startedAt: 0, now: FIRST_SAMPLE_TIMEOUT_MS + 1 }), 'first-sample-timeout');
-  assert.equal(watchdog({ samples: 10, startedAt: 0, now: 16 * 60_000 }), 'total-timeout');
+  assert.equal(watchdog({ samples: 10, startedAt: 0, now: 181_000 }), 'total-timeout'); assert.equal(MAX_RENDER_MS, 180_000);
 });
 
 t('safeFileName: 영문·숫자 파일명', () => {
@@ -158,10 +158,10 @@ t('renderPlan: 종류 없이 하나로, 샘플·내부 해상도를 올려 알�
   const plan = renderPlan(4 / 3);
   assert.equal(plan.width, 1440); assert.equal(plan.height, 1080);
   assert.equal(plan.internalWidth, 1080); // 0.75배 내부 렌더 후 디노이즈, 그 다음 업스케일
-  assert.equal(plan.samples, 192);
-  assert.equal(plan.budgetMs, 60_000);
-  assert.equal(plan.minSamples, 96);
-  assert.equal(plan.tiles, 4); // 잘게 나눠 컨텍스트 손실 방지
+  assert.equal(plan.samples, 512);
+  assert.equal(plan.budgetMs, 170_000); assert.ok(plan.budgetMs + plan.finishReserveMs <= MAX_RENDER_MS);
+  assert.equal(plan.minSamples, 160);
+  assert.equal(plan.tiles, 6); // 잘게 나눠 컨텍스트 손실 방지
   const retry = renderPlan(4 / 3, RENDER_RETRY_PLAN);
   assert.ok(retry.internalWidth < plan.internalWidth && retry.tiles > plan.tiles && retry.bounces < plan.bounces);
 });
@@ -182,7 +182,7 @@ t('LIGHTING: 과노출이던 조명 합이 대폭 낮아졌다', () => {
   assert.ok(LIGHTING.sun < 2.5 && LIGHTING.envPhoto > 0.45 && LIGHTING.bounceLamp > LIGHTING.cameraLamp); // 직접광↓ 간접광↑ 클리핑·회색 방지
   assert.ok(LIGHTING.ceilingLamp + LIGHTING.cameraLamp + LIGHTING.bounceLamp < 10); // 예전 35, 플래시처럼 평평해지지 않게
   assert.ok(LIGHTING.windowSky < 1.2); // 예전 1.75
-  assert.equal(RENDER_PLAN.samples, 192); assert.ok(RENDER_PLAN.renderScale >= 0.75 && RENDER_PLAN.minSamples >= 96);
+  assert.equal(RENDER_PLAN.samples, 512); assert.ok(RENDER_PLAN.renderScale >= 0.75 && RENDER_PLAN.minSamples >= 160);
 });
 
 t('rateWindowReady: 짧은 구간의 우연한 지연으로 목표를 줄이지 않는다', () => {
@@ -199,7 +199,7 @@ t('adaptiveTarget: 마무리 시간(reserve)까지 예산에 포함한다', () =
   const base = { samples: 6, rateStartSamples: 2, rateElapsedMs: 4000, elapsedMs: 6000, target: 40, budgetMs: 20000, minSamples: 14 };
   assert.equal(adaptiveTarget(base), 20); // 남은 14초 / 샘플당 1초
   assert.equal(adaptiveTarget({ ...base, reserveMs: 2000 }), 18);
-  assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs <= 5000);
+  assert.ok(RENDER_PLAN.finishReserveMs > 0 && RENDER_PLAN.finishReserveMs <= 10000);
 });
 
 t('shouldFinishRender: 품질 하한을 채웠을 때만 성공 마무리(흰 화면 저장 방지)', () => {
@@ -215,6 +215,8 @@ t('shouldAbortRender/isBlankImage: 너무 느리면 재시도·실패로, 빈 �
   assert.equal(shouldAbortRender({ ...o, elapsedMs: 26000, samples: 1 }), true);
   assert.equal(shouldAbortRender({ ...o, elapsedMs: 26000, samples: 10 }), false);
   assert.equal(shouldAbortRender({ ...o, elapsedMs: 90000, samples: 18 }), true);
+  assert.equal(shouldRetryEarly({ samples: 10, rateStartSamples: 2, rateElapsedMs: 16000, elapsedMs: 20000, budgetMs: 170000, minSamples: 160, reserveMs: 10000 }), true);
+  assert.equal(shouldRetryEarly({ samples: 80, rateStartSamples: 2, rateElapsedMs: 16000, elapsedMs: 20000, budgetMs: 170000, minSamples: 160, reserveMs: 10000 }), false);
   assert.equal(shouldAbortRender({ ...o, elapsedMs: 90000, samples: 30 }), false);
   assert.equal(isBlankImage({ whiteRatio: 0.99, stddev: 1 }), true);
   assert.equal(isBlankImage({ whiteRatio: 0.95, stddev: 20 }), false); // 흰 벽 방
@@ -222,8 +224,8 @@ t('shouldAbortRender/isBlankImage: 너무 느리면 재시도·실패로, 빈 �
 });
 
 t('denoisePlan: 샘플이 적을수록 세게 다듬는다', () => {
-  assert.ok(denoisePlan(40).rangeSigma > denoisePlan(128).rangeSigma);
-  assert.ok(denoisePlan(144).rangeSigma > RENDER_PLAN.denoise);
+  assert.ok(denoisePlan(40).rangeSigma > denoisePlan(256).rangeSigma);
+  assert.ok(denoisePlan(256).rangeSigma > RENDER_PLAN.denoise);
   assert.ok(RENDER_PLAN.denoise <= 26, '색 허용폭이 넓으면 가구 경계가 섞여요');
   assert.equal(denoisePlan(999).rangeSigma, RENDER_PLAN.denoise);
 });
