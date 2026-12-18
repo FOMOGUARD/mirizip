@@ -1618,7 +1618,7 @@ function selLabel() {
   const el = $('fInfo'), f = selF; if (!el || !f) return;
   const bad = f.bad && f.bad.length;
   el.textContent = ''; const b = document.createElement('b'), sz = document.createElement('span'), st = document.createElement('span');
-  b.textContent = f.name; sz.className = 'sz'; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요';
+  b.textContent = f.name; b.title = f.name; sz.className = 'sz'; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요'; st.title = st.textContent;
   el.append(b, sz, st); el.className = 'finfo ' + (bad ? 'bad' : 'ok');
 }
 function paintF(f) {
@@ -1710,8 +1710,11 @@ function refreshF() {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
     if (selF.lock) { w.textContent = '📌 고정돼 있어요. 옮기거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
-    $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정'; $('fPin').textContent = selF.lock ? '📌 풀기' : '📌 고정';
-    $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
+    $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
+    $('fPinLab').textContent = selF.lock ? '풀기' : '고정';
+    $('fPin').title = selF.lock ? '고정 풀기' : '고정';
+    $('fPin').setAttribute('aria-label', selF.lock ? '고정 풀기' : '고정');
+    $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
     ['fEdit', 'fRot', 'fDel'].forEach(id => $(id).disabled = !!selF.lock);
     $('fSpin').hidden = $('fTrash').hidden = !!selF.lock;
   }
@@ -2539,7 +2542,7 @@ async function openRender() {
   o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><canvas id="renderCv" aria-label="실사 렌더 미리보기" style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"></canvas></div>'
     + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
     + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
-    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 20초 안팎 걸려요.</p>'
+    + '<p style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">화면 캡처가 아니에요. 빛 반사까지 다시 계산해 실제 집 사진처럼 만들어요. 고를 것 없이 자동으로 시작되고 보통 35초 안팎 걸려요.</p>'
     + '<div id="bar" hidden role="progressbar" aria-label="사진 만드는 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;border-radius:99px;background:#171310;overflow:hidden;margin:12px 0 6px"><i id="barFill" style="display:block;height:100%;width:0%;background:#e8a04c;transition:width .3s"></i></div>'
     + '<p id="status" role="status" aria-live="polite" aria-atomic="true" style="font-size:13px;color:#cbbfa9;min-height:20px;margin:0">실사 렌더를 불러오는 중이에요…</p>'
     + '<p id="diag" style="font-size:12px;color:#ffb4a2;min-height:16px;margin:2px 0 0;word-break:break-word"></p>'
