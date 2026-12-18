@@ -946,7 +946,16 @@ function free(x, z, withFurn = true) {
 const orbit = new THREE.OrbitControls(camera, cv);
 orbit.enableDamping = true; orbit.maxPolarAngle = 1.48; orbit.minDistance = 2; orbit.maxDistance = 30;
 orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (집이 위아래로 뜨거나 가라앉지 않아요)
+// 전체 보기 한 손가락 밀기는 지도처럼 시점 위치가 이동해요(회전 아님). 회전은 두 손가락 비틀기,
+// 마우스는 왼쪽 드래그 회전·오른쪽 드래그 이동 그대로예요. 가구 위 한 손가락은 가구 옮기기가 우선해요.
+orbit.touches.ONE = THREE.TOUCH.PAN;
 orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대, 비틀면 회전 (가구 위에서 시작해도 돼요)
+// 한 손가락으로 세게 밀어도 집을 화면 밖으로 잃지 않게, 보는 중심은 집 둘레 2m 안으로만 옮겨요
+function clampOverviewTarget() {
+  const x = Math.max(-FW / 2 - 2, Math.min(FW / 2 + 2, orbit.target.x));
+  const z = Math.max(-FD / 2 - 2, Math.min(FD / 2 + 2, orbit.target.z));
+  if (x !== orbit.target.x || z !== orbit.target.z) { camera.position.x += x - orbit.target.x; camera.position.z += z - orbit.target.z; orbit.target.x = x; orbit.target.z = z; }
+}
 let touched = false;
 cv.addEventListener('pointerdown', () => touched = true, { once: true });
 cv.addEventListener('wheel', () => touched = true, { once: true });
@@ -1029,7 +1038,7 @@ placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>드래그·두 손가락 비틀기</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>오른쪽 드래그·두 손가락 밀기</b> 이동 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: '<b>한 손가락 밀기</b> 이동 · <b>두 손가락 비틀기·마우스 드래그</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1088,13 +1097,13 @@ MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(f
 placeMeas();
 // 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
 if (MOB.matches) try {
-  if (!localStorage.getItem('mirijip-mhint2')) {   // 비틀어 회전이 새로 생겨서, 예전에 본 분께도 한 번만 다시 보여줘요
-    localStorage.setItem('mirijip-mhint2', '1');
+  if (!localStorage.getItem('mirijip-mhint3')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
+    localStorage.setItem('mirijip-mhint3', '1');
     // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
       const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-      mh.textContent = '끌거나 두 손가락 비틀어 돌리기 · 밀어 이동·벌려 확대 · 가구는 눌러 옮기기';
+      mh.textContent = '한 손가락 밀어 이동 · 두 손가락 비틀어 돌리기·벌려 확대 · 가구는 눌러 옮기기';
       view.appendChild(mh);
       const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
       setTimeout(off, 7000); view.addEventListener('pointerdown', off);
@@ -2615,7 +2624,7 @@ function clearView() {
 }
 (function tick() {
   const dt = Math.min(clock.getDelta(), .05);
-  if (mode === 'ov') orbit.update(); else step(dt);
+  if (mode === 'ov') { orbit.update(); clampOverviewTarget(); } else step(dt);
   if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); } requestAnimationFrame(tick);
 })();
 })();

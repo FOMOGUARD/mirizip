@@ -1,0 +1,12 @@
+const C=require('../js/confirm-core.js');let f=0;const ok=(c,m)=>{console.log((c?'OK ':'FAIL ')+m);if(!c)f++};
+const rooms=[{name:'거실'},{name:'방 1'},{name:'욕실',guessed:1},{name:'침실1'},{name:'침실1'}];
+const facts=[{areaM2:10,x:1,y:1},{areaM2:null,x:null,y:1},{areaM2:3,x:1,y:1},{areaM2:9,x:1,y:1},{areaM2:8,x:1,y:1}];
+const p=C.problemRooms(rooms,facts,['욕실이 너무 크게 잡혔어요']);
+ok(p.length===4&&!p.some(x=>x.i===0),'정상 방 제외, 문제 4곳');
+ok(p[0].why.length>=2,'이름·넓이 사유');
+ok(C.gate([],[],0).level==='ok','게이트 ok');
+ok(C.gate([],p,1).left===3,'게이트 남은 수');
+ok(C.gate(['집 크기가 벗어나요'],[],0).level==='block','게이트 block');
+ok(C.areaFromDims(3.2,2.5)===8,'치수→넓이');
+ok(C.areaFromDims(0,2)===null,'잘못된 치수 거부');
+process.exit(f?1:0);

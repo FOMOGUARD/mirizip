@@ -17,7 +17,7 @@ const S = {
   tool4: 'add', tool5: 'window', pendingRoom: null, busy: false
 };
 const SECTIONS = ['1', '2', 'A', '3', '4', '5'];
-S.cmp = 'mix'; S.cmpA = .8;
+S.cmp = 'mix'; S.cmpA = .8; S.problems=[]; S.confirmed=new Set(); S.editI=null; S.facts=null;
 const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
 const fmt = v => Math.round(v).toLocaleString('ko-KR');
 const m1 = v => (v / 1000).toFixed(1);
@@ -497,7 +497,7 @@ async function finishAuto() {
   prog(4, 'run'); await tick();
   let ocr = [];
   try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
-  S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r }));
+  S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r })); S.confirmed=new Set(); S.editI=null;
   // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
   { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
   // 진행 표시 개수는 최종 S.opens 기준으로 다시 써요(가짜 문을 뺀 뒤 요약과 어긋나지 않게)
@@ -570,12 +570,53 @@ function assess(house, ms) {
   return { W, H, issues: out };
 }
 
+
+// ---------- 확인 UI: 문제 방만 표시하고 탭해 빠르게 고치기 ----------
+const NAME_CHIPS=['거실','주방/식당','침실1','침실2','침실3','욕실1','욕실2','현관','드레스룸','다용도실','발코니','알파룸'];
+function renderConfirm(){
+  const box=$('confirmBox'); if(!box) return;
+  box.hidden=!S.problems.length;
+  if(!S.problems.length){ $('roomEdit').hidden=true; return; }
+  const left=S.problems.filter(x=>!S.confirmed.has(x.i)).length;
+  $('confirmTitle').textContent=left?`⚠️ 확인할 방 ${left}곳`:'✓ 확인 완료';
+  const chips=$('confirmChips'); chips.innerHTML='';
+  S.problems.forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=(S.confirmed.has(x.i)?'✓ ':'')+S.rooms[x.i].name;b.className=S.confirmed.has(x.i)?'done':'';b.setAttribute('aria-pressed',S.editI===x.i);b.onclick=()=>openRoomEdit(x.i);chips.appendChild(b);});
+}
+function openRoomEdit(i){
+  S.editI=i; const r=S.rooms[i], f=S.facts&&S.facts.rooms[i], prob=S.problems.find(x=>x.i===i);
+  $('roomEdit').hidden=false; $('roomEditTitle').textContent=r.name+' 확인'; $('roomEditWhy').textContent=prob?prob.why.join(' · '):'';
+  $('editName').value=/^방\s*\d*$/.test(r.name)?'':r.name;
+  $('editW').value=f&&f.x?(f.x.len/1000).toFixed(2):''; $('editD').value=f&&f.y?(f.y.len/1000).toFixed(2):'';
+  const nc=$('nameChips'); nc.innerHTML='';
+  NAME_CHIPS.forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{$('editName').value=n;};nc.appendChild(b);});
+  editArea(); renderConfirm(); draw();
+  $('roomEdit').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function editArea(){ const a=MirijipConfirm.areaFromDims(+$('editW').value,+$('editD').value); $('editArea').textContent=a?`넓이는 약 ${a.toFixed(2)}㎡로 저장돼요.`:'가로·세로를 넣으면 넓이를 계산해요.'; }
+['editW','editD'].forEach(id=>$(id).addEventListener('input',editArea));
+function finishEdit(save){
+  const i=S.editI; if(i==null) return; const r=S.rooms[i];
+  if(save){
+    const name=$('editName').value.trim(); if(name){r.name=name; r.guessed=false;}
+    const a=MirijipConfirm.areaFromDims(+$('editW').value,+$('editD').value);
+    if(a){r.area=a; r.fromPdf=false; r.ext=0; r.widthMm=Math.round(+$('editW').value*1000);}
+  }
+  S.confirmed.add(i); S.editI=null; $('roomEdit').hidden=true; summarize(); draw();
+}
+$('editSave').onclick=()=>finishEdit(true);
+$('editOk').onclick=()=>finishEdit(false);
+$('confirmAll').onclick=()=>{S.problems.forEach(x=>S.confirmed.add(x.i)); S.editI=null; $('roomEdit').hidden=true; summarize(); draw();};
+
 function summarize() {
   if (!S.A) return;
   let built; try { built = buildHouse(formMeta()); } catch (e) { console.warn(e); }
   const house = built && built.house, ms = (built && built.ms) || [];
   const A = house ? assess(house, ms) : { W: 0, H: 0, issues: ['결과를 확인하지 못했어요.'] };
   S.risky = A.issues.length > 0;
+  try { S.facts = house ? MirijipMeasure.facts(house, ms.length ? ms : undefined) : null; } catch(e){ S.facts=null; }
+  S.problems = window.MirijipConfirm ? MirijipConfirm.problemRooms(S.rooms, S.facts && S.facts.rooms, A.issues) : [];
+  S.gate = window.MirijipConfirm ? MirijipConfirm.gate(A.issues, S.problems, S.problems.filter(x=>S.confirmed.has(x.i)).length) : {level:'ok'};
+  renderConfirm();
   const head = $('sumHead');
   if (S.risky) {
     head.className = 'msg warn'; head.textContent = '인식이 불안한 부분이 있어요. 평면도와 맞는지 꼭 확인해 주세요.';
@@ -585,7 +626,11 @@ function summarize() {
   const rl = $('riskList'); rl.innerHTML = '';
   A.issues.forEach(t => { const li = document.createElement('li'); li.textContent = t; rl.appendChild(li); });
   $('sumRisk').hidden = !S.risky;
+  const left = S.problems.filter(x=>!S.confirmed.has(x.i)).length;
   $('goBtn').hidden = S.risky; $('escape').hidden = !S.risky;
+  $('goBtn').disabled = left>0; $('escGo').disabled = left>0;
+  $('goBtn').textContent = left ? `확인할 방 ${left}곳 남았어요` : '3D로 보기';
+  $('escGo').textContent = left ? `확인할 방 ${left}곳 남았어요` : (S.gate.level==='block' ? '크기가 틀릴 수 있어도 진행하기' : '그래도 3D로 진행하기');
   const n = kd => S.opens.filter(o => o.kind === kd).length;
   // 요약을 그릴 때마다 진행 표시도 같은 개수로 맞춰요(어느 경로로 S.opens가 바뀌어도 두 숫자가 어긋나지 않게)
   prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
@@ -977,9 +1022,11 @@ function draw() {
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const fs = Math.max(14, img.width / 70);
-  S.rooms.forEach(r => {
-    ctx.font = `800 ${fs}px "Noto Sans KR",sans-serif`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = '#2346c8';
-    ctx.strokeText(r.name, r.x, r.y); ctx.fillText(r.name, r.x, r.y);
+  const shown = v==='A' ? S.problems.map(x=>({r:S.rooms[x.i],i:x.i})) : S.rooms.map((r,i)=>({r,i}));
+  shown.forEach(({r,i}) => {
+    if(v==='A'){ ctx.beginPath(); ctx.arc(r.x,r.y,fs*1.15,0,7); ctx.fillStyle=S.confirmed.has(i)?'rgba(35,70,200,.18)':'rgba(230,126,34,.28)'; ctx.fill(); ctx.lineWidth=lw*1.6; ctx.strokeStyle=S.confirmed.has(i)?'#2346c8':'#e67e22'; ctx.stroke(); }
+    ctx.font = `800 ${fs}px "Noto Sans KR",sans-serif`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; ctx.fillStyle = v==='A'&&!S.confirmed.has(i)?'#b85c00':'#2346c8';
+    ctx.strokeText((v==='A'&&S.confirmed.has(i)?'✓ ':'')+r.name, r.x, r.y); ctx.fillText((v==='A'&&S.confirmed.has(i)?'✓ ':'')+r.name, r.x, r.y);
   });
   if (S.pendingRoom) { ctx.fillStyle = '#2346c8'; ctx.beginPath(); ctx.arc(S.pendingRoom[0], S.pendingRoom[1], lw * 3, 0, 7); ctx.fill(); }
 }
@@ -1020,6 +1067,10 @@ cv.addEventListener('pointerup', e => {
     } else if (S.tool5 === 'room' && !d.rect) {
       S.pendingRoom = b; $('roomForm').hidden = false; $('roomName').value = ''; $('roomName').focus(); draw();
     }
+  }
+  else if (v==='A' && S.problems.length) {
+    let best=null,bd=1e18; S.problems.forEach(x=>{const r=S.rooms[x.i],d=Math.hypot(r.x-b[0],r.y-b[1]); if(d<bd){bd=d;best=x.i;}});
+    if(best!=null && bd < Math.max(70, cv.width/12)) openRoomEdit(best); else draw();
   }
   else draw();
 });
