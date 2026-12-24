@@ -210,7 +210,7 @@ const glassTex = canvasTex(256, 256, (x, w, h) => {
 });
 // 1·3인칭에서 창밖으로 보이는 하늘
 skyTex = canvasTex(4, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7fa9d4'); g.addColorStop(.55, '#cfe0ee'); g.addColorStop(1, '#e9eef2'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-const wallTex = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#f8f1e6'; x.fillRect(0, 0, w, h);
+const wallTex = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#f6ead6'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < w; i += 16) { x.fillStyle = 'rgba(190,165,130,.07)'; x.fillRect(i, 0, 5, h); }
   for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(120,95,65,${Math.random() * .035})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [3, 1]);
 const M = {
@@ -2041,8 +2041,8 @@ function buildDollhouse() {
   const living = dollRoom(/거실/), kitchen = dollRoom(/주방|식당/), bed1 = dollRoom(/침실1|안방/), bed2 = dollRoom(/침실2/), alpha = dollRoom(/알파|서재/), entryR = dollRoom(/현관$/);
   if (stage) {
     if (living) { const { cx, cy } = living;
-      dollPlace('rug', cx, cy + 250, 0, { w: 250, d: 180, h: 1, color: '#dfd2bd' });
-      dollPlace('sofa', cx - 650, cy + 250, 90, { w: 215, d: 92, h: 85, color: '#71865f' }); // 세이지 소파, TV 쪽을 봐요
+      dollPlace('rug', cx, cy + 250, 0, { w: 250, d: 180, h: 1, color: '#e3d3b8' });
+      dollPlace('sofa', cx - 650, cy + 250, 90, { w: 215, d: 92, h: 85, color: '#7d9168' }); // 세이지 소파, TV 쪽을 봐요
       dollPlace('coffee', cx + 150, cy + 250, 90, { w: 105, d: 58, h: 38, color: '#b98f62' });
       dollVase(cx + 150, cy + 250, .4);
       dollPlace('tv', cx + 1250, cy + 250, -90, { w: 180, d: 40, h: 45, color: '#c9a77c' });
