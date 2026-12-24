@@ -2032,7 +2032,12 @@ function buildDollhouse() {
   // 미니어처 받침판: 집 모양 아래 크림색 슬래브
   const slab = dollBox(FW + .7, .12, FD + .7, 0, -.07, 0, dollMat(0xf3ead9, .9)); slab.castShadow = false;
   dollBox(FW + .78, .035, FD + .78, 0, -.145, 0, dollMat(0xe4d5bd, .9)).castShadow = false;
+  // 받침판 아래 부드러운 그림자 (심즈처럼 집이 떠 보이지 않게)
+  const slabShadow = new THREE.Mesh(new THREE.PlaneGeometry(FW + 2.4, FD + 2.4),
+    new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, opacity: .55 }));
+  slabShadow.rotation.x = -Math.PI / 2; slabShadow.position.y = -.185; slabShadow.renderOrder = 0; dollG.add(slabShadow);
   const stage = furn.length === 0; dollStageBuilt = stage;
+  [[0, 0]].forEach(() => { const pl = new THREE.PointLight(0xffd9a8, .55, 9, 2); pl.position.set(0, 2.2, 0); dollG.add(pl); });
   const living = dollRoom(/거실/), kitchen = dollRoom(/주방|식당/), bed1 = dollRoom(/침실1|안방/), bed2 = dollRoom(/침실2/), alpha = dollRoom(/알파|서재/), entryR = dollRoom(/현관$/);
   if (stage) {
     if (living) { const { cx, cy } = living;
