@@ -144,3 +144,64 @@ body.season-on .hero{position:relative;padding-top:clamp(58px,6vw,88px)}
 @media(prefers-reduced-motion:reduce){
 .season-deco .tw{animation:none}
 }
+
+/* 2026-12-24 메인 디자인 시안 반영: 크림 배경, 주황 CTA, 초록 포인트 */
+:root{--cream:light-dark(#fff6ec,#241a12);--cream2:light-dark(#fdf1e2,#2a2016);--orange:light-dark(#d9480f,#f0784f);--green:light-dark(#1e7a55,#7fd1a8);--mint:light-dark(#eef7ee,#16241b)}
+.top{background:light-dark(#fff,#1d1712);border-bottom:none}
+.logo-mark{display:inline-flex;width:34px;height:34px;border-radius:9px;background:var(--orange);align-items:center;justify-content:center}
+.logo-mark svg{width:20px;height:20px;fill:#fff}
+.top nav{align-items:center}
+.top nav a{color:var(--ink);font-weight:600}
+.nav-pill{border:1px solid var(--line);border-radius:99px;padding:8px 16px;background:var(--card)}
+.hero{background:var(--cream)}
+.eyebrow{background:none;box-shadow:none;color:var(--green);padding:0;font-size:15px}
+.h1-acc{color:var(--orange)}
+.guide-slot{display:none}
+.bubble{border:none;border-radius:12px;font-size:14px;padding:10px 14px}
+.btn.primary{background:var(--orange);color:#fff}
+.hero-pic{box-shadow:none;border-radius:0;background:transparent}
+.hero-pic img{border-radius:12px}
+.hero-cap{grid-column:2;text-align:center;color:var(--mute);font-size:13px;margin:-8px 0 0}
+.tag.t1{bottom:auto;top:38%}
+.kicker{text-align:center;color:var(--orange);font-weight:800;font-size:14px;margin:0 0 10px}
+.kicker.left{text-align:left}
+.kicker.green{color:var(--green)}
+h2.center{text-align:center}
+.how{background:light-dark(#fff,#1d1712)}
+.steps li{border-top:none;background:var(--cream);border-radius:24px;padding:36px 28px;text-align:center}
+.step-ic{display:inline-flex;color:var(--orange);margin-bottom:18px}
+.step-ic svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.steps h3 b{color:var(--orange);display:inline;font-size:19px;margin:0 6px 0 0}
+.steps p{font-size:15px}
+.kinds{margin:20px auto 0}
+.reco{background:var(--cream)}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:start;max-width:1180px;margin:0 auto}
+.checklist{list-style:none;margin:0;padding:0}
+.checklist li{padding:18px 0 18px 34px;border-bottom:1px solid var(--line);font-weight:700;position:relative}
+.checklist li::before{content:"✓";position:absolute;left:4px;color:var(--green);font-weight:800}
+.feat{background:light-dark(#fff,#1d1712)}
+.feat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:1180px;margin:0 auto}
+.feat-grid article{text-align:center}
+.feat-grid img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:20px;margin-bottom:16px}
+.feat-grid p{color:var(--mute);margin:0;font-size:15px}
+.samples{background:var(--cream)}
+.safety2{background:var(--mint)}
+.safety-items h3{margin-top:22px}
+.safety-items h3:first-child{margin-top:6px}
+.safety-items p{color:var(--mute);margin:0}
+.safety-items a{color:var(--green);font-weight:700}
+.faq{background:light-dark(#fff,#1d1712)}
+.faq-list details{border-bottom:1px solid var(--line);padding:18px 0}
+.faq-list summary{font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;min-height:44px;align-items:center}
+.faq-list summary::after{content:"+";font-size:20px;color:var(--mute)}
+.faq-list details[open] summary::after{content:"−"}
+.faq-list p{color:var(--mute);margin:8px 0 0}
+.final-cta{background:var(--cream);text-align:center}
+.final-cta .btn{margin-top:8px}
+.mine{background:light-dark(#fff,#1d1712)}
+.foot{background:light-dark(#fff,#1d1712)}
+@media(max-width:820px){
+.split,.feat-grid{grid-template-columns:minmax(0,1fr)}
+.hero-cap{grid-column:auto}
+.top nav a:not(.nav-pill){display:none}
+}
