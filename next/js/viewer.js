@@ -1535,7 +1535,7 @@ function buildFurn(f) {
     case 'plant': fcyl(g, Math.min(w, d) * .3, Math.min(w, d) * .24, Math.min(.4, h * .35), 0, Math.min(.4, h * .35) / 2, 0, new THREE.MeshStandardMaterial({ color: 0xe7e2da, roughness: .8 }));
       { const potH = Math.min(.4, h * .35), greens = [0x5f8a58, 0x6f9a63, 0x4e7a4c, 0x7fae72];
         fcyl(g, .025, .035, h - potH, 0, potH + (h - potH) / 2, 0, new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: .9 }), 10);
-        for (let k = 0; k < 9; k++) { const a = k * 2.4, rr = (k % 3) * .13, leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 12, 9),
+        for (let k = 0; k < 16; k++) { const a = k * 2.4, rr = (k % 3) * .13, leaf = new THREE.Mesh(new THREE.SphereGeometry(.5, 12, 9),
           new THREE.MeshStandardMaterial({ color: new THREE.Color(greens[k % 4]).convertSRGBToLinear(), roughness: .95 }));
           leaf.scale.set(w * (.42 + (k % 3) * .1), (h - potH) * .34, d * (.42 + ((k + 1) % 3) * .1));
           leaf.position.set(Math.cos(a) * rr * w, potH + (h - potH) * (.35 + (k % 4) * .17), Math.sin(a) * rr * d);
@@ -2037,7 +2037,7 @@ function buildDollhouse() {
     new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, opacity: .55 }));
   slabShadow.rotation.x = -Math.PI / 2; slabShadow.position.y = -.185; slabShadow.renderOrder = 0; dollG.add(slabShadow);
   const stage = furn.length === 0; dollStageBuilt = stage;
-  [[0, 0]].forEach(() => { const pl = new THREE.PointLight(0xffd9a8, .55, 9, 2); pl.position.set(0, 2.2, 0); dollG.add(pl); });
+  [[0, 0]].forEach(() => { const pl = new THREE.PointLight(0xffc98a, .8, 10, 2); pl.position.set(0, 2.2, 0); dollG.add(pl); });
   const living = dollRoom(/거실/), kitchen = dollRoom(/주방|식당/), bed1 = dollRoom(/침실1|안방/), bed2 = dollRoom(/침실2/), alpha = dollRoom(/알파|서재/), entryR = dollRoom(/현관$/);
   if (stage) {
     if (living) { const { cx, cy } = living;
@@ -2179,7 +2179,7 @@ function syncDollVisual() {
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf || o.userData.swing) o.visible = false; });   // 미니어처: 문짝·열림 표시 숨김 (방문 숨기기 토글 동일 반영)
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
-    sun.color.set(0xffd9a0); sun.intensity = 1.0; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
+    sun.color.set(0xffcf92); sun.intensity = 1.05; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
     renderer.toneMappingExposure = 1.14; ground.material.color.set(0xf0e2c8); M.wallTop.color.set(0xe0cdb0); floorMat.color.set(0xf0d9b4);
   } else {
     dollG.visible = false;
