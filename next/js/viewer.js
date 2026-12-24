@@ -162,6 +162,19 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6
 const sc = Math.max(FW, FD) / 2 + 1; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
+// 환경광: 따뜻한 창빛이 있는 방을 절차적으로 만들어 반사와 간접광으로 써요 (외부 파일 없음)
+try {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xf3e7d3);
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), new THREE.MeshBasicMaterial({ color: 0xfff1d6 }));
+  win.position.set(-8, 5, 4); win.lookAt(0, 1, 0); envScene.add(win);
+  const bounce = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshBasicMaterial({ color: 0xd9c3a3 }));
+  bounce.rotation.x = Math.PI / 2; bounce.position.y = -3; envScene.add(bounce);
+  const skyP = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshBasicMaterial({ color: 0xeaf2f8 }));
+  skyP.rotation.x = Math.PI / 2; skyP.position.y = 9; envScene.add(skyP);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, .04).texture;
+} catch (e) { /* 환경광 실패해도 기존 조명으로 동작해요 */ }
 
 // ---------- 재질 ----------
 function canvasTex(w, h, draw, rep) {
@@ -1356,7 +1369,7 @@ function fcush(g, w, h, d, x, y, z, mat) {
 }
 // 접지 그림자(AO 느낌): 가구 아래 부드러운 어둠을 깔아 바닥에 붙어 보이게
 const CONTACT_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-  const g = x.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(60,45,30,.34)'); g.addColorStop(.7, 'rgba(60,45,30,.16)'); g.addColorStop(1, 'rgba(60,45,30,0)');
+  const g = x.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(58,42,24,.46)'); g.addColorStop(.62, 'rgba(58,42,24,.24)'); g.addColorStop(1, 'rgba(60,45,30,0)');
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; })();
 // 절차적 재질: 외부 파일 없이 캔버스로 만든 천·나무결·러그 무늬 (128~256px, 모바일 부담 적게)
 const FAB_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#f2ede3'; x.fillRect(0, 0, w, h);
@@ -1669,7 +1682,7 @@ function buildFurn(f) {
   // 윤곽선: 밝은 곳에서도 가구 모양이 또렷하게 보이게 겉 모서리에 진한 선을 그려요
   const edgeM = new THREE.LineBasicMaterial({ color: 0x1d1f23, transparent: true, opacity: .22 });
   g.children.slice().forEach(m => { if (m.isMesh && m.geometry.type === 'BoxGeometry' && m.material === main) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), edgeM); e.position.copy(m.position); e.rotation.copy(m.rotation); e.scale.copy(m.scale); g.add(e); } });
-  if (t.m !== 'rug') { const cs = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.18, d * 1.18), new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false })); cs.rotation.x = -Math.PI / 2; cs.position.y = .006; cs.renderOrder = 1; g.add(cs); }
+  if (t.m !== 'rug') { const cs = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.3, d * 1.3), new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false })); cs.rotation.x = -Math.PI / 2; cs.position.y = .006; cs.renderOrder = 1; g.add(cs); }
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
   ring.position.y = .01; ring.renderOrder = 12; ring.visible = false; ring.userData.ring = true; g.add(ring);
@@ -1983,7 +1996,8 @@ function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
   const f = Object.assign({ type, name: t.n, w: t.w, d: t.d, h: t.h, x: xMm, y: yMm, ang }, opt);
   const g = buildFurn(f); g.position.set(wx(xMm), opt.y || 0, wz(yMm)); g.rotation.y = -ang * Math.PI / 180;
   g.traverse(o => { delete o.userData.furn; if (o.userData.ring) o.visible = false; });
-  dollG.add(g); return g;
+  dollG.add(g);
+  return g;
 }
 function dollRoom(re) { const i = rooms.findIndex(r => re.test(r.name)); if (i < 0) return null;
   const r = rooms[i], bb = (meas[i] && meas[i].bbox) || r.rectMm || [r.posMm[0] - 1500, r.posMm[1] - 1500, r.posMm[0] + 1500, r.posMm[1] + 1500];
@@ -2126,7 +2140,7 @@ function syncDollVisual() {
     doorG.children.forEach(o => { if (o.userData.leaf) o.visible = false; });
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
-    sun.color.set(0xffdfae); sun.intensity = 1.08; sun.position.set(-7, 9.5, 7); sun2.intensity = .28; hemi.intensity = .66;
+    sun.color.set(0xffdfae); sun.intensity = .92; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
     renderer.toneMappingExposure = 1.08; ground.material.color.set(0xeadfc9); M.wallTop.color.set(0xdccbb2); floorMat.color.set(0xe9d2ae);
   } else {
     dollG.visible = false;
