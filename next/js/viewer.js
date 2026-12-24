@@ -2163,7 +2163,7 @@ function syncDollVisual() {
     if (dollStageBuilt !== (furn.length === 0)) buildDollhouse();
     dollG.visible = true;
     wallG.scale.y = tallG.scale.y = .34; upper.visible = hung.visible = false;
-    doorG.children.forEach(o => { if (o.userData.leaf) o.visible = false; });
+    doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf || o.userData.swing) o.visible = false; });   // 미니어처: 문짝·열림 표시 숨김 (방문 숨기기 토글 동일 반영)
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
     sun.color.set(0xffdfae); sun.intensity = .92; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
@@ -2171,7 +2171,7 @@ function syncDollVisual() {
   } else {
     dollG.visible = false;
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
-    doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; });
+    doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; if (o.userData.swing) o.visible = doorsOn_; });
     ceil.visible = mode === 'fp' && !low;
     camera.fov = mode === 'fp' ? who.fov : 60; camera.updateProjectionMatrix();
     sun.color.set(0xffe3b8); sun.intensity = mode === 'ov' ? .95 : .3; sun.position.set(-5, 8, 6); sun2.intensity = .32; hemi.intensity = mode === 'ov' ? .72 : .6;
