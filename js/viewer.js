@@ -2129,21 +2129,28 @@ function buildDollhouse() {
     dollBox(.16, .025, .16, wx(kx), 1.1, wz(ky), dollMat(0x9da2a8, .3));
     const [ux, uy] = at(.82, 110); [[0, 0, 0xc98a6b], [.11, .05, 0x8a9a7b]].forEach(([dx, dz, c]) => dollCyl(.04, .035, .09, wx(ux) + dx, .935, wz(uy) + dz, dollMat(c, .5), 18)); // 머그컵
   });
-  // 욕실 디테일: 샤워 유리 파티션·샤워기·수건·매트·작은 화분
+  // 욕실 디테일: 실제 설비(욕조·세면대) 위치 기준으로만 놓아요. 욕조가 있으면 샤워 유리는 빼요.
   rooms.forEach((r, i) => { if (!/욕실|화장실/.test(r.name)) return;
     const bb = (meas[i] && meas[i].bbox) || r.rectMm; if (!bb) return;
     const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
-    dollBox(.85, .012, .5, wx(cx), .012, wz(cy + 250), dollMat(0xe6dcc8, 1));                                // 욕실 매트
-    const glass = dollBox(.012, .68, Math.min(1.1, (bb[3] - bb[1]) / 1000 * .55), wx(bb[2] - 850), .36, wz(bb[1] + 650),
-      new THREE.MeshPhysicalMaterial({ color: 0xcfe0e8, transparent: true, opacity: .32, roughness: .05, depthWrite: false }));
-    glass.renderOrder = 3;
-    dollCyl(.012, .012, .5, wx(bb[2] - 220), .6, wz(bb[1] + 220), M.handle, 10);                             // 샤워기 기둥
-    dollCyl(.09, .11, .025, wx(bb[2] - 330), .86, wz(bb[1] + 330), M.handle, 24);                             // 샤워 헤드
-    dollBox(.5, .02, .02, wx(bb[0] + 450), .62, wz(bb[1] + 90), M.handle);                                    // 수건걸이
-    dollBox(.42, .42, .025, wx(bb[0] + 450), .4, wz(bb[1] + 105), dollMat(0xf3ead9, 1));                      // 수건
-    dollPlant(bb[0] + 300, bb[3] - 300, .45);
-    [[0, 0x8a9a7b], [.09, 0xe6dcc8], [.18, 0xc98a6b]].forEach(([dx, c]) => dollCyl(.032, .032, .16, wx(bb[2] - 420) + dx, .92, wz(bb[1] + 260), dollMat(c, .55), 14)); // 세면용품
-    const mir = dollBox(.55, .42, .025, wx(bb[0] + 650), .52, wz(bb[1] + 95), M.mirror); mir.castShadow = false;   // 거울: 낮은 벽 안에 들어오게
+    const inRoom = f => f.rectMm && f.rectMm[0] >= bb[0] - 300 && f.rectMm[2] <= bb[2] + 300 && f.rectMm[1] >= bb[1] - 300 && f.rectMm[3] <= bb[3] + 300;
+    const tub = fixtures.find(f => f.kind === 'tub' && inRoom(f));
+    const basin = fixtures.find(f => f.kind === 'basin' && inRoom(f));
+    dollBox(.8, .012, .45, wx(cx), .012, wz(cy + 300), dollMat(0xe6dcc8, 1));                                // 욕실 매트
+    if (!tub) {   // 샤워 공간만 있을 때 유리 파티션·샤워기
+      const glass = dollBox(.012, .68, Math.min(1.0, (bb[3] - bb[1]) / 1000 * .5), wx(bb[2] - 800), .36, wz(bb[1] + 600),
+        new THREE.MeshPhysicalMaterial({ color: 0xcfe0e8, transparent: true, opacity: .3, roughness: .05, depthWrite: false }));
+      glass.renderOrder = 3;
+      dollCyl(.012, .012, .5, wx(bb[2] - 220), .6, wz(bb[1] + 220), M.handle, 10);
+      dollCyl(.09, .11, .025, wx(bb[2] - 330), .86, wz(bb[1] + 330), M.handle, 24);
+    }
+    if (basin) {   // 거울·세면용품은 세면대 위에만
+      const bx = (basin.rectMm[0] + basin.rectMm[2]) / 2, by = (basin.rectMm[1] + basin.rectMm[3]) / 2;
+      const horiz = basin.rectMm[2] - basin.rectMm[0] >= basin.rectMm[3] - basin.rectMm[1];
+      const mir = dollBox(horiz ? .5 : .025, .4, horiz ? .025 : .5, wx(bx), .55, wz(by), M.mirror); mir.castShadow = false;
+      [[0, 0x8a9a7b], [.09, 0xe6dcc8]].forEach(([dx, c]) => dollCyl(.03, .03, .14, wx(bx) + dx, .9, wz(by), dollMat(c, .55), 14));
+    }
+    dollBox(.42, .4, .025, wx(bb[0] + 420), .42, wz(bb[3] - 110), dollMat(0xf3ead9, 1));                      // 수건 (출입 쪽 벽)
   });
   // 벽 상단 마감 캡: 낮은 벽 윗면을 원목 톤으로 마감해 미니어처 완성도를 높여요
   walls.forEach(r => { if (Math.min(r[2] - r[0], r[3] - r[1]) < 40) return;
