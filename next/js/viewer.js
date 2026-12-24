@@ -158,7 +158,7 @@ darkQ.addEventListener('change', skyCol);
 const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
 const hemi = new THREE.HemisphereLight(0xfff4e0, 0xcbb59a, .62); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b8, .95); sun.position.set(-5, 8, 6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.00035; sun.shadow.normalBias = .015;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.0002; sun.shadow.normalBias = .03;
 const sc = Math.max(FW, FD) / 2 + 1; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
@@ -450,7 +450,7 @@ function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, ro
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe9dfd0 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -.01; ground.receiveShadow = true; scene.add(ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -.19;   // 받침판 윗면과 겹치면 주변 깜빡임(z-파이팅) ground.receiveShadow = true; scene.add(ground);
 
 // wallG: 벽(벽 낮추기 때 낮아져요), struct: 설비, tallG: 키 큰 붙박이장, hung: 벽에 거는 것(상부장·거울), upper: 문·창 위 벽과 창틀, doorG: 방문
 const struct = new THREE.Group(), upper = new THREE.Group(), wallG = new THREE.Group(), tallG = new THREE.Group(), hung = new THREE.Group(), doorG = new THREE.Group();
@@ -2122,6 +2122,23 @@ function buildDollhouse() {
     [[0, 0x8a9a7b], [.09, 0xe6dcc8], [.18, 0xc98a6b]].forEach(([dx, c]) => dollCyl(.032, .032, .16, wx(bb[2] - 420) + dx, .92, wz(bb[1] + 260), dollMat(c, .55), 14)); // 세면용품
     const mir = dollBox(.62, .72, .025, wx(bb[0] + 650), .72, wz(bb[1] + 95), M.mirror); mir.castShadow = false;
   });
+  // 벽 상단 마감 캡: 낮은 벽 윗면을 원목 톤으로 마감해 미니어처 완성도를 높여요
+  walls.forEach(r => { if (Math.min(r[2] - r[0], r[3] - r[1]) < 40) return;
+    const cap = dollBox((r[2] - r[0]) / 1000 + .016, .022, (r[3] - r[1]) / 1000 + .016,
+      wx((r[0] + r[2]) / 2), H * .34 + .011, wz((r[1] + r[3]) / 2), dollMat(0xe3d0b4, .55));
+    cap.castShadow = false; });
+  // 발코니 유리 난간: 넓은 창 바깥쪽에 유리 패널 + 상단 레일
+  windows.forEach(w => { const r = w.rectMm, horiz = r[2] - r[0] >= r[3] - r[1], L = (horiz ? r[2] - r[0] : r[3] - r[1]) / 1000;
+    if (L < 1.8) return;
+    const outSign = horiz ? (CY > (r[1] + r[3]) / 2 ? -1 : 1) : (CX > (r[0] + r[2]) / 2 ? -1 : 1);
+    const off = ((horiz ? r[3] - r[1] : r[2] - r[0]) / 2 + 60) / 1000;
+    const cxm = wx((r[0] + r[2]) / 2), czm = wz((r[1] + r[3]) / 2);
+    const glass = dollBox(horiz ? L : .012, .42, horiz ? .012 : L,
+      horiz ? cxm : cxm + outSign * off, .24, horiz ? czm + outSign * off : czm,
+      new THREE.MeshPhysicalMaterial({ color: 0xcfe0e8, transparent: true, opacity: .28, roughness: .05, depthWrite: false }));
+    glass.castShadow = false; glass.renderOrder = 3;
+    dollBox(horiz ? L : .035, .03, horiz ? .035 : L,
+      horiz ? cxm : cxm + outSign * off, .465, horiz ? czm + outSign * off : czm, dollMat(0x9da2a8, .35)).castShadow = false; });
   // 넓은 창 속커튼: 낮은 벽 위로 살짝 올라오는 높이까지만
   windows.forEach(w => { const r = w.rectMm, horiz = r[2] - r[0] >= r[3] - r[1], L = (horiz ? r[2] - r[0] : r[3] - r[1]) / 1000;
     if (L < 1.5) return;
