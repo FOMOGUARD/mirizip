@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko" class="v">
-<head><meta name="robots" content="noindex">
+<head>
+<meta name="robots" content="noindex">
 <!-- Google tag (GA4) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-XZ9S5RDKSE"></script>
 <script>
@@ -8,7 +9,7 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
   gtag('config', 'G-XZ9S5RDKSE');
-  // 미리집 주요 행동 세기: mjT('이름', {추가 정보})
+  // 미리쏙 주요 행동 세기: mjT('이름', {추가 정보})
   function mjT(n, p) { try { gtag('event', n, p || {}); } catch (e) { } }
 </script>
 
@@ -17,10 +18,10 @@
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.4/build/index.module.js","three-gpu-pathtracer":"https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js"}}
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>3D 둘러보기 | 미리집</title>
+<title>3D 둘러보기 | 미리쏙</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="미리집">
-<meta property="og:title" content="미리집 | 3D로 우리 집 둘러보기">
+<meta property="og:site_name" content="미리쏙">
+<meta property="og:title" content="미리쏙 | 3D로 우리 집 둘러보기">
 <meta property="og:description" content="링크를 누르면 3D 집이 열려요. 걸어보고, 방 크기를 재고, 가구 배치를 확인해 보세요.">
 <meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -32,12 +33,13 @@
 <link rel="stylesheet" href="css/viewer.css">
 </head>
 <body>
+<div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>
 <div class="app">
   <div class="view" id="view">
     <canvas id="cv" tabindex="0" aria-label="집 3D 모델"></canvas>
     <div class="loading" id="loading">3D 모델을 불러오는 중이에요</div>
     <div class="bar">
-      <a class="tog home" href="./" aria-label="미리집 첫 화면으로">⌂<span class="hl"> 처음으로</span></a>
+      <a class="tog home" href="./" aria-label="미리쏙 첫 화면으로">⌂<span class="hl"> 처음으로</span></a>
       <div class="seg" role="group" aria-label="시점">
         <button id="m-ov" aria-pressed="true">전체 보기</button>
         <button id="m-fp" aria-pressed="false">1인칭</button>
@@ -177,7 +179,7 @@
     </details>
 
     <p class="note" id="note" data-tab="info"></p>
-    <p class="note" data-tab="info">미리집은 LH·건설사와 관계없는 개인 서비스예요. <a href="about.html">이용 안내</a></p>
+    <p class="note" data-tab="info">미리쏙은 LH·건설사와 관계없는 개인 서비스예요. <a href="about.html">이용 안내</a></p>
     </div>
   </aside>
 </div>
