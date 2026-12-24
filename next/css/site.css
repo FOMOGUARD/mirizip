@@ -282,3 +282,6 @@ h2{font-size:28px;margin-bottom:36px}
 .final-cta .btn.big{min-width:0}
 .foot{font-size:13px}
 }
+
+.hero-cap{margin-top:-38px}
+@media(max-width:820px){.hero-cap{margin-top:-28px}}
