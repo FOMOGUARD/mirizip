@@ -969,12 +969,13 @@ orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (
 // 전체 보기 한 손가락 밀기는 지도처럼 시점 위치가 이동해요(회전 아님). 회전은 두 손가락 비틀기,
 // 마우스는 왼쪽 드래그 회전·오른쪽 드래그 이동 그대로예요. 가구 위 한 손가락은 가구 옮기기가 우선해요.
 orbit.touches.ONE = THREE.TOUCH.PAN;
-orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };   // PC: 왼쪽 드래그 이동, 오른쪽 드래그 회전
+orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };   // PC: 왼쪽·오른쪽 드래그 모두 시점 이동 (회전은 Ctrl+드래그)
 window.addEventListener('keydown', e => { if (mode !== 'ov' || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const st = .45, fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x); let mv = null;
-  if (e.key === 'ArrowUp') mv = fwd; else if (e.key === 'ArrowDown') mv = fwd.clone().negate();
-  else if (e.key === 'ArrowRight') mv = right; else if (e.key === 'ArrowLeft') mv = right.clone().negate();
+  const k = e.key.toLowerCase();
+  if (e.key === 'ArrowUp' || k === 'w') mv = fwd; else if (e.key === 'ArrowDown' || k === 's') mv = fwd.clone().negate();
+  else if (e.key === 'ArrowRight' || k === 'd') mv = right; else if (e.key === 'ArrowLeft' || k === 'a') mv = right.clone().negate();
   if (mv) { e.preventDefault(); orbit.target.addScaledVector(mv, st); camera.position.addScaledVector(mv, st); clampOverviewTarget(); } });
 orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대, 비틀면 회전 (가구 위에서 시작해도 돼요)
 // 한 손가락으로 세게 밀어도 집을 화면 밖으로 잃지 않게, 보는 중심은 집 둘레 2m 안으로만 옮겨요
