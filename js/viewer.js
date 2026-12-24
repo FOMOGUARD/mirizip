@@ -2048,7 +2048,7 @@ function buildDollhouse() {
       dollPlace('tv', cx + 1250, cy + 250, -90, { w: 180, d: 40, h: 45, color: '#c9a77c' });
       dollPlace('tvset', cx + 1250, cy + 250, -90, { w: 140, d: 28, h: 92 });
       dollPlace('lamp', cx - 1250, cy - 650, 0, { w: 38, d: 38, h: 155 });
-      dollPlant(cx + 1150, cy - 800, 1.15); dollPlant(cx - 1300, cy + 1050, .9);
+      dollPlant(cx + 1150, cy - 800, 1.35); dollPlant(cx - 1300, cy + 1050, 1.05); dollPlant(cx + 1300, cy + 1150, .8);
       dollPlace('sofa1', cx + 650, cy + 1050, 145, { w: 78, d: 80, h: 82, color: '#e6dcc8' });
       dollBooks(cx + 150, cy - 80, .4, .2); dollThrow(cx - 650, cy - 250, .62, Math.PI / 2, 0xf0e4d2);
       dollPlace('night', cx - 650, cy + 1050, 0, { w: 42, d: 42, h: 52, color: '#c9a77c' }); dollBooks(cx - 650, cy + 1050, .52, .3); dollVase(cx - 650, cy + 1180, .52);
@@ -2179,8 +2179,8 @@ function syncDollVisual() {
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf || o.userData.swing) o.visible = false; });   // 미니어처: 문짝·열림 표시 숨김 (방문 숨기기 토글 동일 반영)
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
-    sun.color.set(0xffdfae); sun.intensity = .92; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
-    renderer.toneMappingExposure = 1.08; ground.material.color.set(0xeadfc9); M.wallTop.color.set(0xdccbb2); floorMat.color.set(0xe9d2ae);
+    sun.color.set(0xffd9a0); sun.intensity = 1.0; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
+    renderer.toneMappingExposure = 1.14; ground.material.color.set(0xf0e2c8); M.wallTop.color.set(0xe0cdb0); floorMat.color.set(0xf0d9b4);
   } else {
     dollG.visible = false;
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
