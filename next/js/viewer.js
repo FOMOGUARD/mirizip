@@ -1411,6 +1411,7 @@ function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const main = new THREE.MeshStandardMaterial({ color: col, roughness: .88, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .8, envMapIntensity: .3 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .7, envMapIntensity: .25 }), metal = M.handle.clone();
   const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX, bumpMap: WOOD_TEX, bumpScale: .5, envMapIntensity: .5 }); // 원목은 분류색(초록 등)이 아니라 나무색으로
+  const appl = new THREE.MeshPhysicalMaterial({ color: col, roughness: .24, metalness: .08, clearcoat: .5, clearcoatRoughness: .35, envMapIntensity: .85 });   // 가전: 질감 없이 매끈하게
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
   const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
@@ -1564,12 +1565,12 @@ function buildFurn(f) {
         fmesh(g, gs, gs * .75, gs, sd * w * .3, gs * .375, d * .3, new THREE.MeshStandardMaterial({ color: c2, roughness: .8 }));
         fmesh(g, gs * 1.02, gs * .78, gs * .22, sd * w * .3, gs * .39, d * .3, new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: .6 })); });
       break; }
-    case 'fridge': case 'fridge1': case 'fridge4': { fmesh(g, w, h, d, 0, h / 2, 0, main);
+    case 'fridge': case 'fridge1': case 'fridge4': { fmesh(g, w, h, d, 0, h / 2, 0, appl);
       if (t.m === 'fridge') { line(0, h / 2, d / 2 + .002, .006, h - .04); [-1, 1].forEach(k => handleV(k * .04, h * .58, h * .35)); }
       else if (t.m === 'fridge1') { const sp = h * .68; line(0, sp, d / 2 + .002, w - .02, .006); handleV(-w / 2 + .06, sp + .25, .3); handleV(-w / 2 + .06, sp - .25, .3); }
       else { const sp = h * .55; line(0, sp, d / 2 + .002, w - .02, .006); line(0, sp + (h - sp) / 2, d / 2 + .002, .006, h - sp - .04); line(0, sp / 2, d / 2 + .002, w - .02, .006);
         [-1, 1].forEach(k => handleV(k * .04, sp + .3, .3)); handleH(0, sp - .05, w * .5); handleH(0, sp / 2 - .05, w * .5); } break; }
-    case 'chest': fmesh(g, w, h - .04, d, 0, (h - .04) / 2, 0, main); fmesh(g, w, .04, d, 0, h - .02, 0, main); line(0, h * .6, d / 2 + .002, w - .04, .006); handleH(0, h - .08, w * .4); break;
+    case 'chest': fmesh(g, w, h - .04, d, 0, (h - .04) / 2, 0, appl); fmesh(g, w, .04, d, 0, h - .02, 0, appl); line(0, h * .6, d / 2 + .002, w - .04, .006); handleH(0, h - .08, w * .4); break;
     case 'desk': case 'table': { const th = .04; bevelTop(w, d, h, th, woodM);
       fmesh(g, w - .14, .07, .025, 0, h - th - .045, d / 2 - .075, woodD);                // 앞 에이프런
       fmesh(g, w - .14, .07, .025, 0, h - th - .045, -d / 2 + .075, woodD);
@@ -1614,11 +1615,11 @@ function buildFurn(f) {
       [-1, 1].forEach(k => { fmesh(g, .03, .17, .03, k * (w / 2 - .045), sh + .1, -d * .05, dark);
         fcush(g, .065, .035, d * .42, k * (w / 2 - .045), sh + .2, 0, mainD); });         // 팔걸이
       break; }
-    case 'washer': case 'topload': { fmesh(g, w, h, d, 0, h / 2, 0, main);
+    case 'washer': case 'topload': { fmesh(g, w, h, d, 0, h / 2, 0, appl);
       if (t.m === 'washer') { fcyl(g, Math.min(w, h) * .3, Math.min(w, h) * .3, .03, 0, h * .45, d / 2 + .015, glassM, 32).rotation.x = Math.PI / 2; fmesh(g, w * .9, .08, .01, 0, h - .07, d / 2 + .005, dark); }
-      else { fmesh(g, w * .8, .01, d * .6, 0, h + .005, d * .08, glassM); fmesh(g, w, .14, .08, 0, h + .07, -d / 2 + .04, main); } break; }
-    case 'styler': fmesh(g, w, h, d, 0, h / 2, 0, main); fmesh(g, w - .04, h - .08, .01, 0, h / 2, d / 2 + .005, glassM); handleV(w / 2 - .05, h * .55, .4); break;
-    case 'aircon': fmesh(g, w, h, d, 0, h / 2, 0, main); fmesh(g, w * .8, h * .25, .01, 0, h * .78, d / 2 + .005, dark); fcyl(g, w * .3, w * .3, .01, 0, h * .45, d / 2 + .005, dark).rotation.x = Math.PI / 2; break;
+      else { fmesh(g, w * .8, .01, d * .6, 0, h + .005, d * .08, glassM); fmesh(g, w, .14, .08, 0, h + .07, -d / 2 + .04, appl); } break; }
+    case 'styler': fmesh(g, w, h, d, 0, h / 2, 0, appl); fmesh(g, w - .04, h - .08, .01, 0, h / 2, d / 2 + .005, glassM); handleV(w / 2 - .05, h * .55, .4); break;
+    case 'aircon': fmesh(g, w, h, d, 0, h / 2, 0, appl); fmesh(g, w * .8, h * .25, .01, 0, h * .78, d / 2 + .005, dark); fcyl(g, w * .3, w * .3, .01, 0, h * .45, d / 2 + .005, dark).rotation.x = Math.PI / 2; break;
     case 'hanger': [-1, 1].forEach(k => { fmesh(g, .03, h, .03, k * (w / 2 - .015), h / 2, 0, main); fmesh(g, .03, .03, d, k * (w / 2 - .015), .015, 0, main); });
       fmesh(g, w, .025, .025, 0, h - .05, 0, main); fmesh(g, w, .02, d, 0, .25, 0, main);
       for (let k = 0; k < Math.round(w / .12); k++) fmesh(g, .015, h * .5, d * .8, -w / 2 + .1 + k * .12, h * .62, 0, new THREE.MeshStandardMaterial({ color: [0xc9d3de, 0xe2d6c4, 0x8a8f99, 0xf2efe9][k % 4], roughness: .95 })); break;
@@ -3221,7 +3222,9 @@ function clearView() {
 }
 (function tick() {
   const dt = Math.min(clock.getDelta(), .05);
-  if (mode === 'ov') { orbit.update(); clampOverviewTarget(); } else step(dt);
+  if (mode === 'ov') { orbit.update(); clampOverviewTarget();
+    const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
+    if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } } else step(dt);
   if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); } requestAnimationFrame(tick);
 })();
 })();
