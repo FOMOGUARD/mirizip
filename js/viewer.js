@@ -214,24 +214,24 @@ const wallTex = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#f8f1e6'; x.fi
   for (let i = 0; i < w; i += 16) { x.fillStyle = 'rgba(190,165,130,.07)'; x.fillRect(i, 0, 5, h); }
   for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(120,95,65,${Math.random() * .035})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, [3, 1]);
 const M = {
-  wall: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, bumpMap: wallTex, bumpScale: .6, roughness: .94, envMapIntensity: .35 }),
   wallTop: new THREE.MeshBasicMaterial({ color: 0x2b2d31 }),
   base: new THREE.MeshStandardMaterial({ color: 0xe8ddcb, roughness: .6 }),
   frame: new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: .4 }),
-  alu: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: .35, metalness: .6 }),
+  alu: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: .3, metalness: .75, envMapIntensity: 1.1 }),
   glass: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: glassTex, transparent: true, opacity: .3, roughness: .03, metalness: .2, envMap: skyEnv, envMapIntensity: 1.1, depthWrite: false }),
   white: new THREE.MeshStandardMaterial({ color: 0xfcfcfb, roughness: .18 }),
-  porcelain: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .12 }),
-  cab: new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: .55 }),
+  porcelain: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .1, envMapIntensity: 1.0 }),
+  cab: new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: .5, envMapIntensity: .45 }),
   cabDoor: new THREE.MeshStandardMaterial({ color: 0xf7f5f1, roughness: .45 }),
-  wood: new THREE.MeshStandardMaterial({ color: 0xd9c8ad, roughness: .65 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xd9c8ad, roughness: .58, envMapIntensity: .4 }),
   woodDoor: new THREE.MeshStandardMaterial({ color: 0xe3d5bf, roughness: .6 }),
   handle: new THREE.MeshStandardMaterial({ color: 0x9da2a8, roughness: .3, metalness: .8 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: .8 }),
   shaft: new THREE.MeshStandardMaterial({ color: 0xe9e7e2, roughness: .95 }),
   water: new THREE.MeshStandardMaterial({ color: 0xd7e6ee, roughness: .05, transparent: true, opacity: .75 }),
   mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, map: mirrorTex, roughness: .05, metalness: .1, emissive: 0x2c3438, emissiveIntensity: .4 }),
-  tile: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileTex, roughness: .3 }),
+  tile: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileTex, bumpMap: tileTex, bumpScale: 1.4, roughness: .22, envMapIntensity: .8 }),
   door: new THREE.MeshStandardMaterial({ color: 0x7b6a58, roughness: .7 }),
   sill: new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: .3 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0xd3bf9f, roughness: .55 }),   // 방문: 벽(흰색)과 구분되게 연한 나무색
@@ -242,7 +242,7 @@ const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
 
 // ---------- 바닥: 평면도 색을 보고 나무 마루·타일로 다시 그려요 (글씨와 점선은 지워져요) ----------
-const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: .38, metalness: .02 });
+const floorMat = new THREE.MeshPhysicalMaterial({ color: 0xeeeeee, roughness: .34, metalness: 0, clearcoat: .28, clearcoatRoughness: .5, envMapIntensity: .55 });
 let floorTex = null; const topMats = [];
 const img = new Image();
 img.onload = () => {
@@ -1409,8 +1409,8 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
 }, [1, 1]);
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
-  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .85, map: FAB_TEX }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX }), metal = M.handle.clone();
-  const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX }); // 원목은 분류색(초록 등)이 아니라 나무색으로
+  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .88, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .8, envMapIntensity: .3 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .7, envMapIntensity: .25 }), metal = M.handle.clone();
+  const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX, bumpMap: WOOD_TEX, bumpScale: .5, envMapIntensity: .5 }); // 원목은 분류색(초록 등)이 아니라 나무색으로
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
   const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
   const glassM = new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: .1, metalness: .3, transparent: true, opacity: .8 });
@@ -1450,7 +1450,7 @@ function buildFurn(f) {
     for (let k = 0; k < np; k++) { const px = np === 1 ? 0 : (k ? 1 : -1) * w * .24, py = fh + mt + .04, pz = -d / 2 + hb + .27;
       const pil = fcush(g, pw, .14, Math.min(.44, d * .22), px, py, pz, soft); pil.rotation.x = -.14;
       const fl = fcush(g, pw + .035, .035, Math.min(.47, d * .235), px, py - .045, pz + .01, shade(soft, -.05)); fl.rotation.x = -.14; } // 베개 플랜지
-    const duvet = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX });
+    const duvet = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .98, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .9, envMapIntensity: .22 });
     fcush(g, w - .02, .1, d * .58, 0, Math.min(fh + mt + .045, h - .055), d * .17, duvet);                   // 이불
     fcush(g, w - .04, .055, d * .17, 0, Math.min(fh + mt + .085, h - .03), -d * .055, shade(duvet, .03));   // 이불 접힌 단
     for (let k = 1; k < 4; k++) pipeZ(d * .5, -w / 2 + w * k / 4, fh + mt + .092, d * .18, shade(duvet, -.12), .005); // 이불 퀼팅선
