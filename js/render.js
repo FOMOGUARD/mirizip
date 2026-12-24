@@ -1,4 +1,4 @@
-// 미리집 실사 렌더 분리 모듈 (render.html 전용)
+// 미리쏙 실사 렌더 분리 모듈 (render.html 전용)
 // - 본체 viewer(three r147 전역 스크립트)와 버전이 달라 같은 페이지에서 three 0.163 모듈로 따로 돈다.
 // - viewer가 메모리로 직접 넘긴 장면 JSON(scene.toJSON) + 카메라를 받아, 가구 크기·배치 그대로
 //   패스 트레이싱으로 빛만 다시 계산한다. AI 보정 없음.
@@ -124,7 +124,7 @@ loadPayloadFromMailbox();
 setTimeout(() => {
   if (!payload && !inline && !inParent && !jobToken) {
     demo = true;
-    showIdle('데모 장면이에요. 실기기에서 속도를 재 보세요. (미리집 화면에서 열면 지금 집이 나와요)');
+    showIdle('데모 장면이에요. 실기기에서 속도를 재 보세요. (미리쏙 화면에서 열면 지금 집이 나와요)');
     focusBtn(startBtn);
     // QA용: render.html?auto=1&w=640&q=fast 로 열면 데모 렌더를 바로 시작해요.
     const qp = new URLSearchParams(location.search);
@@ -155,7 +155,7 @@ fastBtn.onclick = () => {
   stopRender();
   state = createRenderState();
   if (inParent) post({ type: 'mirijip-render-fallback', reason: 'user-chose-fast' });
-  else showIdle('데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.');
+  else showIdle('데모에서는 빠른 사진 저장이 없어요. 미리쏙 화면에서 열어 주세요.');
 };
 cancelBtn.onclick = () => {
   retryArmed = false; pendingRetry = false; clearTimeout(retryTimer);
@@ -1026,7 +1026,7 @@ saveBtn.onclick = async () => {
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(cv, 0, 0, outW, outH);
     const meta = (payload && payload.meta) || {};
-    const title = meta.title || '미리집';
+    const title = meta.title || '미리쏙';
     g.fillStyle = '#3a2f26';
     g.font = `600 ${Math.round(bar * 0.38)}px system-ui, sans-serif`;
     g.textBaseline = 'middle';
@@ -1034,7 +1034,7 @@ saveBtn.onclick = async () => {
     g.fillStyle = '#a08b74';
     g.textAlign = 'right';
     g.font = `${Math.round(bar * 0.3)}px system-ui, sans-serif`;
-    g.fillText('미리집', outW - Math.round(bar * 0.35), outH + bar / 2);
+    g.fillText('미리쏙', outW - Math.round(bar * 0.35), outH + bar / 2);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     if (!blob) throw new Error('toBlob failed');
     const fname = safeFileName(title);

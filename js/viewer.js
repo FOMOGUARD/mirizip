@@ -1,4 +1,4 @@
-// 미리집 3D 뷰어: house.json 하나를 읽어 3D 집을 만들고 둘러보기·측정을 제공해요.
+// 미리쏙 3D 뷰어: house.json 하나를 읽어 3D 집을 만들고 둘러보기·측정을 제공해요.
 // 주소 예: viewer.html?house=samples/goyang-55a
 (async () => {
 const $ = id => document.getElementById(id);
@@ -54,7 +54,7 @@ const house0 = JSON.parse(JSON.stringify(house));
 if (typeof mjT === 'function') mjT('house_view', { kind: shared ? 'link' : localId ? 'mine' : 'sample', house: localId ? 'mine' : base });   // 불러온 그대로의 집 (치수 고치기·되돌리기에 써요)
 // ---------- 옆 패널 ----------
 if (shared) { const b = $('sharedNote'); b.hidden = false; b.textContent = '링크로 받은 집이에요' + (shared.n ? ` · '${String(shared.n).slice(0, 30)}' 배치` : '') + '. 여기서 가구를 옮겨도 보낸 사람의 배치는 바뀌지 않고, 이 기기에만 저장돼요.'; }
-document.title = house.name + ' 3D 둘러보기 | 미리집';
+document.title = house.name + ' 3D 둘러보기 | 미리쏙';
 $('title').textContent = house.name + ' 3D 둘러보기';
 $('src').textContent = [house.complex, house.source].filter(Boolean).join(', ') + (house.source ? '(으)로 만든 모델이에요.' : '');
 if (house.exclusiveAreaM2) {
@@ -2813,7 +2813,7 @@ async function makeRasterPhoto() {
     g.fillStyle = '#3a2f26'; g.font = '600 36px system-ui, sans-serif'; g.textBaseline = 'middle';
     g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, 34, PHOTO_PLAN.outH + bar / 2);
     g.fillStyle = '#a08b74'; g.textAlign = 'right'; g.font = '30px system-ui, sans-serif';
-    g.fillText('미리집', PHOTO_PLAN.outW - 34, PHOTO_PLAN.outH + bar / 2);
+    g.fillText('미리쏙', PHOTO_PLAN.outW - 34, PHOTO_PLAN.outH + bar / 2);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     if (!blob) throw new Error('photo blob');
     return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0) };
@@ -3100,7 +3100,7 @@ $('sendBtn').onclick = async () => {
     else url += '?house=' + encodeURIComponent(base).replace(/%2F/g, '/');
     url += '#d=' + await packLink(payload);
     let done = false;
-    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리집', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
+    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
     lMsg((done ? '보내기 창을 열었어요.' : kakaoOn ? '링크를 복사했어요. 카카오톡 대화방이나 문자에 붙여넣어 보내세요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
     $('linkOut').value = url; $('linkOut').hidden = false;

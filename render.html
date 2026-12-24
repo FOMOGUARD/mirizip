@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>실사 사진으로 저장하기 | 미리집</title>
+<title>실사 사진으로 저장하기 | 미리쏙</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; background: #171310; color: #fffaf1; }
@@ -70,7 +70,7 @@
       if (!signal('mirijip-render-closed')) status.textContent = '닫을 창이 없어요. 탭을 닫아 주세요.';
     };
     document.getElementById('fastBtn').onclick = function () {
-      if (!signal('mirijip-render-fallback', { reason: 'user-chose-fast' })) status.textContent = '데모에서는 빠른 사진 저장이 없어요. 미리집 화면에서 열어 주세요.';
+      if (!signal('mirijip-render-fallback', { reason: 'user-chose-fast' })) status.textContent = '데모에서는 빠른 사진 저장이 없어요. 미리쏙 화면에서 열어 주세요.';
     };
   })();
   // CDN 모듈 로딩이 실패하면 화면이 멈춘 것처럼 보이지 않게 안내하고, 부모가 있으면 폴백을 요청한다.
