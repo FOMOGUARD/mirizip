@@ -1471,10 +1471,10 @@ function buildFurn(f) {
       if (h > top + .1) { fmesh(g, w * .6, h - top - .05, .03, 0, top + (h - top) / 2, -d / 2 + .03, main); fmesh(g, w * .55, h - top - .1, .01, 0, top + (h - top) / 2, -d / 2 + .05, M.mirror); } break; }
     case 'sofa': { const sh = Math.min(.45, h * .5), arm = Math.min(.2, w * .12), bd = Math.min(.25, d * .3), ah = Math.min(h, sh + .2), legH = .09;
       taperLegs(legH, .08, woodD);
-      fmesh(g, w, sh * .55, d, 0, legH + sh * .275, 0, main);                            // 베이스
+      fcush(g, w, sh * .55, d, 0, legH + sh * .275, 0, main);                            // 베이스(둥근 모서리)
       pipeX(w - arm * 2 - .04, 0, legH + sh * .55 - .01, d / 2 - .012, seamM, .006);     // 베이스 앞 이음새
-      fmesh(g, w, h - legH, bd, 0, legH + (h - legH) / 2, -d / 2 + bd / 2, main);        // 등받이 프레임
-      [-1, 1].forEach(k => { fmesh(g, arm, ah - legH, d, k * (w / 2 - arm / 2), legH + (ah - legH) / 2, 0, main);
+      fcush(g, w, h - legH, bd, 0, legH + (h - legH) / 2, -d / 2 + bd / 2, main);        // 등받이 프레임(둥근 모서리)
+      [-1, 1].forEach(k => { fcush(g, arm, ah - legH, d, k * (w / 2 - arm / 2), legH + (ah - legH) / 2, 0, main);
         const roll = fcyl(g, arm * .42, arm * .42, d - .04, k * (w / 2 - arm / 2), ah, 0, mainL, 18); roll.rotation.x = Math.PI / 2;
         fcush(g, arm - .03, ah - legH - .16, .035, k * (w / 2 - arm / 2), legH + (ah - legH) / 2 - .02, d / 2 - .018, mainD); // 팔걸이 앞 패널
         pipeZ(d - .1, k * (w / 2 - .012), ah - .045, 0, seamM, .005); });                // 팔걸이 옆 파이핑
