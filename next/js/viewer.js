@@ -969,6 +969,13 @@ orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (
 // 전체 보기 한 손가락 밀기는 지도처럼 시점 위치가 이동해요(회전 아님). 회전은 두 손가락 비틀기,
 // 마우스는 왼쪽 드래그 회전·오른쪽 드래그 이동 그대로예요. 가구 위 한 손가락은 가구 옮기기가 우선해요.
 orbit.touches.ONE = THREE.TOUCH.PAN;
+orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };   // PC: 왼쪽 드래그 이동, 오른쪽 드래그 회전
+window.addEventListener('keydown', e => { if (mode !== 'ov' || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const st = .45, fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x); let mv = null;
+  if (e.key === 'ArrowUp') mv = fwd; else if (e.key === 'ArrowDown') mv = fwd.clone().negate();
+  else if (e.key === 'ArrowRight') mv = right; else if (e.key === 'ArrowLeft') mv = right.clone().negate();
+  if (mv) { e.preventDefault(); orbit.target.addScaledVector(mv, st); camera.position.addScaledVector(mv, st); clampOverviewTarget(); } });
 orbit.touches.TWO = null;   // 두 손가락은 아래 전용 처리로 맡겨요: 함께 밀면 이동, 벌리고 오므리면 확대, 비틀면 회전 (가구 위에서 시작해도 돼요)
 // 한 손가락으로 세게 밀어도 집을 화면 밖으로 잃지 않게, 보는 중심은 집 둘레 2m 안으로만 옮겨요
 function clampOverviewTarget() {
@@ -2112,16 +2119,16 @@ function buildDollhouse() {
     const bb = (meas[i] && meas[i].bbox) || r.rectMm; if (!bb) return;
     const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
     dollBox(.85, .012, .5, wx(cx), .012, wz(cy + 250), dollMat(0xe6dcc8, 1));                                // 욕실 매트
-    const glass = dollBox(.012, 1.05, Math.min(1.1, (bb[3] - bb[1]) / 1000 * .55), wx(bb[2] - 850), .55, wz(bb[1] + 650),
+    const glass = dollBox(.012, .68, Math.min(1.1, (bb[3] - bb[1]) / 1000 * .55), wx(bb[2] - 850), .36, wz(bb[1] + 650),
       new THREE.MeshPhysicalMaterial({ color: 0xcfe0e8, transparent: true, opacity: .32, roughness: .05, depthWrite: false }));
     glass.renderOrder = 3;
-    dollCyl(.012, .012, .75, wx(bb[2] - 220), .95, wz(bb[1] + 220), M.handle, 10);                            // 샤워기 기둥
-    dollCyl(.11, .13, .025, wx(bb[2] - 330), 1.34, wz(bb[1] + 330), M.handle, 24);                            // 샤워 헤드
-    dollBox(.5, .02, .02, wx(bb[0] + 450), .78, wz(bb[1] + 90), M.handle);                                    // 수건걸이
-    dollBox(.42, .5, .025, wx(bb[0] + 450), .52, wz(bb[1] + 105), dollMat(0xf3ead9, 1));                      // 수건
+    dollCyl(.012, .012, .5, wx(bb[2] - 220), .6, wz(bb[1] + 220), M.handle, 10);                             // 샤워기 기둥
+    dollCyl(.09, .11, .025, wx(bb[2] - 330), .86, wz(bb[1] + 330), M.handle, 24);                             // 샤워 헤드
+    dollBox(.5, .02, .02, wx(bb[0] + 450), .62, wz(bb[1] + 90), M.handle);                                    // 수건걸이
+    dollBox(.42, .42, .025, wx(bb[0] + 450), .4, wz(bb[1] + 105), dollMat(0xf3ead9, 1));                      // 수건
     dollPlant(bb[0] + 300, bb[3] - 300, .45);
     [[0, 0x8a9a7b], [.09, 0xe6dcc8], [.18, 0xc98a6b]].forEach(([dx, c]) => dollCyl(.032, .032, .16, wx(bb[2] - 420) + dx, .92, wz(bb[1] + 260), dollMat(c, .55), 14)); // 세면용품
-    const mir = dollBox(.62, .72, .025, wx(bb[0] + 650), .72, wz(bb[1] + 95), M.mirror); mir.castShadow = false;
+    const mir = dollBox(.55, .42, .025, wx(bb[0] + 650), .52, wz(bb[1] + 95), M.mirror); mir.castShadow = false;   // 거울: 낮은 벽 안에 들어오게
   });
   // 벽 상단 마감 캡: 낮은 벽 윗면을 원목 톤으로 마감해 미니어처 완성도를 높여요
   walls.forEach(r => { if (Math.min(r[2] - r[0], r[3] - r[1]) < 40) return;
