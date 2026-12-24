@@ -2054,6 +2054,9 @@ function buildDollhouse() {
       dollPlace('night', cx - 650, cy + 1050, 0, { w: 42, d: 42, h: 52, color: '#c9a77c' }); dollBooks(cx - 650, cy + 1050, .52, .3); dollVase(cx - 650, cy + 1180, .52);
       dollPlace('art', living.bb[2] - 500, cy - 900, -90, { w: 60, d: 6, h: 80 });
       dollPlace('art', living.bb[0] + 500, cy - 900, 90, { w: 70, d: 6, h: 95 });
+      dollBox(.55, .14, .55, wx(cx + 250), .07, wz(cy + 950), dollMat(0xd9b48f, 1), .3);
+      dollBox(.5, .13, .5, wx(cx - 350), .065, wz(cy + 1000), dollMat(0xa9b87a, 1), -.2);
+      dollBooks(cx + 1250, cy - 350, .46, .1); dollVase(cx + 1250, cy + 850, .46);
     }
     if (kitchen) { const { cx, cy } = kitchen;
       dollPlace('table', cx + 250, cy + 250, 0, { w: 150, d: 85, h: 73, color: '#c9a77c' });
@@ -2064,6 +2067,8 @@ function buildDollhouse() {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12),
           new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffc98a, emissiveIntensity: 1.6, roughness: .4 }));
         bulb.position.set(wx(cx + dx), 1.28, wz(cy + 250)); dollG.add(bulb); }); dollBooks(cx + 650, cy + 250, .74, -.15);
+      [[-450, -50], [250, -50], [950, -50], [-450, 550], [250, 550], [950, 550]].forEach(([dx, dy]) =>
+        dollCyl(.11, .11, .012, wx(cx + dx), .745, wz(cy + dy), dollMat(0xfbfaf7, .3), 24));
       dollPlace('fridge4', kitchen.bb[0] + 650, kitchen.bb[1] + 650, 0, { h: 172, color: '#d8dde2' });
     }
     if (bed1) { const { cx, cy } = bed1;
@@ -2074,6 +2079,8 @@ function buildDollhouse() {
       dollPlace('lamp', cx + 1050, cy - 650, 0, { w: 28, d: 28, h: 48, y: .5 });
       dollPlant(bed1.bb[2] - 450, bed1.bb[3] - 450, .95); dollBooks(cx - 1050, cy - 500, .52); dollThrow(cx, cy + 850, .58, 0, 0xdde3d2);
       dollPlace('art', bed1.bb[0] + 500, cy - 700, 90, { w: 55, d: 6, h: 75 }); dollVase(cx + 1050, cy - 780, .52);
+      dollBox(1.15, .32, .38, wx(cx), .16, wz(cy + 1250), dollMat(0xe6dcc8, .95));
+      dollBox(.42, .12, .3, wx(cx - 300), .38, wz(cy + 1250), dollMat(0xc98a6b, 1), .15);
     }
     if (bed2) { const { cx, cy } = bed2;
       dollPlace('rug', cx, cy + 450, 0, { w: 160, d: 150, h: 1, color: '#f0e4d2' });
@@ -2088,6 +2095,8 @@ function buildDollhouse() {
       dollPlace('office', cx - 550, cy, 0, { color: '#7a7f8c' });
       dollPlace('shelf', alpha.bb[2] - 350, cy - 450, -90, { w: 90, d: 30, h: 150 });
       dollPlant(alpha.bb[0] + 420, alpha.bb[3] - 420, .9);
+      dollBooks(cx - 550, cy - 600, .74); dollBox(.34, .24, .34, wx(cx + 250), .12, wz(cy + 650), dollMat(0xd95f4b, .8), .2);
+      dollBox(.3, .2, .3, wx(cx + 600), .1, wz(cy + 500), dollMat(0x8a9a7b, .8), -.15);
     }
   } else {
     // 이미 배치한 집: 모서리 소품만 살짝
