@@ -285,3 +285,7 @@ h2{font-size:28px;margin-bottom:36px}
 
 .hero-cap{margin-top:-38px}
 @media(max-width:820px){.hero-cap{margin-top:-28px}}
+
+body.season-on .hero{padding-top:84px}
+.season-garland,.season-tree{display:none!important}
+@media(max-width:820px){body.season-on .hero{padding-top:52px}}

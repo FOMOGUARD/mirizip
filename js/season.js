@@ -49,25 +49,48 @@ const MirijipSeason = (() => {
     if (built) return; built = true;
     canvas = document.createElement('canvas'); canvas.className = 'season-snow season-deco'; canvas.setAttribute('aria-hidden', 'true');
     document.body.appendChild(canvas); ctx = canvas.getContext('2d');
-    const hero = document.querySelector('.hero');
-    if (hero) { const g = document.createElement('div'); g.className = 'season-garland season-deco'; g.setAttribute('aria-hidden', 'true'); g.innerHTML = garlandSVG(); hero.prepend(g); }
-    const pic = document.querySelector('.hero-pic');
-    if (pic) { const t = document.createElement('div'); t.className = 'season-tree season-deco'; t.setAttribute('aria-hidden', 'true'); t.innerHTML = treeSVG(); pic.appendChild(t); }
+    // 장식은 눈 내리기만: 가랜드·트리는 시안 구도를 해쳐서 뺐어요
   }
   function sizeSnow() {
     const dpr = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight;
     canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.max(30, Math.min(W < 700 ? 55 : 90, Math.round(W * H / 22000)));   // 휴대폰에서도 가볍게
-    flakes = Array.from({ length: count }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .9 + Math.random() * 2.3, v: 22 + Math.random() * 42, sway: Math.random() * 6.28, a: .45 + Math.random() * .5 }));
+    const count = Math.max(70, Math.min(W < 700 ? 110 : 170, Math.round(W * H / 9000)));
+    flakes = Array.from({ length: count }, () => {
+      const depth = Math.pow(Math.random(), 1.6);            // 0=멀리(작고 느림) 1=가까이(크고 빠름·흐림)
+      return { x: Math.random() * W, y: Math.random() * H, depth,
+        r: .7 + depth * 3.4, v: 16 + depth * 74 + Math.random() * 12,
+        sway: Math.random() * 6.28, swayAmp: 6 + depth * 26, swaySpd: .5 + Math.random() * .9,
+        a: .28 + depth * .62, rot: Math.random() * 6.28, rotV: (Math.random() - .5) * .8 };
+    }).sort((a, b) => a.depth - b.depth);
   }
+  // 부드러운 눈송이 스프라이트(가까운 눈은 초점이 흐리게)
+  const sprite = (() => { const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.85)');
+    gr.addColorStop(.75, 'rgba(240,246,255,.28)'); gr.addColorStop(1, 'rgba(240,246,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c; })();
   function draw(dt, t) {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    const gust = Math.sin(t / 4200) * 14 + Math.sin(t / 1700) * 6;   // 바람이 천천히 세졌다 약해져요
     for (const f of flakes) {
-      if (dt) { f.y += f.v * dt; f.x += Math.sin(t / 900 + f.sway) * 14 * dt; if (f.y > innerHeight + 4) { f.y = -4; f.x = Math.random() * innerWidth; } if (f.x > innerWidth + 4) f.x = -4; if (f.x < -4) f.x = innerWidth + 4; }
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.29);
-      ctx.fillStyle = `rgba(255,255,255,${f.a})`; ctx.fill();
-      ctx.strokeStyle = 'rgba(130,160,195,.35)'; ctx.lineWidth = .6; ctx.stroke();   // 밝은 배경에서도 보이게 옅은 테두리
+      if (dt) {
+        f.y += f.v * dt;
+        f.x += (Math.sin(t / 1000 * f.swaySpd + f.sway) * f.swayAmp + gust * (.3 + f.depth)) * dt;
+        f.rot += f.rotV * dt;
+        if (f.y > innerHeight + 8) { f.y = -8; f.x = Math.random() * innerWidth; }
+        if (f.x > innerWidth + 8) f.x = -8; if (f.x < -8) f.x = innerWidth + 8;
+      }
+      const d = f.r * (2.6 + f.depth * 2.2);   // 가까운 눈일수록 크게 번져요
+      ctx.globalAlpha = f.a * (0.82 + 0.18 * Math.sin(t / 700 + f.sway * 3));
+      ctx.drawImage(sprite, f.x - d / 2, f.y - d / 2, d, d);
+      if (f.depth < .45) {   // 먼 눈은 또렷한 알갱이로
+        ctx.globalAlpha = Math.min(1, f.a + .25);
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * .62, 0, 6.29);
+        ctx.fillStyle = '#fff'; ctx.fill();
+        ctx.strokeStyle = 'rgba(140,165,200,.30)'; ctx.lineWidth = .5; ctx.stroke();
+      }
     }
+    ctx.globalAlpha = 1;
   }
   function startSnow() {
     build(); sizeSnow(); cancelAnimationFrame(raf);
