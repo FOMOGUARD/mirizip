@@ -18,6 +18,20 @@
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D 둘러보기 | 미리쏙</title>
+<script>
+  // 휴대폰이 예전 화면을 최대 10분 저장해 두고 보여줘서, 열 때마다 새 버전이 있는지 확인해요. 있으면 한 번만 새로 열어요.
+  (function () {
+    var t0 = Date.now(), ver = function (h) { var m = h.match(/js\/viewer\.js\?v=([\w-]+)"/); return m && m[1]; };
+    fetch(location.href.split('#')[0], { cache: 'reload' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
+      var now = ver(h), go = function () {
+        var mine = ver(document.documentElement.outerHTML);
+        if (!now || !mine || now === mine || Date.now() - t0 > 6000 || sessionStorage.getItem('mirissok-ver') === now) return;   // 이미 쓰는 중이면 다음에 열 때 바뀌어요
+        sessionStorage.setItem('mirissok-ver', now); location.reload();
+      };
+      document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', go) : go();
+    }).catch(function () { });
+  })();
+</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="미리쏙">
 <meta property="og:title" content="미리쏙 | 3D로 우리 집 둘러보기">
@@ -187,7 +201,7 @@
 <script src="js/store.js"></script>
 <script src="js/measure.js"></script>
 <script src="js/person.js?v=1"></script>
-<script src="js/viewer.js?v=20261229-person1"></script>
+<script src="js/viewer.js?v=20261229-person2"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
