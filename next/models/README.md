@@ -5,3 +5,4 @@
   - oak: https://polyhaven.com/a/white_oak_veneer (Jenelle van Heerden)
   - carpet: https://polyhaven.com/a/poly_wool_herringbone (colormass, Rico Cilliers)
   - CC0 표시가 있는 npm 묶음 `fitout-assets` 1.2.0에서 받았어요. 라이선스: https://polyhaven.com/license
+- `view.jpg`: 사진 창밖 풍경. Poly Haven의 CC0 하늘 사진 'Rooitou Park'(https://polyhaven.com/a/rooitou_park)를 줄이고 좌우로 이어 붙인 것. CC0 표시가 있는 npm 묶음 `@pmndrs/assets` 1.7.0에서 받았어요.
