@@ -176,6 +176,8 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     float y = vRl.y / rlK.w, side = 1. - abs(rn.y), low = 1. - smoothstep(0., .45, y);
     float ao = 1. - rlK.z * (1. - L.a) * mix(1. - smoothstep(.02, .5, y), .75, side) - rlK.z * .22 * side * low * low;
     reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .5);
+    reflectedLight.directDiffuse *= 1. - .56 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
+    reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .7, .44) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
     float up = (vRl.y - .95) * .9;
     reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1., .93, .82) * L.r * rlK.x * (.75 + .25 * rn.y) + vec3(1., .66, .34) * L.g * rlK.y / (1. + up * up * 1.6)) * ao;
   }`);
@@ -2176,15 +2178,16 @@ function bakeIn(fr) {
     for (const [lx, ly, , w] of lamps.concat(kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
   // 벽 칸은 옆 방 칸의 밝기를 이어받아, 경계가 검게 보이지 않게 해요
   for (let t = 0; t < 2; t++) for (const F of [A, B]) { const o = F.slice(); for (let p = 0; p < n; p++) if (wall[p] && !o[p]) { let m = 0; const x = p % W; for (const [d, ok] of [[-1, x > 0], [1, x < W - 1], [-W, p >= W], [W, p < n - W]]) if (ok) m = Math.max(m, o[p + d]); F[p] = m; } }
+  const B0 = new Uint8Array(n);
   // 집 바깥쪽 벽면은 안쪽 불빛이 비치지 않게 고른 밝기로 둬요
-  for (let p = 0; p < n; p++) { const x = p % W; if (out[p] || (wall[p] && (!x || x === W - 1 || p < W || p >= n - W || out[p - 1] || out[p + 1] || out[p - W] || out[p + W]))) { A[p] = .3; B[p] = 0; } }
+  for (let p = 0; p < n; p++) { const x = p % W; if (out[p] || (wall[p] && (!x || x === W - 1 || p < W || p >= n - W || out[p - 1] || out[p + 1] || out[p - W] || out[p + W]))) { A[p] = .3; B[p] = 0; B0[p] = 255; } }
   const blur = (F, rad) => { for (const [st, len, ln, step] of [[W, D, W, 1], [1, W, D, W]]) { const line = new Float32Array(len), dd = st === W ? W : 1; for (let a = 0; a < ln; a++) { const o = a * step; for (let k = 0; k < len; k++) line[k] = F[o + k * dd]; for (let k = 0; k < len; k++) { let v = 0, c = 0; for (let q = -rad; q <= rad; q++) { const u = Math.min(len - 1, Math.max(0, k + q)), w = rad + 1 - Math.abs(q); v += line[u] * w; c += w; } F[o + k * dd] = v / c; } } } };
   // 구석 그늘: 벽과 가구가 차지한 자리를 부드럽게 번지게 해요
   const O = new Float32Array(n); for (let p = 0; p < n; p++) if (wall[p]) O[p] = 1; const solid = (q, k) => cover(q, (p, a) => { O[p] = Math.min(1, O[p] + a * k); });
   fixtures.forEach(f => (f.parts && f.parts.length ? f.parts : [f.rectMm]).forEach(q => solid(q, .8))); stagePut.concat(furn).filter(f => f.h >= 25).forEach(f => partRects(f).forEach(q => solid(q, .7)));
   for (let p = 0; p < n; p++) if (out[p]) O[p] = 0;
   blur(O, 3); for (let p = 0; p < n; p++) if (out[p]) O[p] *= .3; const px = new Uint8Array(n * 4);
-  for (let p = 0; p < n; p++) { px[p * 4] = 255 * Math.sqrt(Math.min(1, A[p] * .5)); px[p * 4 + 1] = 255 * Math.sqrt(Math.min(1, B[p] * .7)); px[p * 4 + 3] = 255 * (1 - Math.min(1, O[p])); }
+  for (let p = 0; p < n; p++) { px[p * 4] = 255 * Math.sqrt(Math.min(1, A[p] * .5)); px[p * 4 + 1] = 255 * Math.sqrt(Math.min(1, B[p] * .7)); px[p * 4 + 2] = B0[p]; px[p * 4 + 3] = 255 * (1 - Math.min(1, O[p])); }
   const t = new THREE.DataTexture(px, W, D, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; if (RL.rlMap.value) RL.rlMap.value.dispose(); RL.rlMap.value = t; RL.rlMin.value.set(wx(fr[0]), wz(fr[1])); RL.rlInv.value.set(1000 / (W * S), 1000 / (D * S));
   // 햇빛만 막는 보이지 않는 천장: 햇살이 창으로만 들어와 바닥에 창 모양이 생겨요
   lightG.children.slice().forEach(o => { lightG.remove(o); if (o.isMesh) o.geometry.dispose(); }); const V = [], I = [];
@@ -2194,11 +2197,13 @@ function bakeIn(fr) {
   lamps.forEach(([x, y, h]) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 })); s.scale.setScalar(.6); s.position.set(wx(x), h - (h > 1.2 ? .22 : .12), wz(y)); lightG.add(s); });
   lightMode();
 }
+// 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
+const WALL_WARM = new THREE.Color().setRGB(1.13, .985, .88), LEAF_WARM = new THREE.Color().setRGB(.76, .61, .46);
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
-  lightG.visible = on; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) return;
-  rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; sun.position.copy(sunDir).multiplyScalar(11);
+  lightG.visible = on; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
+  M.wall.color.copy(WALL_WARM); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36; }
   else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5); }
 }
@@ -2370,7 +2375,7 @@ function buildDollhouse() {
     const [ux, uy] = at(.82, 110); [[0, 0, 0xc98a6b], [.11, .05, 0x8a9a7b]].forEach(([dx, dz, c]) => dollCyl(.04, .035, .09, wx(ux) + dx, .935, wz(uy) + dz, dollMat(c, .5), 18)); // 머그컵
   });
 }
-const DOLL_TOP = new THREE.Color(0xd9cfc4).convertSRGBToLinear();
+const DOLL_TOP = new THREE.Color(0xddcdbd).convertSRGBToLinear();
 const MINI_H = .72;   // 미니어처 벽 높이 비율: 앞쪽 벽이 뒤쪽 방(현관 창고 등)을 가리지 않을 만큼만 낮춰요
 function miniHeight(on) { [upper, hung, doorG].forEach(g => { g.scale.y = on ? MINI_H : 1; }); }
 function winHeads(on) { upper.children.forEach(o => { if (o.userData.winHead) o.visible = on; }); }
