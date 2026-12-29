@@ -37,5 +37,6 @@ eq('토글 선택을 localStorage에 저장', season.includes("localStorage.setI
 eq('움직임 줄이기 존중(JS+CSS)', season.includes('prefers-reduced-motion') && css.includes('@media(prefers-reduced-motion:reduce)'), true);
 eq('눈·가랜드·배너 트리·토글 스타일', ['.season-snow', '.season-garland', '.season-tree', '.season-toggle'].every(k => css.includes(k)), true);
 eq('장식이 클릭을 가리지 않음', (css.match(/pointer-events:none/g) || []).length >= 3, true);
-eq('배너 틀 위에 트리 오버레이(이미지 교체와 무관)', season.includes("querySelector('.hero-pic')"), true);
+eq('메인 그림 위에는 트리·가랜드를 얹지 않음(눈만)', !season.includes("querySelector('.hero-pic')") && css.includes('.season-garland,.season-tree{display:none!important}'), true);
+eq('눈은 글자·그림 뒤에서 내림', /\.season-snow\{z-index:0\}/.test(css), true);
 console.log(bad ? bad + '개 실패' : '\n모두 통과'); process.exit(bad ? 1 : 0);

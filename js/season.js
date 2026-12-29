@@ -118,7 +118,11 @@ const MirijipSeason = (() => {
     btn.setAttribute('aria-label', on ? '연말 시즌 장식 끄기' : '연말 시즌 장식 켜기');
     if (on) startSnow(); else { cancelAnimationFrame(raf); raf = 0; if (ctx) ctx.clearRect(0, 0, innerWidth, innerHeight); }
   }
-  document.body.appendChild(btn);
+  // 휴대폰에서는 떠 있는 버튼이 메인 그림을 가려서 메뉴(☰) 안에 넣어요
+  const small = matchMedia('(max-width:820px)'), nav = document.querySelector('.top nav');
+  const place = () => (small.matches && nav ? nav : document.body).appendChild(btn);
+  if (small.addEventListener) small.addEventListener('change', place);
+  place();
   apply();
   return { isSeason, resolve, KEY, get on() { return on; } };
 })();
