@@ -158,7 +158,7 @@ darkQ.addEventListener('change', skyCol);
 const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
 const hemi = new THREE.HemisphereLight(0xfff4e0, 0xcbb59a, .62); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b8, .95); sun.position.set(-5, 8, 6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.0002; sun.shadow.normalBias = .03;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 10; sun.shadow.bias = -.0002; sun.shadow.normalBias = .03;
 const sc = Math.max(FW, FD) / 2 + 1; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
@@ -2854,7 +2854,7 @@ async function makeRasterPhoto() {
 
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     sun.shadow.mapSize.set(PHOTO_PLAN.shadow, PHOTO_PLAN.shadow);
-    sun.shadow.radius = 6; sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.018;
+    sun.shadow.radius = 10; sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.018;
     const sc2 = Math.max(FW, FD) / 2 + 1;
     Object.assign(sun.shadow.camera, { left: -sc2, right: sc2, top: sc2, bottom: -sc2, near: 0.5, far: 30 });
     sun.shadow.camera.updateProjectionMatrix();
