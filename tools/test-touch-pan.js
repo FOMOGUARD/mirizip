@@ -34,4 +34,5 @@ eq('입력칸은 선택 예외', css.includes('input,textarea,select,[contentedi
 eq('contextmenu·selectstart 차단(JS)', v.includes("document.addEventListener('contextmenu', noSelect);") && v.includes("document.addEventListener('selectstart', noSelect);"), true);
 eq('세게 밀어도 집을 잃지 않게 중심 범위 제한', v.includes('function clampOverviewTarget()') && v.includes('orbit.update(); clampOverviewTarget();'), true);
 eq('안내 문구가 탭·천천히 끌기·길게 누르기로 바뀜', v.includes('가구는 탭해 고르고 천천히 끌거나 길게 눌러 옮기기') && v.includes('mirijip-mhint4'), true);
+eq('조이스틱·3D·손잡이 터치가 앱 화면을 끌어내리지 않게 막음(passive 아님)', v.includes('for (const el of [joy, cv, grip])') && v.includes('el.addEventListener(t, holdTouch, { passive: false })'), true);
 console.log(bad ? bad + '개 실패' : '\n모두 통과'); process.exit(bad ? 1 : 0);
