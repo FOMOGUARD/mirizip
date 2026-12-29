@@ -1,4 +1,4 @@
-// 미리집 실사 렌더 장면 전달함
+// 미리쏙 실사 렌더 장면 전달함
 // iOS Safari에서 큰 장면을 iframe postMessage로 넘기면 구조화 복제/메모리 문제로 실패할 수 있어요.
 // 그래서 장면은 같은 출처 IndexedDB에 JSON 문자열로 먼저 저장하고, render.html이 작업 번호로 직접 읽어요.
 // 닫기·빠른 캡처 같은 작은 신호도 localStorage에 남겨 부모가 확인해요(postMessage에 의존하지 않음).
