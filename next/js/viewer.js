@@ -166,11 +166,16 @@ let envFull = null, envSoft = null;
 // ---------- 방 안의 빛 지도 ----------
 // 위에서 본 집을 10cm 칸으로 나눠, 칸마다 창빛(r)·램프 빛(g)·구석 그늘(a)을 미리 계산해 둬요. 벽·바닥·가구 재질이 모두 이 그림 한 장을 읽어요.
 // 벽이 빛을 막는 것까지 계산하면서도 실제 전등을 여러 개 켜는 것보다 훨씬 가벼워요 (휴대폰용). 계산은 아래 bakeLight가 해요.
-const RL = { rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율
+const WALL_GRAIN = `
+  float wgN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+  float wgH(vec2 p) { return wgN(p * vec2(110., 330.)) + .6 * wgN(p * vec2(300., 170.)); }
+  vec3 wallGrain(vec3 n) { vec3 w = inverseTransformDirection(n, viewMatrix); if (abs(w.y) > .5) return n; vec3 t = normalize(vec3(-w.z, 0., w.x)); vec2 p = vec2(dot(vRl, t), vRl.y); float e = .0012, h = wgH(p); vec2 g = vec2(wgH(p + vec2(e, 0.)) - h, wgH(p + vec2(0., e)) - h) * rlGrain; return normalize((viewMatrix * vec4(w - t * g.x - vec3(0., g.y, 0.), 0.)).xyz); }`;   // 사진에서만 보이는 벽지의 잔잔한 결
+const RL = { rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
   Object.assign(sh.uniforms, RL);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK;').replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain;' + (this.userData.wall ? WALL_GRAIN : ''))
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (this.userData.wall ? '\n  if (rlGrain > 0.) normal = wallGrain(normal);' : '')).replace('#include <aomap_fragment>', `#include <aomap_fragment>
   if (rlK.x + rlK.y + rlK.z > 0.) {
     vec3 rn = inverseTransformDirection(geometry.normal, viewMatrix); vec4 L = texture2D(rlMap, (vRl.xz + rn.xz * .15 - rlMin) * rlInv); L.rg *= L.rg;
     float y = vRl.y / rlK.w, side = 1. - abs(rn.y), low = 1. - smoothstep(0., .45, y);
@@ -263,6 +268,7 @@ const M = {
 // 화면에 보이는 색 그대로 나오게: 위에 적은 색은 화면 색(sRGB)이라 빛 계산용 값으로 바꿔야 해요. 안 바꾸면 하얗게 떠 보여요.
 // 사진 저장은 예전 색에 맞춰 빛을 조절해 둬서, 찍는 동안만 예전 색으로 되돌려요(matLook(false)).
 const LOOK = ['base', 'alu', 'cab', 'cabDoor', 'wood', 'woodDoor', 'handle', 'dark', 'shaft', 'door', 'sill', 'leaf'].map(k => [M[k], M[k].color.clone(), M[k].color.clone().convertSRGBToLinear()]);
+M.wall.userData.wall = true; M.wall.customProgramCacheKey = () => 'wall-grain';
 LOOK.push([M.wall, M.wall.color.clone(), new THREE.Color(0xf7ece0).convertSRGBToLinear()]);
 function matLook(on) { LOOK.forEach(([m, raw, lin]) => m.color.copy(on ? lin : raw)); }
 matLook(true);
@@ -2956,8 +2962,12 @@ async function shareOrDownload(blob, fname, title) {
 // 재질을 그대로 고해상도로 다시 그려요: 슈퍼샘플링, 소프트 섀도, 접지 AO,
 // 환경 반사, ACES 톤매핑을 한 번에 적용해 몇 초 안에 선명하고 색이 정확한 사진을 만듭니다.
 // 패스 트레이싱은 아래 보조 버튼으로만 남겨요.
-const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shadow: 4096, exposure: 1.0 };
+const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shadow: 4096, exposure: 1.0,
+  passes: 96, maxMs: 60000, sun: 2.7, sky: 1.45, bounce: 2.7, fill: .32, grain: .9, key: .71 };   // 아래 줄: 여러 장 합치기의 장수·최대 시간·빛 세기
 let photoEnvRT = null;
+// 천장 가까이 올라오는 붙박이장: 카메라 바로 앞을 가리지 않게 벽처럼 다뤄요
+function tallRects() { const b = new THREE.Box3(), out = []; tallG.updateMatrixWorld(true); tallG.traverse(o => { if (o.isMesh && o.visible) { b.setFromObject(o); out.push([b.min.x * 1000 + CX, b.min.z * 1000 + CY, b.max.x * 1000 + CX, b.max.z * 1000 + CY]); } });
+  fixtures.filter(f => f.kind === 'counter').forEach(f => (f.parts && f.parts.length ? f.parts : [f.rectMm]).forEach(q => out.push(q.slice()))); return out; }   // 조리대 위에 서서 찍지 않게
 async function photoCamera() {
   if (mode === 'fp') return null; // 1인칭은 이용자가 잡은 시점 유지
   try {
@@ -2965,19 +2975,125 @@ async function photoCamera() {
     return core.choosePhotoCamera({
       bounds: fr.slice(),
       rooms: rooms.map((r) => ({ name: r.name, pos: r.posMm, rect: r.rectMm || null })),
-      furniture: furn.map((f) => ({ type: f.type, x: f.x, y: f.y, w: f.w, d: f.d, h: f.h, ang: f.ang })),
-      walls,
+      furniture: (furn.length || !dollG.visible ? furn : stagePut).map((f) => ({ type: f.type, x: f.x, y: f.y, w: f.w, d: f.d, h: f.h, ang: f.ang })),
+      walls: walls.concat(tallRects()),
       windows: windows.map((w) => ({ rect: w.rectMm, sill: w.sillM || 0 })),
     });
   } catch (e) { console.warn('photo camera', e); return null; }
 }
-async function makeRasterPhoto() {
+// ---------- 사진: 빛을 조금씩 옮겨 여러 장 찍고 합치기 ----------
+// 한 장마다 해·창·천장·바닥에서 빛이 나오는 자리를 바꿔 그림자까지 그리고 모두 평균 내요.
+// 그러면 그림자 끝이 부드러워지고 구석과 가구 밑이 자연스럽게 어두워져요. 전부 이 기기 안에서만 계산해요.
+let photoBusy = false, photoStop = false, viewTex = null;
+// 창밖 풍경: 직접 그린 흐릿한 하늘·먼 아파트·나무 (작게 그려 늘려서 초점이 나간 느낌)
+function viewScene() {
+  if (viewTex) return viewTex;
+  let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  viewTex = canvasTex(768, 384, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h * .52); g.addColorStop(0, '#7fb2e2'); g.addColorStop(.6, '#b9d8f0'); g.addColorStop(1, '#f3f4ee'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const puff = (cx, cy, r, c) => { const q = x.createRadialGradient(cx, cy, 0, cx, cy, r); q.addColorStop(0, c); q.addColorStop(1, c.replace(/[\d.]+\)$/, '0)')); x.fillStyle = q; x.fillRect(cx - r, cy - r, r * 2, r * 2); };
+    for (let i = 0; i < 60; i++) puff(rnd() * w, h * (.26 + rnd() * .16), 14 + rnd() * 26, 'rgba(255,255,255,.4)');
+    for (let i = 0; i < 34; i++) { const bw = 9 + rnd() * 13, bh = 8 + rnd() * 26, bx = rnd() * w, y0 = h * .535, v = rnd() * 26; x.fillStyle = `rgb(${196 + v | 0},${198 + v | 0},${200 + v | 0})`; x.fillRect(bx, y0 - bh, bw, bh); x.fillStyle = 'rgba(110,130,152,.5)'; for (let a = 2; a < bh - 2; a += 3) x.fillRect(bx + 1.5, y0 - bh + a, bw - 3, 1.2); }
+    x.fillStyle = '#c3cbbf'; x.fillRect(0, h * .51, w, h * .49);
+    for (let i = 0; i < 420; i++) { const c = 100 + rnd() * 70; puff(rnd() * w, h * (.54 + rnd() * .12), 4 + rnd() * 9, `rgba(${c * .92 | 0},${c * 1.02 | 0},${c * .66 | 0},.8)`); }
+  });
+  viewTex.mapping = THREE.EquirectangularReflectionMapping; viewTex.wrapT = THREE.ClampToEdgeWrapping; viewTex.minFilter = THREE.LinearFilter; viewTex.generateMipmaps = false; viewTex.needsUpdate = true; return viewTex;
+}
+// 사진에 담길 방의 빛 자리: 창(안쪽 방향 포함)과 방 안 점들
+function photoRoom(focus) {
+  const { at } = stageGrid(), mm = (x, z) => [x * 1000 + CX, z * 1000 + CY], ids = new Set();
+  const dir = camera.getWorldDirection(new THREE.Vector3()); [[focus.x, focus.z], [camera.position.x + dir.x * .4, camera.position.z + dir.z * .4], [camera.position.x + dir.x * 1.5, camera.position.z + dir.z * 1.5]].forEach(([x, z]) => { const v = at(...mm(x, z)); if (v >= 0) ids.add(v); });
+  if (!ids.size) return null; const near = [], far = [];
+  for (let y = fr[1] + 100; y < fr[3]; y += 200) for (let x = fr[0] + 100; x < fr[2]; x += 200) { const v = at(x, y); if (v < 0 || [[250, 0], [-250, 0], [0, 250], [0, -250]].some(([a, b]) => at(x + a, y + b) < 0)) continue; (ids.has(v) ? near : far).push([wx(x), wz(y)]); }
+  const wins = []; windows.forEach(w => { const r = w.rectMm, hz = r[2] - r[0] >= r[3] - r[1], cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, th = (hz ? r[3] - r[1] : r[2] - r[0]) / 2; const side = sg => { for (let s = 60; s < 400; s += 50) { const v = at(cx + (hz ? 0 : sg * (th + s)), cy + (hz ? sg * (th + s) : 0)); if (v !== -1) return v; } return -2; };
+    const a = side(-1), b = side(1); if ((a >= 0) === (b >= 0)) return; const sg = a >= 0 ? -1 : 1, id = Math.max(a, b), len = (hz ? r[2] - r[0] : r[3] - r[1]) / 1000, y0 = w.sillM || 0, y1 = Math.min(HEAD, H - .1);
+    wins.push({ x: wx(cx), z: wz(cy), hz, nx: hz ? 0 : sg, nz: hz ? sg : 0, off: th / 1000 + .16, len, y0, y1, area: len * Math.max(.3, y1 - y0), mine: ids.has(id) }); });
+  const mine = wins.filter(w => w.mine);
+  const lamps = furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100]).concat(furn.length ? [] : stageLamps).filter(l => ids.has(at(l[0], l[1])) || ids.has(at(l[0] + 200, l[1])) || ids.has(at(l[0] - 200, l[1]))).slice(0, 3);
+  return { near, far, wins: mine.length ? mine : wins, lamps };
+}
+const PHOTO_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+async function photoPasses(focus, onStep) {
+  if (!renderer.capabilities.isWebGL2 || !stageReady) return null;
+  const gl = renderer.getContext(); if (!renderer.extensions.has('EXT_color_buffer_half_float') && !renderer.extensions.has('EXT_color_buffer_float')) return null;
+  const room = photoRoom(focus); if (!room || !room.near.length) return null;
+  const W = PHOTO_PLAN.outW, D = PHOTO_PLAN.outH, N = PHOTO_PLAN.passes, t0 = performance.now(), half = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+  const one = new THREE.WebGLRenderTarget(W, D, half), sum = new THREE.WebGLRenderTarget(W, D, { ...half, depthBuffer: false }), tiny = new THREE.WebGLRenderTarget(64, 48, { depthBuffer: false });
+  const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false;
+  const mk = (frag, uniforms, more) => new THREE.ShaderMaterial({ vertexShader: PHOTO_VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D t;' + frag, uniforms: { t: { value: null }, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...more });
+  const add = mk('uniform float k; void main() { gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(12.)) * k, 1.); }', { k: { value: 1 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+  const meter = mk('void main() { vec3 s = vec3(0.); for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) s += texture2D(t, vUv + (vec2(float(i), float(j)) - 1.5) / vec2(256., 192.)).rgb; gl_FragColor = vec4(sqrt(clamp(s / 16. / 4., 0., 1.)), 1.); }', {});
+  // 마무리: 밝기를 맞추고, 색이 바래지 않는 방식(Khronos PBR Neutral)으로 화면 색으로 바꿔요
+  const last = mk(`uniform float ex; uniform vec3 wb; float r1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() { vec3 c = texture2D(t, vUv).rgb; vec3 b = vec3(0.); float n = 0.; for (int i = 0; i < 24; i++) { float a = float(i) * 2.39996, q = sqrt(float(i) + .5) * .0065; vec3 s = texture2D(t, vUv + vec2(cos(a), sin(a) * 1.333) * q).rgb; b += max(s * ex - 1.1, 0.); n += 1.; } c = c * ex * wb + min(b / n, vec3(1.)) * .22;
+      float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)), st = .76; if (p > st) { float d = 1. - st, np = 1. - d * d / (p + d - st); c *= np / p; float g = 1. - 1. / (.15 * (p - np) + 1.); c = mix(c, vec3(np), g); }
+      float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, 1.06), 0.); c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); gl_FragColor = vec4(c + (r1(gl_FragCoord.xy) - .5) / 255., 1.); }`, { ex: { value: 1 }, wb: { value: new THREE.Vector3(1, 1, 1) } });
+  const draw = (m, tex, to) => { quad.material = m; m.uniforms.t.value = tex; renderer.setRenderTarget(to); renderer.render(quad, flat); };
+  // 빛: 해 하나 + 창에서 드는 하늘빛 + 천장·바닥·벽에 튕긴 빛. 모두 그림자를 만들어요
+  const spot = (c, sz) => { const l = new THREE.SpotLight(c, 1, 0, 1.22, 1, 2); l.castShadow = true; l.shadow.mapSize.set(sz, sz); l.shadow.bias = -.002; l.shadow.normalBias = .025; l.shadow.camera.near = .06; l.shadow.camera.far = 14; l.shadow.radius = 2; scene.add(l, l.target); return l; };
+  const old = { phys: renderer.physicallyCorrectLights, tone: renderer.toneMapping, auto: renderer.autoClear, vis: [hemi, sun2, lamp].map(l => l.visible), bg: scene.background, env: scene.environment, grain: RL.rlGrain.value, glass: [M.glass.opacity, M.glass.envMapIntensity], wall: M.wall.color.clone(), roof: lightG.children.map(o => o.visible), lg: lightG.visible, ceilSh: ceil.castShadow, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), kids: scene.children.filter(o => o.isLight && ![hemi, sun, sun2, lamp].includes(o) && o.visible) };
+  const extra = []; let cube = null, envRT = null, done = 0;
+  try {
+    const sky = spot(0xffffff, 1024), bou = spot(0xffffff, 1024); extra.push(sky, sky.target, bou, bou.target);
+    room.lamps.forEach(([x, y, h]) => { const l = new THREE.PointLight(0xffc27c, 1.1, 4, 2); l.position.set(wx(x), Math.max(.35, h - .2), wz(y)); scene.add(l); extra.push(l); });
+    old.kids.forEach(l => { l.visible = false; }); sun2.visible = lamp.visible = false; hemi.visible = true; hemi.color.set(0xfffaf3); hemi.groundColor.set(0xd9c3a5); hemi.intensity = .5;
+    ceil.castShadow = true; if (rlRoof) { lightG.visible = true; lightG.children.forEach(o => { o.visible = o === rlRoof; }); rlRoof.position.y = H - .01; }
+    renderer.physicallyCorrectLights = true; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor(0, 1);
+    scene.background = viewScene(); RL.rlGrain.value = PHOTO_PLAN.grain; M.glass.opacity = .1; M.glass.envMapIntensity = .5; M.wall.color.setRGB(1.0, 1.02, 1.08);
+    // 해: 가장 큰 창에서 비스듬히
+    const big = room.wins.slice().sort((a, b) => b.area - a.area)[0], sd = new THREE.Vector3(-.5, .75, .6);
+    if (big) { const px = -big.nz, pz = big.nx, s = ((camera.position.x - big.x) * px + (camera.position.z - big.z) * pz) > 0 ? -1 : 1; sd.set(-big.nx + px * s * .5, .6, -big.nz + pz * s * .5); } sd.normalize();
+    sun.color.set(0xffe9cf); sun.intensity = PHOTO_PLAN.sun; sun.target.position.set(focus.x, 1, focus.z); sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 1.5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: .5, far: 30 }); sun.shadow.camera.updateProjectionMatrix(); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    const area = room.wins.reduce((a, w) => a + w.area, 0), R2 = (n, k) => (.5 + n * [.8191725134, .6710436067, .5497004779, .4502995221, .3688][k]) % 1, vec = new THREE.Vector3();
+    const setLights = n => {
+      const a = R2(n, 0) * 6.2832, b = Math.sqrt(R2(n, 1)) * .045; vec.set(Math.cos(a) * b, Math.sin(a) * b * .6, Math.sin(a) * b); sun.position.copy(sun.target.position).add(sd.clone().add(vec).normalize().multiplyScalar(14)); sun.target.updateMatrixWorld();
+      if (area) { let q = R2(n, 2) * area, w = room.wins[0]; for (const o of room.wins) { w = o; if (q < o.area) break; q -= o.area; } const u = (Math.min(1, q / w.area) - .5) * w.len * .9, y = w.y0 + (w.y1 - w.y0) * (.08 + .84 * R2(n, 3)), px = w.hz ? u : 0, pz = w.hz ? 0 : u;
+        sky.position.set(w.x + px + w.nx * w.off, y, w.z + pz + w.nz * w.off); sky.target.position.set(sky.position.x + w.nx, y - .12, sky.position.z + w.nz); sky.color.set(0xf4f7ff); sky.intensity = PHOTO_PLAN.sky * Math.min(area, 6); } else sky.intensity = 0;
+      const pool = n % 6 === 5 && room.far.length ? room.far : room.near, k = pool[Math.floor(R2(n, 0) * pool.length)], kind = n % 3, jx = (R2(n, 4) - .5) * .2, jz = (R2(n, 1) - .5) * .2;
+      if (kind < 2) { bou.position.set(k[0] + jx, H - .06, k[1] + jz); bou.target.position.set(k[0] + jx + .001, 0, k[1] + jz); bou.color.set(0xfff4e6); bou.intensity = PHOTO_PLAN.bounce; }
+      else { bou.position.set(k[0] + jx, .1, k[1] + jz); bou.target.position.set(k[0] + jx + .001, 2, k[1] + jz); bou.color.set(0xffdcb4); bou.intensity = PHOTO_PLAN.bounce * .9; }
+      sky.target.updateMatrixWorld(); bou.target.updateMatrixWorld();
+    };
+    renderer.setSize(W, D, false); setLights(0);
+    // 방 안을 한 번 둘러 찍어, 바닥과 유리·금속에 실제 방이 비치게 해요
+    scene.environment = null; cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter }); const cc = new THREE.CubeCamera(.1, 40, cube); cc.position.set(focus.x, 1.35, focus.z).lerp(vec.set(camera.position.x, 1.35, camera.position.z), .35);
+    hemi.intensity = 1.6; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); const pm = new THREE.PMREMGenerator(renderer); envRT = pm.fromCubemap(cube.texture); pm.dispose(); scene.environment = envRT.texture; hemi.intensity = PHOTO_PLAN.fill;
+    add.uniforms.k.value = 1 / N; renderer.setRenderTarget(sum); renderer.clear(); let rest = performance.now(); const dot = new Uint8Array(4);
+    for (let n = 0; n < N; n++) {
+      setLights(n + 1); camera.setViewOffset(W, D, R2(n, 2) - .5, R2(n, 0) - .5, W, D);
+      renderer.setRenderTarget(one); renderer.autoClear = true; renderer.render(scene, camera);
+      renderer.autoClear = false; draw(add, one.texture, sum); done = n + 1;
+      if (gl.isContextLost()) return null;
+      if (n % 2) renderer.readRenderTargetPixels(tiny, 0, 0, 1, 1, dot);   // 그래픽 장치가 일을 마칠 때까지 기다려, 휴대폰에서 일이 한꺼번에 쌓이지 않게
+      if (photoStop) throw new Error('photo stopped');
+      if (performance.now() - rest > 60) { onStep && onStep(done / N); await new Promise(r => setTimeout(r, 0)); rest = performance.now(); }
+      if (performance.now() - t0 > PHOTO_PLAN.maxMs && done >= 12) break;   // 느린 기기는 모인 만큼만 써요
+    }
+    // 밝기 자동 맞춤: 화면의 밝은 쪽 벽이 늘 비슷한 밝기로 나오게
+    draw(meter, sum.texture, tiny); const px = new Uint8Array(64 * 48 * 4); renderer.readRenderTargetPixels(tiny, 0, 0, 64, 48, px);
+    const lum = []; for (let i = 0; i < px.length; i += 4) lum.push(((px[i] / 255) ** 2 * .2126 + (px[i + 1] / 255) ** 2 * .7152 + (px[i + 2] / 255) ** 2 * .0722) * 4); lum.sort((a, b) => a - b);
+    const mid = lum[Math.floor(lum.length * .6)]; if (!(mid > 1e-4)) return null; last.uniforms.ex.value = Math.min(60, PHOTO_PLAN.key / mid);
+    // 흰 벽이 누렇게 뜨지 않게, 밝은 부분의 평균 색을 재서 따뜻함만 조금 남겨요
+    const av = [0, 0, 0]; let c = 0; for (let i = 0; i < px.length; i += 4) { const v = [0, 1, 2].map(k => (px[i + k] / 255) ** 2 * 4), l = v[0] * .2126 + v[1] * .7152 + v[2] * .0722; if (l > mid * .7 && l < mid * 1.8) { v.forEach((q, k) => { av[k] += q; }); c++; } }
+    if (c) { const want = [1.07, 1, .885], g = av[1]; last.uniforms.wb.value.fromArray(want.map((q, k) => Math.min(1.7, Math.max(.6, ((q * g) / Math.max(av[k], 1e-4)) ** .8)))); }
+    draw(last, sum.texture, null); return { n: done, ex: last.uniforms.ex.value };
+  } finally {
+    renderer.setRenderTarget(null); renderer.autoClear = old.auto; renderer.physicallyCorrectLights = old.phys; renderer.toneMapping = old.tone; renderer.setClearColor(old.cc, old.ca); camera.clearViewOffset();
+    extra.forEach(l => { scene.remove(l); if (l.shadow && l.shadow.map) l.shadow.map.dispose(); if (l.dispose) l.dispose(); }); [hemi, sun2, lamp].forEach((l, i) => { l.visible = old.vis[i]; }); old.kids.forEach(l => { l.visible = true; });
+    scene.background = old.bg; scene.environment = old.env; RL.rlGrain.value = old.grain; [M.glass.opacity, M.glass.envMapIntensity] = old.glass; M.wall.color.copy(old.wall); lightG.visible = old.lg; lightG.children.forEach((o, i) => { o.visible = old.roof[i]; }); ceil.castShadow = old.ceilSh;
+    [one, sum, tiny, cube, envRT].forEach(x => x && x.dispose()); [add, meter, last].forEach(m => m.dispose()); quad.geometry.dispose();
+  }
+}
+async function makeRasterPhoto(onStep) {
+  while (photoBusy) await new Promise(r => setTimeout(r, 50));   // 앞서 그만둔 사진이 정리될 때까지
+  photoStop = false;
   const t0 = performance.now();
   const shot = await photoCamera();
   showAll();
   const hidden = [];
   const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
-  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground); hide(dollG);
+  hide(labels); hide(dimG); hide(mGroup); hide(avatar); hide(extG); hide(ground); const sample = !furn.length && dollG.visible; if (!sample) hide(dollG); // 가구를 아직 안 놓았으면 화면에 보이는 예시 가구를 그대로 찍어요
   Object.values(pets).forEach(hide);
   scene.traverse((o) => {
     if (o.userData && (o.userData.swing || o.userData.ring)) hide(o);
@@ -2999,7 +3115,7 @@ async function makeRasterPhoto() {
     wallY: wallG.scale.y, tallY: tallG.scale.y,
     leaves: doorG.children.filter((o) => o.userData.leaf).map((o) => [o, o.visible]),
   };
-  photoLook(true);
+  photoBusy = true; photoLook(true);
   const matState = [];
   const extraLights = [];
   try {
@@ -3067,29 +3183,33 @@ async function makeRasterPhoto() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = PHOTO_PLAN.exposure;
     renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.setPixelRatio(1);
-    renderer.setSize(PHOTO_PLAN.renderW, PHOTO_PLAN.renderH, false);
-    scene.updateMatrixWorld(true);
-    renderer.render(scene, camera);
-    renderer.render(scene, camera); // 그림자·텍스처가 준비된 두 번째 프레임을 찍어요
+    renderer.setPixelRatio(1); scene.updateMatrixWorld(true);
+    // 여러 장을 찍어 합치는 방식이 먼저예요. 기기가 못 버티면 예전처럼 한 장으로 찍어요.
+    let many = null; try { many = await photoPasses(focus, onStep); } catch (e) { if (photoStop) throw e; console.warn('photo passes', e); }
+    if (!many) {
+      renderer.setSize(PHOTO_PLAN.renderW, PHOTO_PLAN.renderH, false);
+      renderer.render(scene, camera);
+      renderer.render(scene, camera); // 그림자·텍스처가 준비된 두 번째 프레임을 찍어요
+    }
 
     const bar = 96, c = document.createElement('canvas');
     c.width = PHOTO_PLAN.outW; c.height = PHOTO_PLAN.outH + bar;
     const g = c.getContext('2d');
     g.fillStyle = '#fffaf1'; g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    try { g.filter = 'contrast(1.025) saturate(1.035)'; } catch (e) { }
-    g.drawImage(cv, 0, 0, PHOTO_PLAN.renderW, PHOTO_PLAN.renderH, 0, 0, PHOTO_PLAN.outW, PHOTO_PLAN.outH);
+    if (!many) try { g.filter = 'contrast(1.025) saturate(1.035)'; } catch (e) { }
+    g.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, PHOTO_PLAN.outW, PHOTO_PLAN.outH);
     try { g.filter = 'none'; } catch (e) { }
     const cur = serF(), L = getL().find((o) => o.items === cur);
     g.fillStyle = '#3a2f26'; g.font = '600 36px system-ui, sans-serif'; g.textBaseline = 'middle';
-    g.fillText(house.name + (L ? ' · ' + L.name : '') + ` · 가구 ${furn.length}개`, 34, PHOTO_PLAN.outH + bar / 2);
+    g.fillText(house.name + (L ? ' · ' + L.name : '') + (sample ? ' · 예시 가구' : ` · 가구 ${furn.length}개`), 34, PHOTO_PLAN.outH + bar / 2);
     g.fillStyle = '#a08b74'; g.textAlign = 'right'; g.font = '30px system-ui, sans-serif';
     g.fillText('미리쏙', PHOTO_PLAN.outW - 34, PHOTO_PLAN.outH + bar / 2);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     if (!blob) throw new Error('photo blob');
-    return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0) };
+    return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0), passes: many ? many.n : 1 };
   } finally {
+    photoBusy = false;
     extraLights.forEach((l) => { scene.remove(l); scene.remove(l.target); });
     matState.forEach(([m, envI, aniso, em, ei]) => {
       if ('envMapIntensity' in m) m.envMapIntensity = envI;
@@ -3114,6 +3234,7 @@ async function makeRasterPhoto() {
     sun.shadow.radius = prev.shadowRadius; sun.shadow.bias = prev.shadowBias; sun.shadow.normalBias = prev.shadowNormalBias;
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     renderer.setPixelRatio(prev.pr); renderer.setSize(prev.w, prev.h, false);
+    if (view.clientWidth !== prev.w || view.clientHeight !== prev.h) { prev.w = view.clientWidth; prev.h = view.clientHeight; renderer.setSize(prev.w, prev.h, false); }   // 찍는 동안 화면을 돌렸을 때
     camera.aspect = prev.w / prev.h; camera.updateProjectionMatrix(); viewShift();
   }
 }
@@ -3130,6 +3251,7 @@ async function saveRasterPhoto() {
 const savePhotoFast = saveRasterPhoto;
 let photoOverlay = null, photoUrl = null;
 function closePhoto() {
+  photoStop = true;
   if (photoOverlay) { photoOverlay.remove(); photoOverlay = null; }
   if (photoUrl) { URL.revokeObjectURL(photoUrl); photoUrl = null; }
 }
@@ -3142,7 +3264,7 @@ async function openPhoto() {
   o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><img id="photoImg" alt="실사 사진 미리보기" hidden style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"><p id="photoWait" style="color:#cbbfa9">사진을 만드는 중이에요…</p></div>'
     + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
     + '<h1 style="font-size:17px;margin:0 0 4px">실사 사진으로 저장하기</h1>'
-    + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">고해상도·소프트 섀도·환경광으로 다시 그려 몇 초 안에 만들어요. 가구 색과 크기는 그대로예요.</p>'
+    + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">빛의 방향을 조금씩 바꿔 여러 장을 찍고 합쳐, 그림자와 색을 사진처럼 만들어요. 이 기기 안에서만 계산해요. 가구 색과 크기는 그대로예요.</p>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
     + '<button type="button" id="photoSave" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">이 사진 저장하기</button>'
     + '<button type="button" id="photoPath" style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">빛 반사 렌더로 다시 만들기 (느림)</button>'
@@ -3153,7 +3275,7 @@ async function openPhoto() {
   o.querySelector('#photoPath').onclick = () => { closePhoto(); openPathtrace(); };
   try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const photo = await makeRasterPhoto();
+    const photo = await makeRasterPhoto((k) => { const w = o.querySelector('#photoWait'); if (w) w.textContent = `사진을 만드는 중이에요… ${Math.round(k * 100)}%`; });
     if (photoOverlay !== o) return;
     photoUrl = URL.createObjectURL(photo.blob);
     const img = o.querySelector('#photoImg');
@@ -3299,7 +3421,7 @@ function renderPayload(opts = {}) {
         bounds: fr.slice(),
         rooms: rooms.map((r) => ({ name: r.name, pos: r.posMm, rect: r.rectMm || null })),
         furniture: furn.map((f) => ({ type: f.type, x: f.x, y: f.y, w: f.w, d: f.d, h: f.h, ang: f.ang })),
-        walls,
+        walls: walls.concat(tallRects()),
         windows: windows.map((w) => ({ rect: w.rectMm, sill: w.sillM || 0 })),
       },
     },
@@ -3410,6 +3532,7 @@ function kakaoSlot() {
 if (kakaoOn) kakaoSlot();
 
 new ResizeObserver(() => {
+  if (photoBusy) return;   // 사진을 찍는 중이면 끝난 뒤에 맞춰요
   const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift();
   if (!touched && mode === 'ov') { fitOverview(); const cam = (params.get('cam') || '').split(',').map(Number); if (cam.length === 6 && cam.every(isFinite)) { camera.position.set(cam[0], cam[1], cam[2]); orbit.target.set(cam[3], cam[4], cam[5]); orbit.update(); } }
@@ -3456,6 +3579,7 @@ function clearView() {
   }
 }
 (function tick() {
+  if (photoBusy) { clock.getDelta(); requestAnimationFrame(tick); return; }   // 사진을 찍는 동안 시점이 움직이지 않게
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') { orbit.update(); clampOverviewTarget();
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
