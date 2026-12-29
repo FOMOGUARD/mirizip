@@ -1431,7 +1431,8 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
 }, [1, 1]);
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
-  const main = new THREE.MeshStandardMaterial({ color: col, roughness: .88, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .8, envMapIntensity: .3 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .7, envMapIntensity: .25 }), metal = M.handle.clone();
+  const fabModel = ['bed','lowbed','bunk','crib','sofa','lsofa','recliner','petbed'].includes(t.m);   // 천 질감은 패브릭 가구에만
+  const main = new THREE.MeshStandardMaterial(fabModel ? { color: col, roughness: .92, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .5, envMapIntensity: .25 } : { color: col, roughness: .55, envMapIntensity: .5 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .7, envMapIntensity: .25 }), metal = M.handle.clone();
   const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX, bumpMap: WOOD_TEX, bumpScale: .5, envMapIntensity: .5 }); // 원목은 분류색(초록 등)이 아니라 나무색으로
   const appl = new THREE.MeshPhysicalMaterial({ color: col, roughness: .24, metalness: .08, clearcoat: .5, clearcoatRoughness: .35, envMapIntensity: .85 });   // 가전: 질감 없이 매끈하게
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
