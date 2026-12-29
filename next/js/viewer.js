@@ -905,13 +905,27 @@ function sizeLabels() {
 makeLabels();
 if (document.fonts) document.fonts.ready.then(makeLabels);
 
-// ---------- 3인칭 사람: 성인 여성 평균 (키 160cm, 어깨너비 36cm, 몸 두께 약 22cm) ----------
+// ---------- 3인칭 캐릭터: 동물의 숲 느낌의 치비형 (큰 머리·작은 몸) ----------
 const avatar = new THREE.Group();
-const am = new THREE.MeshStandardMaterial({ color: 0x2346c8, roughness: .6 });
-const body = new THREE.Mesh(new THREE.CylinderGeometry(.18, .16, 1.33, 24), am); body.scale.z = .62; body.position.y = .705; avatar.add(body);
-const head = new THREE.Mesh(new THREE.SphereGeometry(.105, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf0c9a5 })); head.position.y = 1.495; avatar.add(head);
-const nose = new THREE.Mesh(new THREE.BoxGeometry(.07, .07, .1), am); nose.position.set(0, 1.1, -.15); avatar.add(nose);
-avatar.traverse(o => { if (o.isMesh) o.castShadow = true; });
+{
+  const skin = new THREE.MeshStandardMaterial({ color: 0xffd9b8, roughness: .7 });
+  const hairM = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: .85 });
+  const topM = new THREE.MeshStandardMaterial({ color: 0xf0784f, roughness: .8 });
+  const botM = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: .8 });
+  const darkM = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: .5 });
+  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; avatar.add(o); return o; };
+  add(new THREE.SphereGeometry(.30, 28, 22), skin, 0, 1.22, 0);                                   // 큰 머리
+  const hair = add(new THREE.SphereGeometry(.315, 28, 22, 0, Math.PI * 2, 0, Math.PI * .55), hairM, 0, 1.26, .02); hair.rotation.x = -.25; // 머리
+  add(new THREE.SphereGeometry(.09, 16, 12), hairM, 0, 1.52, .05);                                // 정수리 볼륨
+  for (const x of [-.11, .11]) add(new THREE.SphereGeometry(.032, 12, 10), darkM, x, 1.24, -.27); // 눈
+  for (const x of [-.19, .19]) { const b = add(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf2a0a0, roughness: 1 }), x, 1.12, -.24); b.scale.z = .4; } // 볼터치
+  add(new THREE.SphereGeometry(.022, 10, 8), skin, 0, 1.16, -.295);                               // 코
+  const body = add(new THREE.CylinderGeometry(.20, .23, .52, 24), topM, 0, .66, 0); body.scale.z = .78; // 몸통(스웨터)
+  for (const x of [-.25, .25]) { const arm = add(new THREE.CylinderGeometry(.055, .05, .42, 14), topM, x, .68, 0); arm.rotation.z = x > 0 ? -.35 : .35;
+    add(new THREE.SphereGeometry(.055, 12, 10), skin, x * 1.28, .47, 0); }                       // 팔·손
+  for (const x of [-.10, .10]) { add(new THREE.CylinderGeometry(.07, .065, .34, 14), botM, x, .24, 0);
+    const shoe = add(new THREE.SphereGeometry(.085, 14, 10), darkM, x, .055, -.04); shoe.scale.set(1, .55, 1.35); } // 다리·신발
+}
 avatar.visible = false; scene.add(avatar);
 
 // ---------- 누구의 시선으로 볼까요: 사람 · 댕댕이 · 고앵이 ----------
@@ -3207,7 +3221,7 @@ function step(dt) {
   lamp.position.set(P.x, H - .15, P.z);
   if (mode === 'fp') { camera.position.set(P.x, who.eye, P.z); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, 0); }
   else {
-    const av = curAvatar(); av.position.set(P.x, 0, P.z); av.rotation.y = P.yaw;
+    const av = curAvatar(); av.position.set(P.x, Math.abs(Math.sin(performance.now() * .006)) * .035, P.z); av.rotation.y = P.yaw;
     const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
     camera.position.set(lx - fx * hz, who.look + R3 * Math.sin(P.elev), lz - fz * hz); camera.lookAt(lx, who.look, lz);
     camera.updateMatrixWorld(); clearView();
