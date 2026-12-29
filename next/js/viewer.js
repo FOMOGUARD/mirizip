@@ -2003,7 +2003,7 @@ function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; 
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
-try { (JSON.parse(localStorage.getItem(FKEY) || '[]') || []).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
 // ---------- 미니어처 집 보기 (프로토타입) ----------
