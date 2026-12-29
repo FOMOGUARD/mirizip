@@ -30,12 +30,24 @@ t('같은 장면 재질을 써서 색 변환 없이 찍고 윤곽선은 숨긴�
 t('패스 트레이싱은 보조 버튼으로만 남는다', () => {
   assert.match(viewer, /빛 반사 렌더로 다시 만들기 \(느림\)/);
   assert.match(viewer, /photoPath.*openPathtrace/);
-  assert.match(html, /고해상도·소프트 섀도·환경광으로 다시 그려 몇 초 안에/);
+  assert.match(html, /여러 장을 찍고 합쳐 그림자와 색을 사진처럼/);
 });
 t('촬영 후 카메라·조명·크기를 복원한다', () => {
   assert.match(viewer, /camera\.position\.copy\(prev\.camPos\)/);
   assert.match(viewer, /renderer\.setSize\(prev\.w, prev\.h, false\)/);
   assert.match(viewer, /scene\.environment = prev\.environment/);
+});
+t('여러 장 합치기: 빛마다 그림자, 색 보존 톤매핑, 자동 밝기, 실패하면 한 장 사진', () => {
+  assert.match(viewer, /async function photoPasses/);
+  assert.match(viewer, /l\.castShadow = true/);
+  assert.match(viewer, /Khronos PBR Neutral/);
+  assert.match(viewer, /PHOTO_PLAN\.key \/ mid/);
+  assert.match(viewer, /if \(!many\) \{\s*renderer\.setSize\(PHOTO_PLAN\.renderW/);
+  assert.doesNotMatch(viewer.slice(viewer.indexOf('async function photoPasses'), viewer.indexOf('async function makeRasterPhoto')), /fetch\(|XMLHttpRequest|sendBeacon/);
+});
+t('찍는 동안 시점을 멈추고, 닫으면 그만둔다', () => {
+  assert.match(viewer, /if \(photoBusy\) \{ clock\.getDelta/);
+  assert.match(viewer, /function closePhoto\(\) \{\s*photoStop = true/);
 });
 t('가구 걸림 빨간 표시가 사진 색을 틀지 않는다', () => {
   assert.match(viewer, /0xd92d20 \|\| m\.emissive\.getHex\(\) === 0x3b82f6/);
