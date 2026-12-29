@@ -1598,7 +1598,7 @@ function buildFurn(f) {
       if (t.m === 'desk') { fmesh(g, .54, .34, .025, -w * .12, h + .24, -d / 2 + .14, dark);   // 모니터
         fmesh(g, .5, .3, .006, -w * .12, h + .24, -d / 2 + .155, new THREE.MeshStandardMaterial({ color: 0x9fc4e8, emissive: 0x6a9fd8, emissiveIntensity: .5, roughness: .3 }));
         fmesh(g, .07, .14, .04, -w * .12, h + .07, -d / 2 + .14, dark);
-        fmesh(g, .38, .018, .14, -w * .12, h + .012, d * .08, soft);                          // 키보드
+        fmesh(g, .62, .006, .34, -w * .12, h + .004, d * .05, accent2); fmesh(g, .38, .018, .14, -w * .12, h + .012, d * .08, soft);                          // 키보드
         fcyl(g, .04, .035, .09, w * .32, h + .045, d * .05, accent, 18);                        // 머그
         fmesh(g, .2, .03, .15, w * .3, h + .015, -d * .22, accent2); }                          // 책
       fmesh(g, w - .14, .07, .025, 0, h - th - .045, d / 2 - .075, woodD);                // 앞 에이프런
