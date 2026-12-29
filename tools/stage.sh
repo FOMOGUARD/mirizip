@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 git checkout -q main
 rm -rf next && mkdir next
-git archive dev index.html create.html viewer.html about.html render.html css js images samples | tar -x -C next
+git archive dev index.html create.html viewer.html about.html render.html css js images models samples | tar -x -C next
 # 시험판 표시 + 검색에 안 나오게
 for f in next/index.html next/create.html next/viewer.html next/about.html next/render.html; do
   sed -i 's|<head>|<head>\n<meta name="robots" content="noindex">|' "$f"

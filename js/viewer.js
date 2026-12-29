@@ -1455,6 +1455,52 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
   x.fillStyle = 'rgba(125,148,168,.75)'; x.beginPath(); x.ellipse(w*.36, h*.34, w*.24, h*.1, -.5, 0, 7); x.fill();
   x.strokeStyle = 'rgba(70,60,45,.6)'; x.lineWidth = 3; x.beginPath(); x.moveTo(w*.18, h*.86); x.quadraticCurveTo(w*.5, h*.74, w*.84, h*.88); x.stroke();
 }, [1, 1]);
+// ---------- 가구 모델 묶음 (models/kit.bin) ----------
+// 직접 만든 모델(tools/models/kit.py)을 한 파일로 받아요. 못 받으면 아래 코드로 그리는 예전 모양을 그대로 써요.
+let KIT = null, kitWait = true;   // kitWait: 모델을 기다리는 동안 예시 가구를 그리지 않아요 (모양이 바뀌며 깜빡이지 않게)
+const KIT_TEX = {}, kitMats = new Map();
+function kitTex(n, rep) { if (!KIT_TEX[n]) { const t = new THREE.TextureLoader().load('models/' + n + '.jpg'); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); KIT_TEX[n] = t; } return KIT_TEX[n]; }
+function kitParse(ab) {
+  const dv = new DataView(ab), n = dv.getUint32(4, true); if (dv.getUint32(0, false) !== 0x4d534b31) throw new Error('kit');
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), b = 8 + n, out = {};
+  const F = (src, k, sq) => { const a = new Float32Array(src.length); for (let i = 0; i < a.length; i++) { const v = src[i] * k; a[i] = sq ? v * v : v; } return a; };
+  for (const name in head) out[name] = { d: head[name].d, parts: head[name].p.map(([role, nv, ni, s, oP, oN, oU, oC, oI]) => { const g = new THREE.BufferGeometry(), at = (k, a, c) => g.setAttribute(k, new THREE.BufferAttribute(a, c));
+    at('position', F(new Int16Array(ab, b + oP, nv * 3), s / 32767), 3); at('normal', F(new Int8Array(ab, b + oN, nv * 3), 1 / 127), 3); at('uv', F(new Int16Array(ab, b + oU, nv * 2), 1 / 4095), 2); at('color', F(new Uint8Array(ab, b + oC, nv * 3), 1 / 255, true), 3);
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(ab, b + oI, ni), 1)); return { role, g }; }) };
+  return out;
+}
+// 부품 재질: T로 시작하면 이용자가 고른 색을 입히고, 나머지는 모델에 들어 있는 색을 그대로 써요
+function kitMat(role, tint, share) {
+  const key = role + (tint ? tint.getHex() : ''); if (share && kitMats.has(key)) return kitMats.get(key);
+  const o = { vertexColors: true, roughness: .85, envMapIntensity: .35 };
+  if (/wood$/.test(role) || role === 'Tfront') Object.assign(o, { map: kitTex('oak', 1), roughness: .56, envMapIntensity: .5 });
+  else if (/fab$/.test(role) || role === 'Trug') Object.assign(o, { map: kitTex('carpet', 2), roughness: .96, envMapIntensity: .25 });
+  else if (role === 'gloss' || role === 'Tgloss') Object.assign(o, { roughness: .28, envMapIntensity: .7 });
+  else if (role === 'metal') Object.assign(o, { roughness: .32, metalness: .75, envMapIntensity: 1 });
+  else if (/^leaf/.test(role)) Object.assign(o, { roughness: .62, side: THREE.DoubleSide });
+  else if (role === 'glow') Object.assign(o, { emissive: 0xffd9a0, emissiveIntensity: .85 });
+  else if (role === 'screen') Object.assign(o, { map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 });
+  const m = new THREE.MeshStandardMaterial(o); if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (role === 'fab' || role === 'matte') m.color.multiplyScalar(.86);   // 질감 때문에 어두워진 만큼 되돌려요
+  if (share) kitMats.set(key, m); return m;
+}
+// 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
+function kitPick(t, w, d, h) {
+  if (t.cat === 6 || t === FTYPES.cart) return null;   // 직접 만들기 모양은 단순한 그대로
+  const m = t.m, n = m === 'bed' ? (w >= 1.3 ? 'bed' : 'bedS') : m === 'sofa' ? (w < 1.25 ? 'sofa1' : w < 1.85 ? 'sofa2' : 'sofa3') : m === 'drawer' ? (h <= .65 && w >= 1 ? 'tv' : w < .65 ? 'night' : 'drawer')
+    : m === 'wardrobe' ? (h > 1.4 ? 'wardrobe' : 'cabinet') : m === 'lamp' ? (h < .8 ? 'lampT' : 'lampF') : m === 'fridge' ? 'fridge2' : m === 'art' ? (w > h ? 'artL' : 'artP') : m;
+  const k = KIT && KIT[n]; if (!k || !k.d[0]) return null; if (m === 'rug') return k;
+  const q = [w / k.d[0], h / k.d[2]].concat(m === 'art' || m === 'tvset' ? [] : [d / k.d[1]]); return Math.max(...q) / Math.min(...q) > 2 ? null : k;
+}
+function kitAdd(g, k, sx, sy, sz, y, tint, share) {
+  k.parts.forEach(({ role, g: geo }) => { const tr = /^T/.test(role) || (role === 'leafm' && tint.leaf), m = new THREE.Mesh(geo, kitMat(role, tr ? (role === 'leafm' ? tint.leaf : role === 'Trug' ? tint.rug : /^Tw|^Tfr/.test(role) ? tint.wood : tint.main) : null, share));
+    m.scale.set(sx, sy, sz); m.position.y = y; m.castShadow = role !== 'glow' && role !== 'Trug'; m.receiveShadow = true; g.add(m); });
+}
+function kitFurn(g, f, t, w, d, h, col) {
+  const hh = t.m === 'art' ? Math.min(h, 1.1) : h, k = kitPick(t, w, d, hh); if (!k) return false;
+  const oak = ['table', 'round', 'coffee', 'chair', 'desk'].includes(t.m) && !f.color ? new THREE.Color(0xc49c6c).convertSRGBToLinear() : col;
+  kitAdd(g, k, w / k.d[0], t.m === 'rug' ? Math.max(1, h / k.d[2]) : hh / k.d[2], d / k.d[1], t.m === 'art' ? .25 : 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
+  return true;
+}
 function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const fabModel = ['bed','lowbed','bunk','crib','sofa','lsofa','recliner','petbed'].includes(t.m);   // 천 질감은 패브릭 가구에만
@@ -1507,7 +1553,7 @@ function buildFurn(f) {
     const thr = fcush(g, w - .04, .04, d * .15, 0, Math.min(fh + mt + .085, h - .025), d * .37, accent2); thr.rotation.y = .012; // 발치 스로우
     for (let k = 0; k < 9; k++) pipeZ(.045, -w / 2 + .08 + (w - .16) * k / 8, fh + mt + .07, d * .37 + d * .075 - .01, shade(accent2, -.12), .004); // 스로우 술
   };
-  switch (t.m) {
+  if (!kitFurn(g, f, t, w, d, h, col)) switch (t.m) {
     case 'bed': bedBody(Math.min(.3, h * .35), true); break;
     case 'lowbed': bedBody(Math.max(.05, h - .25), false); break;
     case 'bunk': { const pf = h * .55; [-1, 1].forEach(a => [-1, 1].forEach(b => fmesh(g, .06, h, .06, a * (w / 2 - .03), h / 2, b * (d / 2 - .03), main)));
@@ -2064,16 +2110,17 @@ function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
   dollG.add(g);
   return g;
 }
-function dollVase(x, y, y0) { // 꽃병: 작은 화병 + 꽃송이
+function dollKit(n, x, y, y0, ry = 0) { if (!KIT || !KIT[n]) return false; const g = new THREE.Group(); kitAdd(g, KIT[n], 1, 1, 1, 0, {}, true); g.position.set(wx(x), y0, wz(y)); g.rotation.y = ry; dollG.add(g); return true; }   // 작은 소품
+function dollVase(x, y, y0) { if (dollKit('flowers', x, y, y0, x % 6)) return; // 꽃병: 작은 화병 + 꽃송이
   dollCyl(.045, .06, .16, wx(x), y0 + .08, wz(y), dollMat(0xf3ead9, .5));
   [[0, .3, 0, 0xf6e7c8], [-.06, .36, .03, 0xe8b7c3], [.06, .37, -.02, 0xffffff], [0, .42, .05, 0xf2d38a]].forEach(([dx, dy, dz, c]) => {
     const s = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), dollMat(c, .95)); s.position.set(wx(x) + dx, y0 + dy, wz(y) + dz); s.castShadow = true; dollG.add(s); });
   const leaf = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), dollMat(0x6f9a63, .95)); leaf.scale.set(1.2, .7, 1.2); leaf.position.set(wx(x), y0 + .24, wz(y)); dollG.add(leaf);
 }
-function dollBooks(x, y, y0, ry = 0) { // 책 더미: 색이 다른 책 3권
+function dollBooks(x, y, y0, ry = 0) { if (dollKit('books', x, y, y0, ry)) return; // 책 더미: 색이 다른 책 3권
   [[0, .018, 0, 0x8a9a7b], [.012, .052, .008, 0xc98a6b], [-.008, .084, -.006, 0xe6dcc8]].forEach(([dx, dy, dz, c], i) =>
     dollBox(.24 - i * .025, .032, .17 - i * .015, wx(x) + dx, y0 + dy, wz(y) + dz, dollMat(c, .9), ry + (i - 1) * .12)); }
-function dollBowl(x, y, y0) { // 과일 그릇
+function dollBowl(x, y, y0) { if (dollKit('bowl', x, y, y0, y % 6)) return; // 과일 그릇
   dollCyl(.16, .1, .07, wx(x), y0 + .035, wz(y), dollMat(0xf3ead9, .45));
   [[-.07, 0, 0xe8a13c], [.06, .04, 0xd95f4b], [0, -.07, 0xa9b87a], [.02, .07, 0xf2d38a]].forEach(([dx, dz, c]) => {
     const f = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 12), dollMat(c, .65)); f.position.set(wx(x) + dx, y0 + .1, wz(y) + dz); f.castShadow = true; dollG.add(f); }); }
@@ -2163,7 +2210,7 @@ function dollStage(full) {
       const face = tv && tv.ang === opp, dist = face ? Math.abs(v[0] ? tv.x - sofa.x : tv.y - sofa.y) : 2400;
       if (tv) { show(mk('tvset', { w: Math.min(125, tv.w - 10), d: 24, h: 80, lift: .42 }, tv.x, tv.y, tv.ang)); }
       const rx = sofa.x + v[0] * Math.min(1150, dist / 2), ry = sofa.y + v[1] * Math.min(1150, dist / 2);
-      show(mk('rug', { w: 240, d: Math.max(120, Math.min(180, dist / 10 - 70)), h: 1, color: '#f4ecdf' }, rx, ry, sofa.ang));
+      show(mk('rug', { w: 240, d: Math.max(120, Math.min(180, dist / 10 - 70)), h: 1, color: '#e3d7c3' }, rx, ry, sofa.ang));
       const t = at1('coffee', L, { w: 95, d: 50, h: 36, color: '#b98f62' }, sofa.x + v[0] * 1000, sofa.y + v[1] * 1000, sofa.ang, { tight: true });
       if (t) { dollVase(t.x + (v[0] ? 0 : -200), t.y + (v[0] ? -200 : 0), .37); dollBooks(t.x + (v[0] ? 0 : 220), t.y + (v[0] ? 220 : 0), .37, .3); }
       frame(sofa, 90, 60);
@@ -2185,7 +2232,7 @@ function dollStage(full) {
   }
   // 침실: 창이 아닌 벽에 머리를 대고, 양쪽에 협탁이 들어가며 벽 가운데에 가까운 자리를 먼저 골라요
   const bedroom = (k, main) => { if (k < 0) return; let bed = null;
-    for (const [type, opt] of main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#a8b08a' }]]) {
+    for (const [type, opt] of main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#c9a07a' }]]) {
       bed = onWall(type, k, opt, { gap: 350 }, (f, w, v) => { const hw = f.w * 5 + 30, hx = f.x - v[0] * (f.d * 5 - 200), hy = f.y - v[1] * (f.d * 5 - 200), u = [v[1], v[0]];
         const a = run(hx + u[0] * hw, hy + u[1] * hw, u[0], u[1], k, 2500), b = run(hx - u[0] * hw, hy - u[1] * hw, -u[0], -u[1], k, 2500);
         const foot = run(f.x + v[0] * (f.d * 5 + 20), f.y + v[1] * (f.d * 5 + 20), v[0], v[1], k, 1500);
@@ -2195,23 +2242,23 @@ function dollStage(full) {
       for (const s of main ? [-1, 1] : [-1, 1]) { const x = bed.x - v[0] * (bed.d * 5 - 200) + u[0] * s * (bed.w * 5 + 230), y = bed.y - v[1] * (bed.d * 5 - 200) + u[1] * s * (bed.w * 5 + 230);
         const n = at1('night', k, { w: 40, d: 38, h: 48, color: '#b98f62' }, x, y, bed.ang, { tight: true }); if (n) show(mk('lamp', { w: 26, d: 26, h: 42, lift: .48 }, x, y, 0)); }
       frame(bed, main ? 90 : 60, 50);
-      show(mk('rug', { w: bed.w + (main ? 90 : 60), d: 150, h: 1, color: '#efe4d4' }, bed.x + v[0] * 420, bed.y + v[1] * 420, bed.ang)); }
-    if (main) onWall('drawer', k, { w: 90, d: 42, h: 80, color: '#d8c3a2' }, { gap: 600 }, (f, w) => (w ? -50 : 0) + sides(f) * 6);
+      show(mk('rug', { w: bed.w + (main ? 90 : 60), d: 150, h: 1, color: '#ddd0ba' }, bed.x + v[0] * 420, bed.y + v[1] * 420, bed.ang)); }
+    if (main) onWall('drawer', k, { w: 90, d: 42, h: 80, color: '#c49c6c' }, { gap: 600 }, (f, w) => (w ? -50 : 0) + sides(f) * 6);
     else { const d = onWall('desk', k, { w: 105, d: 55, h: 73, color: '#c9a77c' }, { gap: 650 }, (f, w) => (w ? 6 : 0) + sides(f) * 3);
       if (d) { const v = FRONT[d.ang]; at1('chair', k, { w: 44, d: 48, h: 82, color: '#c9a77c' }, d.x + v[0] * 540, d.y + v[1] * 540, (d.ang + 180) % 360, { tight: true }); dollBooks(d.x + v[1] * 380, d.y + v[0] * 380, .74); }
-      onWall('shelf', k, { w: 75, d: 30, h: 140, color: '#d8c3a2' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); }
+      onWall('shelf', k, { w: 75, d: 30, h: 140, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); }
     plant(k, .8); };
   bedroom(B1, true); bedroom(B2, false); bedroom(B3, false);
   if (A >= 0) { const d = onWall('desk', A, { w: 110, d: 58, h: 73, color: '#c9a77c' }, { gap: 700 }, (f, w) => (w ? -10 : 0) + sides(f) * 4);
     if (d) { const v = FRONT[d.ang]; at1('office', A, { w: 55, d: 55, h: 95, color: '#8a8d92' }, d.x + v[0] * 590, d.y + v[1] * 590, (d.ang + 180) % 360, { tight: true }); dollBooks(d.x + v[1] * 380, d.y + v[0] * 380, .74); }
-    onWall('shelf', A, { w: 80, d: 30, h: 150, color: '#d8c3a2' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); plant(A, .8); }
+    onWall('shelf', A, { w: 80, d: 30, h: 150, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); plant(A, .8); }
   // 유모차: 현관 창고에 넣고, 창고가 없거나 좁으면 현관에 둬요
   for (const k of [ST, E]) { if (k < 0) continue; const c = rooms[k].posMm; let s = null;
     for (const o of k === ST ? [{ tight: true }] : [{}, { tight: true }]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
     if (s) break; }
 }
 function buildDollhouse() {
-  if (!stageReady) return;
+  if (!stageReady || kitWait) return;
   dollG.clear();
   // 미니어처 받침판: 집 모양 아래 크림색 슬래브
   const slab = dollBox(FW + .7, .12, FD + .7, 0, -.07, 0, dollMat(0xefe6da, .9)); slab.castShadow = false;
@@ -2262,7 +2309,7 @@ function syncDollVisual() {
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_; if (o.userData.swing) o.visible = false; });   // 바닥의 문 열림 표시만 숨겨요
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
-    sun.color.set(0xffd2a0); sun.intensity = 1.9; sun.position.set(-4.5, 8.5, 7); sun2.intensity = .16; hemi.intensity = .5; if (envSoft) scene.environment = envSoft;
+    sun.color.set(0xffd2a0); sun.intensity = 1.7; sun.position.set(-4.5, 8.5, 7); sun2.intensity = .16; hemi.intensity = .5; if (envSoft) scene.environment = envSoft;
     renderer.toneMappingExposure = 1.02; ground.visible = false; M.wallTop.color.set(DOLL_TOP); floorMat.color.set(DOLL_FLOOR);
   } else {
     winHeads(true); miniHeight(false); ground.visible = true; if (envFull) scene.environment = envFull;
@@ -2285,6 +2332,10 @@ function setDoll(on) {
   if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: furn.length === 0 });
 }
 dollReady = true;
+// 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
+{ const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
+  fetch('models/kit.bin?v=1').then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(ab => { KIT = kitParse(ab); furn.forEach(rebuildF); refreshF(); })
+    .catch(e => console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e)).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
   if (doll && mode === 'ov') setTimeout(() => { syncDollVisual(); if (!touched) fitOverview(); }, 0);
   else syncDollVisual(); }

@@ -11,7 +11,7 @@ ok('앞쪽 위에서 보는 구도, 집 네 귀퉁이가 다 들어오게', js.i
 ok('따뜻한 햇빛/밝은 배경/소프트 섀도', js.includes('sun.color.set(0xffd2a0)') && js.includes('0xfbf8f3') && js.includes('sun.shadow.mapSize.set(2048, 2048)'));
 ok('재질 색을 화면 색 그대로(선형 변환)', js.includes('function matLook(on)') && js.includes('matLook(true);'));
 ok('빈 집 자동 예시 배치(소파/식탁/침대/트리/유모차)', ["onWall('sofa'", "dollPlace('table'", "['bed', {", "onWall('xtree'", "near('stroller'"].every(t => js.includes(t)));
-ok('예시 배치는 문 자리를 안 뒤에, 걸림 검사를 거쳐서', js.includes('if (!stageReady) return;') && js.includes('if (blocked(f)) return false;'));
+ok('예시 배치는 문 자리를 안 뒤에, 걸림 검사를 거쳐서', js.includes('if (!stageReady || kitWait) return;') && js.includes('if (blocked(f)) return false;'));
 ok('바닥판이 주석에 먹히지 않음', /^ground\.receiveShadow = true; scene\.add\(ground\);/m.test(js));
 ok('사진 찍는 동안 예전 색으로', (js.match(/photoLook\(true\);/g) || []).length === 2 && (js.match(/photoLook\(false\);/g) || []).length === 2);
 ok('가구 추가 시 예시 배치 자동 교체', js.includes('dollStageBuilt !== (furn.length === 0)'));
