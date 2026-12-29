@@ -6,3 +6,4 @@
   - carpet: https://polyhaven.com/a/poly_wool_herringbone (colormass, Rico Cilliers)
   - CC0 표시가 있는 npm 묶음 `fitout-assets` 1.2.0에서 받았어요. 라이선스: https://polyhaven.com/license
 - `view.jpg`: 사진 창밖 풍경. Poly Haven의 CC0 하늘 사진 'Rooitou Park'(https://polyhaven.com/a/rooitou_park)를 줄이고 좌우로 이어 붙인 것. CC0 표시가 있는 npm 묶음 `@pmndrs/assets` 1.7.0에서 받았어요.
+- `person.bin`: 3인칭 캐릭터(키 161cm 성인 여성). `tools/models/person.py`의 수식으로 직접 만들었고 외부 모델은 들어 있지 않아요. 움직임은 `js/person.js`, 시험은 `tools/test-walk.js`예요.

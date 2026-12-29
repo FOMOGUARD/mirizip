@@ -965,28 +965,15 @@ function sizeLabels() {
 makeLabels();
 if (document.fonts) document.fonts.ready.then(makeLabels);
 
-// ---------- 3인칭 캐릭터: 동물의 숲 느낌의 치비형 (큰 머리·작은 몸) ----------
-const avatar = new THREE.Group();
-{
-  const skin = new THREE.MeshStandardMaterial({ color: 0xffd9b8, roughness: .7 });
-  const hairM = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: .85 });
-  const topM = new THREE.MeshStandardMaterial({ color: 0xf0784f, roughness: .8 });
-  const botM = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: .8 });
-  const darkM = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: .5 });
-  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; avatar.add(o); return o; };
-  add(new THREE.SphereGeometry(.34, 28, 22), skin, 0, 1.24, 0);                                   // 큰 머리
-  const hair = add(new THREE.SphereGeometry(.315, 28, 22, 0, Math.PI * 2, 0, Math.PI * .55), hairM, 0, 1.26, .02); hair.rotation.x = -.25; // 머리
-  add(new THREE.SphereGeometry(.09, 16, 12), hairM, 0, 1.52, .05);                                // 정수리 볼륨
-  for (const x of [-.11, .11]) add(new THREE.SphereGeometry(.032, 12, 10), darkM, x, 1.24, -.27); // 눈
-  for (const x of [-.19, .19]) { const b = add(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf2a0a0, roughness: 1 }), x, 1.12, -.24); b.scale.z = .4; } // 볼터치
-  add(new THREE.SphereGeometry(.022, 10, 8), skin, 0, 1.16, -.295);                               // 코
-  const body = add(new THREE.CylinderGeometry(.17, .20, .46, 24), topM, 0, .64, 0); body.scale.z = .78; // 몸통(스웨터)
-  for (const x of [-.25, .25]) { const arm = add(new THREE.CylinderGeometry(.055, .05, .42, 14), topM, x, .68, 0); arm.rotation.z = x > 0 ? -.35 : .35;
-    add(new THREE.SphereGeometry(.055, 12, 10), skin, x * 1.28, .47, 0); }                       // 팔·손
-  for (const x of [-.10, .10]) { add(new THREE.CylinderGeometry(.07, .065, .34, 14), botM, x, .24, 0);
-    const shoe = add(new THREE.SphereGeometry(.085, 14, 10), darkM, x, .055, -.04); shoe.scale.set(1, .55, 1.35); } // 다리·신발
-}
+// ---------- 3인칭 캐릭터: 키 161cm 성인 여성 (js/person.js, models/person.bin) ----------
+const avatar = new THREE.Group(); let person = null, personAsk = false; const gait = {};
 avatar.visible = false; scene.add(avatar);
+function loadPerson() {   // 3인칭을 처음 켤 때 받아요. 못 받으면 같은 키의 단순한 모양으로 보여줘요
+  if (personAsk) return; personAsk = true;
+  const put = m => { person = m; avatar.add(m.group); };
+  fetch('models/person.bin?v=1').then(r => { if (!r.ok) throw new Error('person ' + r.status); return r.arrayBuffer(); }).then(ab => put(MirijipPerson.parse(THREE, ab)))
+    .catch(e => { console.warn('캐릭터 모델을 못 받아 단순한 모양으로 그려요', e); put(MirijipPerson.simple(THREE)); });
+}
 
 // ---------- 누구의 시선으로 볼까요: 사람 · 댕댕이 · 고앵이 ----------
 // eye: 1인칭 눈높이(m), r: 몸 반지름(mm, 벽에 닿는 거리), look: 3인칭에서 바라볼 높이, cam: 3인칭 카메라 거리, fov: 1인칭 시야각
@@ -1026,14 +1013,19 @@ function setWho(k) {
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[mode]) + (who.hint ? ' · ' + who.hint : '');
 }
 function curAvatar() { return who === WHO.dog ? pets.dog : who === WHO.cat ? pets.cat : avatar; }
-function showAvatar() { [avatar, pets.dog, pets.cat].forEach(a => { if (a) a.visible = false; }); const a = curAvatar(); if (a) a.visible = mode === 'tp'; }
+function showAvatar() { [avatar, pets.dog, pets.cat].forEach(a => { if (a) a.visible = false; }); const a = curAvatar(); if (a) a.visible = mode === 'tp'; if (mode === 'tp' && a === avatar) loadPerson(); }
 
 // 충돌 판정 (mm)
 let COL = walls.concat(...fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]), windows.map(w => w.rectMm), entry.map(d => d.rectMm));
+// 몸이 부딪히는 가구: 놓은 가구, 아직 안 놓았으면 화면에 보이는 예시 가구. 러그·매트와 벽에 건 액자는 지나가요
+function solidFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stagePut).filter(f => f.h >= 5 && !['rug', 'art'].includes((FTYPES[f.type] || {}).m)); }
+function nearRect(r, X, Y, R) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); return dx * dx + dy * dy < R * R; }
+function hitsFurn(X, Y, R, list = solidFurn()) {   // 돌려 놓은 가구도 실제 모양대로 (가구 기준 좌표로 바꿔서 재요)
+  return list.some(f => { const t = -f.ang * Math.PI / 180, dx = X - f.x, dy = Y - f.y, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t); return partsOf(f).some(q => nearRect(q, a, b, R)); });
+}
 function free(x, z, withFurn = true) {
   const X = x * 1000 + CX, Y = z * 1000 + CY;
-  for (const r of withFurn ? COL.concat(furnRects()) : COL) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); if (dx * dx + dy * dy < who.r * who.r) return false; }
-  return true;
+  return !COL.some(r => nearRect(r, X, Y, who.r)) && !(withFurn && hitsFurn(X, Y, who.r));
 }
 
 // ---------- 조작 ----------
@@ -1092,7 +1084,7 @@ function fitOverview() {
 
 let measuring = false, low = false, ovPos = null;
 const st = (house.start && house.start.posMm) ? house.start : { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
-const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63, zoom: 1 };
+const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63, zoom: 1, vx: 0, vz: 0, face: null };
 // 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
 const setZoom = z => { P.zoom = Math.max(.55, Math.min(Math.max(2.5, Math.max(FW, FD) * 1.8 / who.cam), z)); };   // 멀리 보기는 집 전체가 보일 만큼까지
 cv.addEventListener('wheel', e => { if (mode !== 'tp') return; e.preventDefault(); setZoom(P.zoom * Math.exp(e.deltaY * .0012)); }, { passive: false });
@@ -1296,11 +1288,14 @@ if (params.get('low') === '1') setLow(true);
 // 확인용: ?pose=x,y(mm),방향(도),fp|tp
 { const ps = (params.get('pose') || '').split(','); if (ps.length >= 3 && ps.slice(0, 3).every(v => isFinite(+v))) { P.x = wx(+ps[0]); P.z = wz(+ps[1]); P.yaw = +ps[2] * Math.PI / 180; setMode(ps[3] === 'tp' ? 'tp' : 'fp'); } }
 
+// 가장 가까운 빈자리로. 되도록 벽 너머가 아닌 같은 방 안에서 찾아요
 function placeNear(x, z) {
-  for (let a = 0; a < 40; a++) for (let k = 0; k < 8; k++) {
-    const ang = k * Math.PI / 4, rr = a * .08, nx = x + Math.cos(ang) * rr, nz = z + Math.sin(ang) * rr;
-    if (free(nx, nz)) { P.x = nx; P.z = nz; return; }
+  const X = x * 1000 + CX, Y = z * 1000 + CY, open = (nx, nz) => { for (let k = 1; k <= 20; k++) { const a = X + (nx - x) * 50 * k, b = Y + (nz - z) * 50 * k; if (isWall(a, b)) return false; } return true; };
+  for (const same of [true, false]) for (let a = 0; a < 40; a++) for (let k = 0; k < 16; k++) {
+    const ang = k * Math.PI / 8, rr = a * .08, nx = x + Math.cos(ang) * rr, nz = z + Math.sin(ang) * rr;
+    if (free(nx, nz) && (!same || open(nx, nz))) { P.x = nx; P.z = nz; return true; }
   }
+  return false;
 }
 function goRoom(i) {
   const x = wx(rooms[i].posMm[0]), z = wz(rooms[i].posMm[1]);
@@ -2009,6 +2004,7 @@ $('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
   if (dollReady) bakeSoon();
   if (dollReady && doll && mode === 'ov' && dollStageBuilt !== (furn.length === 0)) buildDollhouse();
+  else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = furn.length === 0; if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
   furn.forEach(paintF); selLabel();
   fList.textContent = '';
   furn.forEach(f => {
@@ -2159,7 +2155,7 @@ function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
   if (xMm < fr[0] + 150 || xMm > fr[2] - 150 || yMm < fr[1] + 150 || yMm > fr[3] - 150) return null;   // 집 밖 연출 금지
   const f = Object.assign({ type, name: t.n, w: t.w, d: t.d, h: t.h, x: xMm, y: yMm, ang }, opt);
   const g = buildFurn(f); g.position.set(wx(xMm), opt.y || 0, wz(yMm)); g.rotation.y = -ang * Math.PI / 180;
-  g.traverse(o => { delete o.userData.furn; if (o.userData.ring) o.visible = false; });
+  g.traverse(o => { delete o.userData.furn; if (o.userData.ring) o.visible = false; }); g.userData.tall = !opt.y && f.h >= 95;   // 3인칭에서 사람을 가리면 잠깐 숨길 키 큰 가구
   dollG.add(g);
   return g;
 }
@@ -2276,11 +2272,22 @@ function dollStage(full) {
     if (o.gap) { const v = FRONT[f.ang], g = Object.assign({}, f, { d: o.gap / 10, h: 10, x: f.x + v[0] * (f.d * 5 + o.gap / 2), y: f.y + v[1] * (f.d * 5 + o.gap / 2) });   // 앞쪽에 설 자리
       if (samples(g, 5, 30).some(([x, y]) => at(x, y) < 0 || put.some(p => tall(p) && insideF(p, x, y)))) return false; }
     return true; };
+  // 걸어 다닐 길 확인: 이 가구를 놓아도 원래 갈 수 있던 방에 모두 걸어갈 수 있는지 (10cm 칸, 몸 반지름 23cm)
+  const WS = 100, WW = Math.ceil((fr[2] - fr[0]) / WS), WD = Math.ceil((fr[3] - fr[1]) / WS), wxy = p => [fr[0] + (p % WW + .5) * WS, fr[1] + (((p / WW) | 0) + .5) * WS]; let wBase = null;
+  const flood = list => { const bl = wBase.slice(), seen = new Uint8Array(WW * WD), cnt = {}; let s0 = -1, sd = 1e9;
+    for (const f of list) { const m = Math.hypot(f.w, f.d) * 5 + 240; for (let p = 0; p < bl.length; p++) { if (bl[p]) continue; const [x, y] = wxy(p); if (Math.abs(x - f.x) < m && Math.abs(y - f.y) < m && hitsFurn(x, y, 230, [f])) bl[p] = 1; } }
+    for (let p = 0; p < bl.length; p++) if (!bl[p]) { const [x, y] = wxy(p), d = Math.hypot(x - st.posMm[0], y - st.posMm[1]); if (d < sd) { sd = d; s0 = p; } }
+    if (s0 < 0) return cnt; const q = [s0]; seen[s0] = 1;
+    while (q.length) { const p = q.pop(), i = p % WW, k = at(...wxy(p)); cnt[k] = (cnt[k] || 0) + 1; for (const n of [i ? p - 1 : -1, i < WW - 1 ? p + 1 : -1, p - WW, p + WW]) if (n >= 0 && n < bl.length && !bl[n] && !seen[n]) { seen[n] = 1; q.push(n); } }
+    return cnt; };
+  const walkable = f => { if (!tall(f)) return true;
+    if (!wBase) { wBase = new Uint8Array(WW * WD); for (let p = 0; p < wBase.length; p++) { const [x, y] = wxy(p); if (COL.some(r => nearRect(r, x, y, 230))) wBase[p] = 1; } }
+    const c = put.filter(tall), a = flood(c), b = flood(c.concat(f)); return Object.keys(a).every(k => k < 0 || a[k] < 4 || (b[k] || 0) >= a[k] * .35); };
   const show = f => { if (f.type === 'lamp') stageLamps.push([f.x, f.y, f.h / 100 + (f.lift || 0), 1]); dollPlace(f.type, f.x, f.y, f.ang, { w: f.w, d: f.d, h: f.h, ...(f.color ? { color: f.color } : {}), ...(f.lift ? { y: f.lift } : {}) }); return f; };
   const add = f => { put.push(f); return show(f); };
   // 벽에 등을 대고 놓기
   const onWall = (type, k, opt, o, score, list) => {   // list를 주면 놓지 않고 가능한 자리만 모아요
-    if (k < 0) return null; let best = null, bs = -1e9;
+    if (k < 0) return null; const no = []; for (let n = 0; n < 8; n++) { let best = null, bs = -1e9;
     for (const ang of [0, 90, 180, 270]) { const v = FRONT[ang], f = mk(type, opt, 0, 0, ang), hd = f.d * 5;
       for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) {
         if (G.own[j * G.W + i] !== k) continue; const [x, y] = G.ctr(i, j); let b = -1;
@@ -2290,14 +2297,15 @@ function dollStage(full) {
         const hw = f.w * 5 - 40, bx = f.x - v[0] * (hd + 60), by = f.y - v[1] * (hd + 60);
         if ([-hw, 0, hw].some(s => at(bx + v[1] * s, by + v[0] * s) !== -1)) continue;
         const win = [-hw, 0, hw].some(s => winAt(bx + v[1] * s, by + v[0] * s, 60)), sc = list ? 0 : score(f, win, v); if (sc <= bs && !list) continue;
-        if (list && win) continue;
+        if (list && win) continue; if (no.some(q => Math.hypot(q.x - f.x, q.y - f.y) < 300)) continue;
         if (fits(f, k, o)) { if (list) { list.push(Object.assign({}, f)); continue; } bs = sc; best = Object.assign({}, f); }
       } }
-    return best && add(best); };
+    if (!best || walkable(best)) return best && add(best); no.push(best); } return null; };   // 길을 막으면 다음으로 좋은 자리를 찾아요
   // 가운데에 놓기: 원하는 곳에서 가장 가까운 빈자리
-  const near = (type, k, opt, x0, y0, ang, max, o = {}) => { if ([].concat(k)[0] < 0) return null; let best = null, bd = max;
-    for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (![].concat(k).includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), d = Math.hypot(x - x0, y - y0); if (d >= bd) continue; const f = mk(type, opt, x, y, ang); if (fits(f, k, o)) { bd = d; best = f; } }
-    return best && add(best); };
+  const near = (type, k, opt, x0, y0, ang, max, o = {}) => { if ([].concat(k)[0] < 0) return null; const no = []; for (let n = 0; n < 8; n++) { let best = null, bd = max;
+    for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (![].concat(k).includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), d = Math.hypot(x - x0, y - y0); if (d >= bd || no.some(q => Math.hypot(q.x - x, q.y - y) < 300)) continue; const f = mk(type, opt, x, y, ang); if (fits(f, k, o)) { bd = d; best = f; } }
+    if (!best || walkable(best)) return best && add(best); no.push(best); } return null; };
+  let tree = null;   // 트리는 식탁까지 놓은 다음 남은 자리에 놓아요
   const at1 = (type, k, opt, x, y, ang, o) => { const f = mk(type, opt, x, y, ang); return fits(f, k, o) ? add(f) : null; };
   const run = (x, y, dx, dy, k, max) => { let n = 0; while (n < max && at(x + dx * n, y + dy * n) === k) n += 50; return n; };
   const sides = f => { let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(f.x + a * (f.w * 5 + 150), f.y + b * (f.d * 5 + 150)) === -1) n++; return n; };   // 구석일수록 커요
@@ -2327,7 +2335,7 @@ function dollStage(full) {
       if (t) { dollVase(t.x + (v[0] ? 0 : -200), t.y + (v[0] ? -200 : 0), .37); dollBooks(t.x + (v[0] ? 0 : 220), t.y + (v[0] ? 220 : 0), .37, .3); }
       frame(sofa, 90, 60);
       // 작은 크리스마스 트리: 소파·TV 가까운 구석. 창 바로 앞이나 앞쪽 벽에 가려 안 보이는 자리는 피해요
-      onWall('xtree', L, { w: 65, d: 65, h: 125 }, {}, (f, w) => sides(f) * 8 - Math.hypot(f.x - rx, f.y - ry) / 250 - (winAt(f.x, f.y, 700) ? 25 : 0) - (run(f.x, f.y, 0, 1, L, 1200) < 1000 ? 14 : 0))
+      tree = () => onWall('xtree', L, { w: 65, d: 65, h: 125 }, {}, (f, w) => sides(f) * 8 - Math.hypot(f.x - rx, f.y - ry) / 250 - (winAt(f.x, f.y, 700) ? 25 : 0) - (run(f.x, f.y, 0, 1, L, 1200) < 1000 ? 14 : 0))
         || near('xtree', L, { w: 55, d: 55, h: 110 }, rx, ry, 0, 4000);
       onWall('lamp', L, { w: 36, d: 36, h: 150 }, {}, f => sides(f) * 4 - Math.hypot(f.x - sofa.x, f.y - sofa.y) / 100);
     }
@@ -2335,13 +2343,15 @@ function dollStage(full) {
   }
   if (K >= 0) { const c = rooms[K].posMm, both = L >= 0 ? [K, L] : [K]; let t = null, six = false, flat = true;
     // 의자까지 들어가는 자리를 찾아요: 6인용이 안 되면 4인용
-    for (const [w, d, n] of [[180, 185, 6], [125, 180, 4], [80, 165, 2]]) { let bd = 2600;
-      for (const a of [true, false]) for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (!both.includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), q = Math.hypot(x - c[0], y - c[1]); if (q >= bd) continue;
+    for (const [w, d, n] of [[180, 185, 6], [125, 180, 4], [80, 165, 2]]) { const no = []; for (let tryN = 0; tryN < 6; tryN++) { let bd = 2600; t = null;
+      for (const a of [true, false]) for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (!both.includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), q = Math.hypot(x - c[0], y - c[1]); if (q >= bd || no.some(e => Math.hypot(e.x - x, e.y - y) < 150)) continue;
         const z = { type: 'box', w: a ? w : d, d: a ? d : w, h: 73, ang: 0, x, y }; if (fits(z, both)) { bd = q; t = z; flat = a; } }
+      if (!t || walkable(t)) break; no.push(t); t = null; }
       if (t) { put.push(t); six = n; dollPlace('table', t.x, t.y, flat ? 0 : 90, { w, d: 78, h: 73, color: '#b98f62' }); break; } }
     if (t) { for (const s of [-1, 1]) for (const o of six === 6 ? [-560, 0, 560] : six === 4 ? [-300, 300] : [0]) dollPlace('chair', flat ? t.x + o : t.x + s * 560, flat ? t.y + s * 560 : t.y + o, flat ? (s < 0 ? 0 : 180) : (s < 0 ? 270 : 90), { w: 44, d: 48, h: 82, color: '#c9a77c' });
       dollVase(t.x, t.y, .74); const e = six === 2 ? 200 : 400; dollBowl(flat ? t.x + e : t.x, flat ? t.y : t.y + e, .74); }
   }
+  if (tree) tree();
   // 침실: 창이 아닌 벽에 머리를 대고, 양쪽에 협탁이 들어가며 벽 가운데에 가까운 자리를 먼저 골라요
   const bedroom = (k, main) => { if (k < 0) return; let bed = null;
     for (const [type, opt] of main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#c9a07a' }]]) {
@@ -3682,17 +3692,27 @@ function step(dt) {
   let f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - jy;
   let s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + jx;
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
-  const sp = (who === WHO.person ? (mode === 'tp' ? (run ? 3.8 : 2.4) : (run ? 2.6 : 1.4)) : (run ? who.run : who.walk)) * dt;
+  const sp = who === WHO.person && mode === 'tp' ? (run ? 3.2 : 1.9) : (run ? who.run : who.walk);
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
-  const dx = (fx * f + rx * s) * sp, dz = (fz * f + rz * s) * sp;
-  // 가구를 사람 자리에 놓아 가구 속에 갇혔으면, 가구는 무시하고 빠져나올 수 있게 해요
-  const wf = !(dx || dz) || free(P.x, P.z);
-  if (dx && free(P.x + dx, P.z, wf)) P.x += dx;
-  if (dz && free(P.x, P.z + dz, wf)) P.z += dz;
+  // 출발·멈춤이 뚝 끊기지 않게 속도를 짧게 따라붙여요
+  const vk = Math.min(1, dt * 11); P.vx += ((fx * f + rx * s) * sp - P.vx) * vk; P.vz += ((fz * f + rz * s) * sp - P.vz) * vk;
+  if (!f && !s && Math.hypot(P.vx, P.vz) < .05) P.vx = P.vz = 0;
+  // 가구를 사람 자리에 놓았거나 예시 가구 속에서 시작했으면 바로 옆 빈자리로 비켜서요
+  let wf = true; if (!free(P.x, P.z)) wf = placeNear(P.x, P.z);   // 빈자리가 전혀 없을 때만 가구를 무시하고 빠져나와요
+  const dx = P.vx * dt, dz = P.vz * dt, x0 = P.x, z0 = P.z;
+  if (dx) { if (free(P.x + dx, P.z, wf)) P.x += dx; else P.vx = 0; }
+  if (dz) { if (free(P.x, P.z + dz, wf)) P.z += dz; else P.vz = 0; }
+  const mx = P.x - x0, mz = P.z - z0, moved = Math.hypot(mx, mz);
   lamp.position.set(P.x, H - .15, P.z);
   if (mode === 'fp') { camera.position.set(P.x, who.eye, P.z); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, 0); }
   else {
-    const av = curAvatar(); av.position.set(P.x, Math.abs(Math.sin(performance.now() * .006)) * .035, P.z); av.rotation.y = P.yaw;
+    const av = curAvatar(); pet = av !== avatar;
+    // 걷는 쪽으로 몸을 돌려요. 서 있을 때는 화면을 돌려도 그대로 서 있어요
+    if (P.face == null) P.face = P.yaw;
+    if (moved > dt * .15) { const to = Math.atan2(-mx, -mz), d = Math.atan2(Math.sin(to - P.face), Math.cos(to - P.face)); P.face += d * Math.min(1, dt * 10); }
+    av.position.set(P.x, pet && moved ? Math.abs(Math.sin(performance.now() * .012)) * .025 : 0, P.z); av.rotation.y = P.face;
+    if (!pet && person) { const ax = -Math.sin(P.face) * .3, az = -Math.cos(P.face) * .3; gait.tight = !free(P.x + ax, P.z + az); }   // 바로 앞이 막혔으면 보폭을 줄여 발이 가구에 파묻히지 않게
+    if (!pet && person) MirijipPerson.animate(person, gait, moved, dt, performance.now() / 1000);
     const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
     camera.position.set(lx - fx * hz, who.look + R3 * Math.sin(P.elev), lz - fz * hz); camera.lookAt(lx, who.look, lz);
     camera.updateMatrixWorld(); clearView();
@@ -3700,7 +3720,7 @@ function step(dt) {
   nearLabels();
 }
 // 3인칭: 카메라와 사람 사이를 가리는 벽·장은 잠깐 숨겨서 좁은 방 안도 보이게 해요
-const OCC = () => [wallG, tallG, upper, hung, doorG, furnG];
+const OCC = () => [wallG, tallG, upper, hung, doorG, furnG].concat(dollG.visible ? dollG.children.filter(o => o.userData.tall) : []);
 function showAll() { hiddenNow.forEach(o => o.visible = true); hiddenNow = []; }
 const occRay = new THREE.Raycaster();
 function clearView() {
