@@ -1341,6 +1341,11 @@ joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapt
 joy.addEventListener('pointermove', e => { if (e.pointerId === jid) joyMove(e); });
 const joyEnd = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; knob.style.transform = ''; } };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+// 카카오톡 같은 앱 안에서 링크를 열면, CSS(touch-action)만으로는 앱이 손가락을 가져가 화면을 통째로 끌어내릴 수 있어요.
+// 조이스틱·3D 화면·시트 손잡이에서 시작한 터치는 처음부터 이 화면 것이라고 알려서 막아요.
+// 셋 다 pointer 이벤트로 움직이니 조작은 그대로고, 버튼·입력칸·시트 안 스크롤은 건드리지 않아요.
+const holdTouch = e => { if (e.cancelable) e.preventDefault(); };
+for (const el of [joy, cv, grip]) for (const t of ['touchstart', 'touchmove']) el.addEventListener(t, holdTouch, { passive: false });
 
 // 측정: 바닥·벽·설비 어디든 두 지점을 눌러 거리 재기 (모든 보기 방식에서)
 const ACC = 0x2346c8, mGroup = new THREE.Group(); scene.add(mGroup);
