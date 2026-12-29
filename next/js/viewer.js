@@ -1459,7 +1459,11 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
 // 직접 만든 모델(tools/models/kit.py)을 한 파일로 받아요. 못 받으면 아래 코드로 그리는 예전 모양을 그대로 써요.
 let KIT = null, kitWait = true;   // kitWait: 모델을 기다리는 동안 예시 가구를 그리지 않아요 (모양이 바뀌며 깜빡이지 않게)
 const KIT_TEX = {}, kitMats = new Map();
-function kitTex(n, rep) { if (!KIT_TEX[n]) { const t = new THREE.TextureLoader().load('models/' + n + '.jpg'); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); KIT_TEX[n] = t; } return KIT_TEX[n]; }
+function kitTex(n, rep) {   // 그림을 캔버스에 옮겨 써요: 오기 전엔 밝은 단색이고, 실사 사진으로 넘길 때도 빠지지 않아요
+  if (KIT_TEX[n]) return KIT_TEX[n];
+  const t = KIT_TEX[n] = canvasTex(512, 512, (x, w, h) => { x.fillStyle = '#e0e0e0'; x.fillRect(0, 0, w, h); }, [rep, rep]), im = new Image();
+  im.onload = () => { t.image.getContext('2d').drawImage(im, 0, 0, 512, 512); t.needsUpdate = true; }; im.src = 'models/' + n + '.jpg'; return t;
+}
 function kitParse(ab) {
   const dv = new DataView(ab), n = dv.getUint32(4, true); if (dv.getUint32(0, false) !== 0x4d534b31) throw new Error('kit');
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), b = 8 + n, out = {};
