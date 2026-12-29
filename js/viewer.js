@@ -2098,8 +2098,6 @@ function buildDollhouse() {
       dollPlace('lamp', cx + 1050, cy - 650, 0, { w: 28, d: 28, h: 48, y: .5 });
       dollPlant(bed1.bb[2] - 450, bed1.bb[3] - 450, .95); dollBooks(cx - 1050, cy - 500, .52); dollThrow(cx, cy + 850, .58, 0, 0xdde3d2);
       dollPlace('art', bed1.bb[0] + 500, cy - 700, 90, { w: 55, d: 6, h: 75 }); dollVase(cx + 1050, cy - 780, .52);
-      dollBox(1.15, .32, .38, wx(cx), .16, wz(cy + 1250), dollMat(0xe6dcc8, .95));
-      dollBox(.42, .12, .3, wx(cx - 300), .38, wz(cy + 1250), dollMat(0xc98a6b, 1), .15);
     }
     if (bed2) { const { cx, cy } = bed2;
       dollPlace('rug', cx, cy + 450, 0, { w: 160, d: 150, h: 1, color: '#f0e4d2' });
