@@ -1017,7 +1017,7 @@ function fitOverview() {
 }
 
 let measuring = false, low = false, ovPos = null;
-const st = house.start || { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
+const st = (house.start && house.start.posMm) ? house.start : { posMm: rooms[0] ? rooms[0].posMm : [CX, CY], lookAtMm: [CX, fr[3]] };
 const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .63, zoom: 1 };
 // 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
 const setZoom = z => { P.zoom = Math.max(.55, Math.min(Math.max(2.5, Math.max(FW, FD) * 1.8 / who.cam), z)); };   // 멀리 보기는 집 전체가 보일 만큼까지
