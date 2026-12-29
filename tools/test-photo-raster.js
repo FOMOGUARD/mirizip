@@ -27,9 +27,12 @@ t('같은 장면 재질을 써서 색 변환 없이 찍고 윤곽선은 숨긴�
   assert.match(viewer, /o\.isLine \|\| o\.isLineSegments/);
   assert.doesNotMatch(viewer.slice(viewer.indexOf('async function makeRasterPhoto'), viewer.indexOf('async function saveRasterPhoto')), /toJSON|ObjectLoader|convertLinearToSRGB/);
 });
-t('패스 트레이싱은 보조 버튼으로만 남는다', () => {
-  assert.match(viewer, /빛 반사 렌더로 다시 만들기 \(느림\)/);
-  assert.match(viewer, /photoPath.*openPathtrace/);
+t('오래 걸리는 사진: 알기 쉬운 이름, 진행률, 그만두기, 실패해도 먼저 찍은 사진은 남는다', () => {
+  assert.match(viewer, /더 진짜 같은 사진 찍기 \(최대 2분\)/);
+  assert.doesNotMatch(viewer, /빛 반사 렌더로 다시/);
+  assert.match(viewer, /async function photonLights/);
+  assert.match(viewer, /more\.textContent = '그만두기'/);
+  assert.match(viewer, /maxMs: 120000/);
   assert.match(html, /여러 장을 찍고 합쳐 그림자와 색을 사진처럼/);
 });
 t('촬영 후 카메라·조명·크기를 복원한다', () => {
@@ -41,7 +44,7 @@ t('여러 장 합치기: 빛마다 그림자, 색 보존 톤매핑, 자동 밝�
   assert.match(viewer, /async function photoPasses/);
   assert.match(viewer, /l\.castShadow = true/);
   assert.match(viewer, /Khronos PBR Neutral/);
-  assert.match(viewer, /PHOTO_PLAN\.key \/ mid/);
+  assert.match(viewer, /P\.key \/ mid/);
   assert.match(viewer, /if \(!many\) \{\s*renderer\.setSize\(PHOTO_PLAN\.renderW/);
   assert.doesNotMatch(viewer.slice(viewer.indexOf('async function photoPasses'), viewer.indexOf('async function makeRasterPhoto')), /fetch\(|XMLHttpRequest|sendBeacon/);
 });

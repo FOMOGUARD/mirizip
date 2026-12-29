@@ -628,6 +628,7 @@ export function choosePhotoCamera(geo) {
           seen += v * w; seenW += w;
           const fd = Math.hypot(f.x - x, f.y - y);
           if (fd < 1150 && (f.h == null || f.h >= 60)) score -= 1.6; // 코앞 큰 가구가 화면을 막아요
+          else if (fd < 2100 && f.h >= 110) score -= 2.4; // 트리·책장처럼 키 큰 것이 앞을 크게 가려요
         }
         score += seen * 1.35;
         if (focusFurn.length && seenW < 0.8) score -= 3;
