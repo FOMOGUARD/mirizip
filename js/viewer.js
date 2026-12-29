@@ -914,13 +914,13 @@ const avatar = new THREE.Group();
   const botM = new THREE.MeshStandardMaterial({ color: 0x4a6a8a, roughness: .8 });
   const darkM = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: .5 });
   const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; avatar.add(o); return o; };
-  add(new THREE.SphereGeometry(.30, 28, 22), skin, 0, 1.22, 0);                                   // 큰 머리
+  add(new THREE.SphereGeometry(.34, 28, 22), skin, 0, 1.24, 0);                                   // 큰 머리
   const hair = add(new THREE.SphereGeometry(.315, 28, 22, 0, Math.PI * 2, 0, Math.PI * .55), hairM, 0, 1.26, .02); hair.rotation.x = -.25; // 머리
   add(new THREE.SphereGeometry(.09, 16, 12), hairM, 0, 1.52, .05);                                // 정수리 볼륨
   for (const x of [-.11, .11]) add(new THREE.SphereGeometry(.032, 12, 10), darkM, x, 1.24, -.27); // 눈
   for (const x of [-.19, .19]) { const b = add(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf2a0a0, roughness: 1 }), x, 1.12, -.24); b.scale.z = .4; } // 볼터치
   add(new THREE.SphereGeometry(.022, 10, 8), skin, 0, 1.16, -.295);                               // 코
-  const body = add(new THREE.CylinderGeometry(.20, .23, .52, 24), topM, 0, .66, 0); body.scale.z = .78; // 몸통(스웨터)
+  const body = add(new THREE.CylinderGeometry(.17, .20, .46, 24), topM, 0, .64, 0); body.scale.z = .78; // 몸통(스웨터)
   for (const x of [-.25, .25]) { const arm = add(new THREE.CylinderGeometry(.055, .05, .42, 14), topM, x, .68, 0); arm.rotation.z = x > 0 ? -.35 : .35;
     add(new THREE.SphereGeometry(.055, 12, 10), skin, x * 1.28, .47, 0); }                       // 팔·손
   for (const x of [-.10, .10]) { add(new THREE.CylinderGeometry(.07, .065, .34, 14), botM, x, .24, 0);
