@@ -2195,7 +2195,8 @@ function syncDollVisual() {
     sun.color.set(0xffcf92); sun.intensity = 1.05; sun.position.set(-7, 9.5, 7); sun2.intensity = .18; hemi.intensity = .38;
     renderer.toneMappingExposure = 1.14; ground.material.color.set(0xf0e2c8); M.wallTop.color.set(0xe0cdb0); floorMat.color.set(0xf0d9b4);
   } else {
-    dollG.visible = false;
+    dollG.visible = furn.length === 0;   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
+    if (dollG.visible && dollStageBuilt !== true) buildDollhouse();
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; if (o.userData.swing) o.visible = doorsOn_; });
     ceil.visible = mode === 'fp' && !low;
