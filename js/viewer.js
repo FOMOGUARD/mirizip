@@ -188,13 +188,13 @@ const FLOOR_MAP = `
 `;
 const FLOOR_MIRROR = `
   if (rlMirK.x > 0.) { vec4 m = rlMirM * vec4(vRl, 1.); vec2 uv = m.xy / m.w; float c = saturate(dot(normal, normalize(vViewPosition))); reflectedLight.indirectSpecular += texture2D(rlMir, uv + rlMirK.zw).rgb * rlMirK.y * (.045 + .955 * pow(1. - c, 5.)); }`;
-const RL = { rlReal: { value: 0 }, rlOak: { value: null }, rlMir: { value: null }, rlMirM: { value: new THREE.Matrix4() }, rlMirK: { value: new THREE.Vector4() }, rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율
+const RL = { rlReal: { value: 0 }, rlIbl: { value: 1 }, rlOak: { value: null }, rlMir: { value: null }, rlMirM: { value: new THREE.Matrix4() }, rlMirK: { value: new THREE.Vector4() }, rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
   Object.assign(sh.uniforms, RL);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain;' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain, rlIbl;' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
     .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.floor ? FLOOR_MAP : ''))
-    .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  if (rlReal > 0.) iblIrradiance = vec3(0.);' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
+    .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (this.userData.wall ? '\n  if (rlGrain > 0.) normal = wallGrain(normal);' : '')).replace('#include <aomap_fragment>', `if (rlReal > 0.) { reflectedLight.directSpecular *= metalnessFactor * .5; }   // 빛 자리마다 생기는 점 모양 반짝임을 빼요. 반짝임은 방 사진(환경 반사)이 맡아요
 #include <aomap_fragment>
@@ -2986,7 +2986,7 @@ async function shareOrDownload(blob, fname, title) {
 // 환경 반사, ACES 톤매핑을 한 번에 적용해 몇 초 안에 선명하고 색이 정확한 사진을 만듭니다.
 // 패스 트레이싱(openPathtrace)은 화면에서 더 부르지 않아요. 오래 걸리는 사진은 PHOTO_REAL이 맡아요.
 const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shadow: 4096, exposure: 1.0,
-  passes: 96, maxMs: 60000, sun: 2.7, sky: 1.45, bounce: 2.7, fill: .32, grain: .9, key: .71 };   // 아래 줄: 여러 장 합치기의 장수·최대 시간·빛 세기
+  passes: 96, maxMs: 60000, sun: 2.7, sky: 1.45, bounce: 2.7, fill: .24, grain: .7, key: .72, ibl: .6, touch: .8 };   // 아래 줄: 여러 장 합치기의 장수·최대 시간·빛 세기
 // 오래 걸리는 사진: 빛이 튕기는 길을 따라가 만든 빛 자리로 훨씬 많이 찍어요 (최대 2분)
 const PHOTO_REAL = { renderW: 2048, renderH: 1536, outW: 2048, outH: 1536, passes: 1100, maxMs: 120000, sun: 3.6, room: .2, grain: .26, key: .7, mirror: 140, pilot: 24 };
 let photoEnvRT = null;
@@ -3090,11 +3090,13 @@ async function photoPasses(focus, onStep, real) {
   const draw = (m, tex, to) => { quad.material = m; m.uniforms.t.value = tex; renderer.setRenderTarget(to); renderer.render(quad, flat); };
   // 빛: 해 하나 + 창에서 드는 하늘빛 + 천장·바닥·벽에 튕긴 빛. 모두 그림자를 만들어요
   const spot = (c, sz) => { const l = new THREE.SpotLight(c, 1, 0, 1.22, 1, 2); l.castShadow = true; l.shadow.mapSize.set(sz, sz); l.shadow.bias = -.002; l.shadow.normalBias = .025; l.shadow.camera.near = .06; l.shadow.camera.far = 14; l.shadow.radius = 2; scene.add(l, l.target); return l; };
-  const old = { phys: renderer.physicallyCorrectLights, tone: renderer.toneMapping, auto: renderer.autoClear, vis: [hemi, sun2, lamp].map(l => l.visible), mirK: RL.rlMirK.value.clone(), fl: [floorMat.roughness, floorMat.clearcoat, floorMat.color.clone()], envI: [], clip: renderer.clippingPlanes, bg: scene.background, env: scene.environment, grain: RL.rlGrain.value, tileB: M.tile.bumpScale, glass: [M.glass.opacity, M.glass.envMapIntensity, M.glass.specularIntensity], wall: M.wall.color.clone(), roof: lightG.children.map(o => o.visible), lg: lightG.visible, ceilSh: ceil.castShadow, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), kids: scene.children.filter(o => o.isLight && ![hemi, sun, sun2, lamp].includes(o) && o.visible) };
-  const extraRT = [], extra = [], matsNow = () => { const a = []; scene.traverseVisible(o => { if (o.isMesh) a.push(...[].concat(o.material).filter(m => m && 'envMapIntensity' in m)); }); return a; }; let cube = null, envRT = null, mir = null, dome = null, done = 0;
+  const old = { phys: renderer.physicallyCorrectLights, tone: renderer.toneMapping, auto: renderer.autoClear, vis: [hemi, sun2, lamp].map(l => l.visible), mirK: RL.rlMirK.value.clone(), fl: [floorMat.roughness, floorMat.clearcoat, floorMat.color.clone()], envI: [], clip: renderer.clippingPlanes, bg: scene.background, env: scene.environment, grain: RL.rlGrain.value, tileB: M.tile.bumpScale, top: M.wallTop.color.clone(), glass: [M.glass.opacity, M.glass.envMapIntensity, M.glass.specularIntensity], wall: M.wall.color.clone(), roof: lightG.children.map(o => o.visible), lg: lightG.visible, ceilSh: ceil.castShadow, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), kids: scene.children.filter(o => o.isLight && ![hemi, sun, sun2, lamp].includes(o) && o.visible) };
+  const decals = [], extraRT = [], extra = [], matsNow = () => { const a = []; scene.traverseVisible(o => { if (o.isMesh) a.push(...[].concat(o.material).filter(m => m && 'envMapIntensity' in m)); }); return a; }; let cube = null, envRT = null, mir = null, dome = null, done = 0;
   try {
     const sky = spot(0xffffff, 1024), bou = spot(0xffffff, 1024); extra.push(sky, sky.target, bou, bou.target);
     if (!real) room.lamps.forEach(([x, y, h]) => { const l = new THREE.PointLight(0xffc27c, 1.1, 4, 2); l.position.set(wx(x), Math.max(.35, h - .2), wz(y)); scene.add(l); extra.push(l); });
+    // 화면용 가짜 그림자(바닥에 깐 그림)는 빛을 받지 않아 사진에서는 오히려 가구 밑을 밝혀요. 빠른 사진에서는 검은색으로 바꿔 어둡게만 하고, 오래 걸리는 사진에서는 빼요. 벽 윗면도 같은 이유로 흰 선이 되지 않게 어둡게
+    scene.traverse(o => { if (o.visible && o.material && o.material.map === CONTACT_TEX) { const m = o.material; if (decals.some(q => q[0] === o)) return; decals.push([o, m, m.color.getHex(), m.opacity]); if (real) o.visible = false; else { m.color.set(0); m.opacity = Math.min(1, P.touch * (m.opacity < 1 ? .8 : 1)); } } }); M.wallTop.color.setRGB(.22, .2, .17);
     old.kids.forEach(l => { l.visible = false; }); sun2.visible = lamp.visible = false; hemi.visible = true; hemi.color.set(0xfffaf3); hemi.groundColor.set(0xd9c3a5); hemi.intensity = .5;
     ceil.castShadow = true; if (rlRoof) { lightG.visible = true; lightG.children.forEach(o => { o.visible = o === rlRoof; }); rlRoof.position.y = H - .01; }
     renderer.physicallyCorrectLights = true; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor(0, 1);
@@ -3168,7 +3170,7 @@ async function photoPasses(focus, onStep, real) {
     renderer.setSize(W, D, false); setLights(0);
     // 방 안을 한 번 둘러 찍어, 바닥과 유리·금속에 실제 방이 비치게 해요
     scene.environment = null; cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter }); const cc = new THREE.CubeCamera(.1, 40, cube); cc.position.set(focus.x, 1.35, focus.z).lerp(vec.set(camera.position.x, 1.35, camera.position.z), .35);
-    hemi.intensity = 1.6; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); const pm = new THREE.PMREMGenerator(renderer); envRT = pm.fromCubemap(cube.texture); pm.dispose(); scene.environment = envRT.texture; hemi.intensity = PHOTO_PLAN.fill;
+    hemi.intensity = 1.6; scene.add(cc); cc.update(renderer, scene); scene.remove(cc); const pm = new THREE.PMREMGenerator(renderer); envRT = pm.fromCubemap(cube.texture); pm.dispose(); scene.environment = envRT.texture; hemi.intensity = PHOTO_PLAN.fill; RL.rlIbl.value = P.ibl;   // 방 사진에서 오는 빛은 그림자를 모르니, 가구 밑이 뜨지 않게 줄여요
     add.uniforms.k.value = 1 / N; renderer.setRenderTarget(sum); renderer.clear(); let rest = performance.now(); const dot = new Uint8Array(4);
     for (let n = 0; n < N; n++) {
       setLights(n + 1); camera.setViewOffset(W, D, R2(n, 2) - .5, R2(n, 0) - .5, W, D);
@@ -3192,7 +3194,7 @@ async function photoPasses(focus, onStep, real) {
   } finally {
     renderer.setRenderTarget(null); renderer.autoClear = old.auto; renderer.physicallyCorrectLights = old.phys; renderer.toneMapping = old.tone; renderer.setClearColor(old.cc, old.ca); camera.clearViewOffset();
     extra.forEach(l => { scene.remove(l); if (l.shadow && l.shadow.map) l.shadow.map.dispose(); if (l.dispose) l.dispose(); }); [hemi, sun2, lamp].forEach((l, i) => { l.visible = old.vis[i]; }); old.kids.forEach(l => { l.visible = true; });
-    scene.background = old.bg; scene.environment = old.env; RL.rlGrain.value = old.grain; M.tile.bumpScale = old.tileB; [M.glass.opacity, M.glass.envMapIntensity, M.glass.specularIntensity] = old.glass; M.wall.color.copy(old.wall); lightG.visible = old.lg; lightG.children.forEach((o, i) => { o.visible = old.roof[i]; }); ceil.castShadow = old.ceilSh;
+    decals.slice().reverse().forEach(([o, m, c, a]) => { o.visible = true; m.color.setHex(c); m.opacity = a; }); M.wallTop.color.copy(old.top); scene.background = old.bg; scene.environment = old.env; RL.rlGrain.value = old.grain; RL.rlIbl.value = 1; M.tile.bumpScale = old.tileB; [M.glass.opacity, M.glass.envMapIntensity, M.glass.specularIntensity] = old.glass; M.wall.color.copy(old.wall); lightG.visible = old.lg; lightG.children.forEach((o, i) => { o.visible = old.roof[i]; }); ceil.castShadow = old.ceilSh;
     if (dome) { scene.remove(dome); dome.geometry.dispose(); dome.material.dispose(); } old.envI.forEach(([m, v]) => { m.envMapIntensity = v; }); [floorMat.roughness, floorMat.clearcoat] = old.fl; floorMat.color.copy(old.fl[2]); floor.visible = true; sun.visible = true; RL.rlReal.value = 0; RL.rlMirK.value.copy(old.mirK); RL.rlMir.value = null; renderer.clippingPlanes = old.clip;
     [one, sum, tiny, cube, envRT, mir, ...extraRT].forEach(x => x && x.dispose()); [add, meter, last].forEach(m => m.dispose()); quad.geometry.dispose();
   }
