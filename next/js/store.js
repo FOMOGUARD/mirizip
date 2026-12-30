@@ -69,7 +69,9 @@ const MirijipFile = (() => {
     } catch (e) { await forget(id).catch(() => { }); throw new Error('full'); }
     return id;
   }
+  // 열지 못했을 때 보여줄 말 (첫 화면과 3D 화면이 같이 써요)
+  const why = e => e && e.message === 'full' ? '이 브라우저에 저장하지 못했어요. 저장 공간을 비우거나, 사생활 보호 모드라면 일반 창에서 다시 열어 주세요.' : '미리쏙에서 보관한 집 파일이 아니거나 망가진 파일이에요. 이름이 .mirijip.json으로 끝나는 파일을 골라 주세요.';
   // 집을 지울 때 그 집의 배치도 함께 지워요
   async function forget(id) { await MirijipStore.remove(id); [...Object.values(KEYS), 'mirijip-dimok:'].forEach(k => { try { localStorage.removeItem(k + id); } catch (e) { } }); }
-  return { make, name, send, open, forget };
+  return { make, name, send, open, why, forget };
 })();

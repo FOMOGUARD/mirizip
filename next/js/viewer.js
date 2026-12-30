@@ -3885,7 +3885,7 @@ $('shotBtn').onclick = openPhoto;
 
 // 내 집 파일로 보관: 집·바닥 그림·지금 배치·저장한 배치를 파일 하나로 (js/store.js MirijipFile). 첫 화면 '보관한 파일 열기'로 다시 열어요
 $('keepBtn').onclick = async () => {
-  const btn = $('keepBtn'), msg = $('keepMsg'); btn.disabled = true; msg.textContent = '파일을 만드는 중이에요…';
+  const btn = $('keepBtn'), msg = $('keepMsg'); btn.disabled = true; msg.className = 'fwarn ok'; msg.textContent = '파일을 만드는 중이에요…';
   if (typeof mjT === 'function') mjT('house_keep', { n: furn.length });
   try {
     const image = await (await fetch(floorUrl)).blob(), h = JSON.parse(JSON.stringify(house0));
@@ -3894,6 +3894,17 @@ $('keepBtn').onclick = async () => {
   } catch (e) { console.warn(e); msg.textContent = '파일을 만들지 못했어요. 크롬이나 사파리에서 다시 해 주세요.'; }
   btn.disabled = false;
 };
+
+// 보관한 파일 열기: 지금 집은 그대로 두고, 파일 속 집을 새 집으로 저장해 바로 열어요
+$('openBtn').onclick = () => $('openFile').click();
+$('openFile').addEventListener('change', async e => {
+  const f = e.target.files[0], msg = $('keepMsg'); if (!f) return;
+  msg.className = 'fwarn ok'; msg.textContent = '파일을 여는 중이에요…';
+  if (typeof mjT === 'function') mjT('house_open', { from: 'viewer' });
+  try { location.href = 'viewer.html?local=' + encodeURIComponent(await MirijipFile.open(f)); }
+  catch (err) { msg.className = 'fwarn'; msg.textContent = MirijipFile.why(err); }
+  e.target.value = '';
+});
 
 $('sendBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('share_link', { n: furn.length });

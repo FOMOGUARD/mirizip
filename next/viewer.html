@@ -44,7 +44,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=2">
+<link rel="stylesheet" href="css/viewer.css?v=3">
 </head>
 <body>
 <div style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99;background:#e8590c;color:#fff;font:600 11px sans-serif;padding:2px 10px;border-radius:0 0 8px 8px;pointer-events:none">시험판</div>
@@ -178,8 +178,8 @@
       <form id="lForm" class="lform" autocomplete="off"><input id="lName" maxlength="30" placeholder="예: 침대 창가 배치"><button class="fadd" type="submit">지금 배치 저장</button></form>
       <ul class="flist llist" id="lList"></ul>
       <h3 class="keeph">내 집 파일로 보관하기</h3>
-      <p class="ftip">집과 배치는 가입 없이 <b>지금 쓰는 브라우저</b>에 저장돼요. 인터넷 사용 기록을 지우거나 기기를 바꾸면 사라질 수 있으니 파일로 보관해 두세요. 새 기기에서는 미리쏙 첫 화면의 <b>보관한 파일 열기</b>로 이어서 꾸밀 수 있어요.</p>
-      <div class="fbtns"><button class="go" id="keepBtn" type="button">💾 내 집 파일로 보관</button></div>
+      <p class="ftip">집과 배치는 가입 없이 <b>지금 쓰는 브라우저</b>에 저장돼요. 인터넷 사용 기록을 지우거나 기기를 바꾸면 사라질 수 있으니 파일로 보관해 두세요. 다른 기기에서는 <b>보관한 파일 열기</b>로 이어서 꾸밀 수 있어요. 지금 보는 집은 바뀌지 않고, 연 집은 '내가 만든 집'에 새로 추가돼요.</p>
+      <div class="fbtns"><button class="go" id="keepBtn" type="button">💾 내 집 파일로 보관</button><button class="go" id="openBtn" type="button">📂 보관한 파일 열기</button><input type="file" id="openFile" accept=".json,application/json" aria-label="보관한 집 파일 고르기" hidden></div>
       <p class="fwarn ok" id="keepMsg" role="status"></p>
       <h3 class="keeph">보여주기</h3>
       <p class="ftip"><b>링크로 보내기</b>를 누르면 받은 사람이 링크만 눌러 지금 배치 그대로 3D로 볼 수 있어요.<br><b>사진 저장</b>은 보고 있는 화면 그대로 사진으로 만들어요. 사진이 나온 뒤 <b>고화질 변환</b>을 누르면 같은 구도로 더 크고 선명하게 바꿔요 (최대 4분).</p>
@@ -210,12 +210,12 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="js/config.js"></script>
-<script src="js/store.js?v=2"></script>
+<script src="js/store.js?v=3"></script>
 <script src="js/measure.js?v=2"></script>
 <script src="js/person.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
 <script src="js/check.js?v=1"></script>
-<script src="js/viewer.js?v=20261230-props1-keep1"></script>
+<script src="js/viewer.js?v=20261230-props1-keep2"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
