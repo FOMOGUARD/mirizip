@@ -35,12 +35,20 @@ ok(`이미 보낸 링크 ${SENT.length}개가 같은 내용으로 열림`, SENT.
   const send = async p => { await p.evaluate(() => document.getElementById('sendBtn').click()); await p.waitForFunction(() => document.getElementById('linkOut').value, null, { timeout: 20000 }); return [await p.evaluate(() => document.getElementById('linkOut').value), await p.evaluate(() => navigator.clipboard.readText())]; };
   const put = { fn: ([k, v]) => localStorage.setItem(k, v), arg: ['mirijip-furn:samples/seongnam-55b', J(f)] };
   let p = await open('/viewer.html?house=samples/seongnam-55b', put); let [url, clip] = await send(p); const title = await p.title();
-  ok('등록된 집: 짧은 링크를 만들고 복사함', url === clip && url.includes('viewer.html#s=seongnam-55b.') && url.length < 230, url.length + '자 ' + url); await p.context().close();
+  ok('등록된 집: 짧은 링크를 만들고 복사함', url === clip && /viewer\.html\?s=\w+#s=seongnam-55b\./.test(url) && url.length < 230, url.length + '자 ' + url); await p.context().close();
   p = await open(url.slice(o.length)); ok('받은 사람: 같은 집·같은 가구 배치', (await p.title()) === title && !(await p.$('#sharedNote[hidden]')) && J(JSON.parse(await furnOf(p))) === J(f) && !p.errs.length, p.errs.join()); 
   const [again] = await send(p); ok('받은 링크를 다시 보내도 같은 링크', again === url); await p.context().close();
   p = await open('/viewer.html#d=' + oldLink({ v: 1, n: '', f, fx: [], h: houses.at(-1) })); ok('예전 긴 링크(내 집)도 열림', J(JSON.parse(await furnOf(p))) === J(f) && (await p.title()).startsWith(houses.at(-1).name) && !p.errs.length);
   [url] = await send(p); await p.context().close(); p = await open(url.slice(o.length)); ok('내 집: 새 링크로 다시 보내도 같은 집', J(JSON.parse(await furnOf(p))) === J(f) && (await p.title()).startsWith(houses.at(-1).name) && !p.errs.length, url.length + '자'); await p.context().close();
   p = await open('/viewer.html?house=samples/seongnam-55b#d=' + oldLink({ v: 1, n: '', f, fx: [] })); ok('예전 긴 링크(등록된 집)도 열림', J(JSON.parse(await furnOf(p))) === J(f) && (await p.title()) === title); await p.context().close();
+  // 링크가 가리키는 집만 열려야 해요 (12/30: 아이폰에서 고양장항을 보던 탭에 성남금토 링크를 열었더니 고양장항이 그대로 보임)
+  const mineOld = '/viewer.html#d=' + oldLink({ v: 1, n: '', f, fx: [], h: { ...houses.at(-1), name: '고양장항 44A' } }), sn = L.pack({ f: [] }), settle = () => p.waitForTimeout(4000);
+  p = await open(mineOld); const t1 = await p.title(); await p.goto(o + '/viewer.html#s=seongnam-55b.' + sn).catch(() => { }); await settle();
+  ok('다른 집을 보던 탭에서 링크를 열면 링크의 집으로 바뀜', t1.includes('고양장항') && (await p.title()) === title && (await p.textContent('#src')).includes('성남금토'), await p.title());
+  await p.goBack().catch(() => { }); await settle(); ok('뒤로 가면 다시 앞의 집', (await p.title()).includes('고양장항'));
+  await p.evaluate(async () => { localStorage.setItem('mirijip-furn:samples/goyang-55a', '[{"type":"sofa","name":"내 소파","w":210,"d":92,"h":85,"x":3000,"y":6000,"ang":0,"color":null}]'); }); await p.goto(o + '/viewer.html?s=ab12#s=seongnam-55b.' + sn); await settle();
+  ok('기기에 다른 집·가구가 저장돼 있어도 링크의 집', (await p.title()) === title && (await p.textContent('#src')).includes('성남금토')); await p.context().close();
+  for (const u of ['/viewer.html', '/viewer.html?s=ab12', '/viewer.html#s=', '/viewer.html?house=samples/seongnam-55b#d=']) { p = await open(u); ok('집 정보가 없는 링크는 예시 집 대신 안내: ' + u, ((await p.textContent('#loading').catch(() => '')) || '').includes('집 정보가 없어요')); await p.context().close(); }
   p = await open(url.slice(o.length, -9)); ok('잘린 링크는 안내가 나옴', (await p.textContent('#loading')).includes('링크가 잘렸거나')); await p.context().close();
   await b.close(); srv.close(); process.exit(fail ? 1 : 0);
 })();

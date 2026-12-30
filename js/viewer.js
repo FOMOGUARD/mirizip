@@ -9,6 +9,9 @@ document.addEventListener('selectstart', noSelect);
 const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
+// 링크 주소는 # 뒤만 다를 때가 있어요. 그러면 브라우저가 화면을 새로 열지 않아 보던 집이 그대로 남으니, 집 정보가 바뀌면 직접 새로 열어요
+const linkPart = h => (h.match(/[#&][sd]=[^&]*/) || [''])[0], linkNow = linkPart(location.hash);
+addEventListener('hashchange', () => { if (linkPart(location.hash) !== linkNow) location.reload(); });
 // 받은 링크: #s=(등록된 집 이름.)짧은 글자 → js/link.js로 풀어요. #d=는 12/30 전에 보낸 긴 링크예요 (계속 열려야 해요)
 const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
 const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
@@ -26,6 +29,8 @@ async function unpackLink(str) {
 }
 const hashStr = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 let shared = null;
+// 어느 집인지 모르는 주소면 예시 집을 대신 보여주지 않아요 (받은 사람이 그 집으로 잘못 알 수 있어요)
+if (!linkD && (params.has('s') || linkPart(location.hash) || (!params.get('house') && !params.get('local')))) return fail('링크에 집 정보가 없어요. 링크가 잘렸을 수 있으니, 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.');
 if (linkD) { try { shared = linkS ? MirissokLink.unpack(linkD) : await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
 const localId = shared ? null : params.get('local');
 const KEY = shared ? 'link:' + hashStr(linkD) : (params.get('local') || base);
@@ -3766,7 +3771,8 @@ $('sendBtn').onclick = async () => {
     const mine = localId || (shared && shared.h);
     if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; payload.h = h; }
     const code = MirissokLink.pack(payload), reg = /^samples\/([\w/-]+)$/.exec(base);
-    const url = location.origin + location.pathname + (mine || reg ? '' : '?house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
+    // ?s=는 링크마다 다른 짧은 표시예요(집 정보 아님). 주소가 달라야 저장된 예전 화면이나 보던 집이 남지 않고 새로 열려요
+    const url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
     let done = false;
     if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
