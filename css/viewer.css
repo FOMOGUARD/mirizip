@@ -328,3 +328,5 @@ details.fold[open]>summary{margin-bottom:4px}
 .ftool #fAng{font-size:8.5px;line-height:1}
 .ftool .fnote{flex-basis:100%}
 }
+/* 고정한 가구는 돌리기·지우기 버튼을 감춰요 (휴대폰에서 display 규칙에 밀려 보이던 것) */
+.ftool button[hidden]{display:none!important}

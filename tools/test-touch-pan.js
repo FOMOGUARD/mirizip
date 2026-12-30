@@ -9,6 +9,8 @@ let bad = 0;
 const eq = (name, got, want) => { const ok = got === want; if (!ok) bad++; console.log((ok ? 'OK ' : 'XX ') + name); };
 eq('한 손가락은 회전이 아니라 이동(PAN)', v.includes('orbit.touches.ONE = THREE.TOUCH.PAN;'), true);
 eq('이동은 바닥면을 따라감(위아래로 안 뜸)', v.includes('orbit.screenSpacePanning = false;'), true);
+eq('PC 왼쪽 드래그는 회전, 오른쪽 드래그는 이동', v.includes('LEFT: THREE.MOUSE.ROTATE') && v.includes('RIGHT: THREE.MOUSE.PAN'), true);
+eq('고정·예시 가구는 꾹 눌러야 잡힘', v.includes('held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs') && v.includes('if (q.held) { if (dist > F_GESTURE.lockSlopPx) clearFPend(); return; }'), true);
 eq('두 손가락은 전용 처리 유지(Orbit 기본 끔)', v.includes('orbit.touches.TWO = null;'), true);
 eq('두 손가락 비틀기 회전 유지', /tang\(e\)[\s\S]*?applyAxisAngle\(new THREE\.Vector3\(0, 1, 0\), pan2\.acc\)/.test(v), true);
 eq('두 손가락 함께 밀기 이동·벌리기 확대 유지', v.includes('orbit.target.add(move); camera.position.add(move);') && v.includes('off.length() * pan2.d / d'), true);

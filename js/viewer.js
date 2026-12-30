@@ -1020,7 +1020,7 @@ function showAvatar() { [avatar, pets.dog, pets.cat].forEach(a => { if (a) a.vis
 // 충돌 판정 (mm)
 let COL = walls.concat(...fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]), windows.map(w => w.rectMm), entry.map(d => d.rectMm));
 // 몸이 부딪히는 가구: 놓은 가구, 아직 안 놓았으면 화면에 보이는 예시 가구. 러그·매트와 벽에 건 액자는 지나가요
-function solidFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stagePut).filter(f => f.h >= 5 && !['rug', 'art'].includes((FTYPES[f.type] || {}).m)); }
+function solidFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stagePut).filter(f => f.h >= 5 && !f.lift && !['rug', 'art'].includes((FTYPES[f.type] || {}).m)); }
 function nearRect(r, X, Y, R) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); return dx * dx + dy * dy < R * R; }
 function hitsFurn(X, Y, R, list = solidFurn()) {   // 돌려 놓은 가구도 실제 모양대로 (가구 기준 좌표로 바꿔서 재요)
   return list.some(f => { const t = -f.ang * Math.PI / 180, dx = X - f.x, dy = Y - f.y, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t); return partsOf(f).some(q => nearRect(q, a, b, R)); });
@@ -1035,9 +1035,9 @@ const orbit = new THREE.OrbitControls(camera, cv);
 orbit.enableDamping = true; orbit.maxPolarAngle = 1.48; orbit.minDistance = 2; orbit.maxDistance = 30;
 orbit.screenSpacePanning = false;   // 화면 이동은 바닥면을 따라요 (집이 위아래로 뜨거나 가라앉지 않아요)
 // 전체 보기 한 손가락 밀기는 지도처럼 시점 위치가 이동해요(회전 아님). 회전은 두 손가락 비틀기,
-// 마우스는 왼쪽 드래그 회전·오른쪽 드래그 이동 그대로예요. 가구 위 한 손가락은 가구 옮기기가 우선해요.
+// 마우스는 왼쪽 드래그 회전(위아래로 끌면 내려다보는 높이도 바뀜)·오른쪽 드래그 이동이에요. 가구 위 한 손가락은 가구 옮기기가 우선해요.
 orbit.touches.ONE = THREE.TOUCH.PAN;
-orbit.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };   // PC: 왼쪽·오른쪽 드래그 모두 시점 이동 (회전은 Ctrl+드래그)
+orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };   // 12/24에 둘 다 이동으로 바뀌어 PC에서 돌려 볼 수 없던 것을 되돌렸어요
 window.addEventListener('keydown', e => { if (mode !== 'ov' || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const st = .45, fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x); let mv = null;
@@ -1153,7 +1153,8 @@ placeNear(P.x, P.z);
 
 const hintEl = $('hint'), joy = $('joy'), knob = $('knob');
 const coarse = matchMedia('(pointer:coarse)').matches;
-const HINTS = { ov: '<b>한 손가락 밀기</b> 이동 · <b>가구 탭</b> 고르기 · <b>천천히 끌기·길게 누르기</b> 가구 옮기기 · <b>두 손가락 비틀기·마우스 드래그</b> 회전 · <b>휠·두 손가락 벌리기</b> 확대 · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
+const HINTS = { ov: coarse ? '<b>한 손가락 밀기</b> 이동 · <b>두 손가락 비틀기</b> 회전 · <b>벌리기</b> 확대 · <b>가구 길게 누르기</b> 옮기기'
+  : '<b>왼쪽 드래그</b> 돌려 보기(위아래도) · <b>오른쪽 드래그·W A S D</b> 이동 · <b>휠</b> 확대 · <b>가구 끌기</b> 옮기기(고정·예시 가구는 <b>꾹 누른 뒤</b>) · <b>벽 두 번 누르기</b> 치수 고치기', fp: '<b>W A S D</b> 이동 · <b>드래그</b> 둘러보기(위아래도) · <b>R F</b> 위·아래 보기 · <b>Shift</b> 빨리 걷기', tp: '<b>W A S D</b> 이동 · <b>드래그</b> 좌우·위아래로 둘러보기 · <b>휠</b> 가까이·멀리 · <b>R F</b> 높이', meas: '측정 중: 바닥·벽·설비의 <b>두 지점</b>을 차례로 누르세요 (끌면 화면만 움직여요)' };
 const btn = { ov: $('m-ov'), fp: $('m-fp'), tp: $('m-tp') };
 const tMeas = $('t-meas'), tLow = $('t-low');
 document.querySelectorAll('#whoSeg button').forEach(b => b.onclick = () => { setWho(b.dataset.who); if (mode === 'ov') setMode(b.dataset.who === 'person' ? 'tp' : 'fp'); closeMenu(); });
@@ -1851,10 +1852,24 @@ function buildFurn(f) {
   // 고른 가구와 걸린 가구를 표시하는 바닥 테두리
   const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + .02, .001, d + .02)), new THREE.LineBasicMaterial({ color: ACC, depthTest: false, transparent: true }));
   ring.position.y = .01; ring.renderOrder = 12; ring.visible = false; ring.userData.ring = true; g.add(ring);
+  if (f.deco && dollReady) addDeco(g, f);
   g.userData.f = f; g.traverse(o => o.userData.furn = g);
   return g;
 }
-function placeF(f) { f.g.position.set(wx(f.x), 0, wz(f.y)); f.g.rotation.y = -f.ang * Math.PI / 180; }
+// 예시 배치에서 온 가구에만 있는 값: lift 바닥에서 뜬 높이(m), key·on 함께 움직이는 짝(TV장-TV, 협탁-스탠드, 식탁-의자), deco 위에 올린 소품, ex 예시에서 옴
+function placeF(f) {
+  f.g.position.set(wx(f.x), f.lift || 0, wz(f.y)); f.g.rotation.y = -f.ang * Math.PI / 180;
+  if (!f.key) return;
+  const a = f.at || f, t = (f.ang - a.ang) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  if (a.x !== f.x || a.y !== f.y || t) furn.forEach(k => { if (k.on !== f.key) return; const dx = k.x - a.x, dy = k.y - a.y; k.x = f.x + dx * c - dy * s; k.y = f.y + dx * s + dy * c; k.ang = (((k.ang + f.ang - a.ang) % 360) + 360) % 360; placeF(k); });
+  f.at = { x: f.x, y: f.y, ang: f.ang };
+}
+const mated = (a, b) => (a.on && a.on === b.key) || (b.on && b.on === a.key);
+// 서로 부딪힐 수 있는 두 가구인지: 러그, 함께 움직이는 짝, 위아래로 떨어진 것(협탁 위 스탠드, 소파 위 액자)은 아니에요
+function clash(a, b) {
+  const m = o => (FTYPES[o.type] || {}).m, lo = o => (o.lift || 0) + (o.lift && m(o) === 'art' ? .25 : 0), hi = o => (o.lift || 0) + o.h / 100;
+  return a !== b && m(a) !== 'rug' && m(b) !== 'rug' && !mated(a, b) && (!(a.lift || b.lift) || (lo(a) < hi(b) - .03 && lo(b) < hi(a) - .03));
+}
 // 가구 바닥면(회전 포함) 위의 점: 가구 기준 (a, b) mm → 평면도 좌표
 function toPlan(f, a, b) { const t = f.ang * Math.PI / 180, c = Math.cos(t), s2 = Math.sin(t); return [f.x + a * c - b * s2, f.y + a * s2 + b * c]; }
 // 가구 바닥 모양: ㄱ자 가구는 빈 모서리를 빼고 두 직사각형으로 봐요 (가구 기준 mm, [a0,b0,a1,b1])
@@ -1877,8 +1892,7 @@ function conflicts(f) {
   if (any(walls) || any(windows.map(w => w.rectMm)) || any(entry.map(d => d.rectMm))) out.push('벽에 걸려요');
   if (any([].concat(...fixtures.map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
   if (doorsOn_ && swings.some(sw => pts.some(([x, y]) => { const dx = x - sw.hinge[0], dy = y - sw.hinge[1], a = dx * sw.u[0] + dy * sw.u[1], b = dx * sw.nv[0] + dy * sw.nv[1]; return a > 0 && b > 0 && a * a + b * b < sw.R * sw.R; }))) out.push('방문이 열리는 범위에 걸려요');
-  const flat = o => (FTYPES[o.type] || {}).m === 'rug';   // 러그·매트는 위에 가구를 올려도 겹침이 아니에요
-  if (!flat(f) && furn.some(o => o !== f && !flat(o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
+  if (furn.some(o => clash(f, o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
   return out;
 }
 // 벽 가까이(12cm 안) 끌면 벽면에 딱 붙여요. 다른 가구 옆면에도 맞춰 붙어요. (반듯한 방향일 때)
@@ -1890,7 +1904,7 @@ function hitsWall(f) {
 function snapF(f, pushOnly = false) {
   if (Math.abs(((f.ang % 90) + 90) % 90) > .01 && Math.abs(((f.ang % 90) + 90) % 90 - 90) > .01) return '';
   const r = rectOf(f), near = 120, inside = 60, ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 40;
-  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), [].concat(...fixtures.filter(fx => fx.kind === 'shaft' || fx.kind === 'tall' || fx.kind === 'cabinet').map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])), [].concat(...furn.filter(o => o !== f && (FTYPES[o.type] || {}).m !== 'rug').map(partRects)));
+  const solids = walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm), [].concat(...fixtures.filter(fx => fx.kind === 'shaft' || fx.kind === 'tall' || fx.kind === 'cabinet').map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])), [].concat(...furn.filter(o => clash(f, o)).map(partRects)));
   // 1) 벽 속으로 파고들었으면 가까운 쪽으로 밀어내요
   for (let it = 0; it < 3; it++) {
     const rr = rectOf(f); let mx = 0, my = 0;
@@ -1933,7 +1947,7 @@ function selLabel() {
 }
 function paintF(f) {
   const bad = conflicts(f); f.bad = bad;
-  f.g.traverse(o => { if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
+  f.g.traverse(o => { if (o.userData.deco) return; if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
     else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) {
       const m = o.material;
       if (!m.userData.baseEmissive) { m.userData.baseEmissive = m.emissive.clone(); m.userData.baseEmissiveIntensity = m.emissiveIntensity; }
@@ -1982,7 +1996,7 @@ fType.onchange = fillDefaults; fillTypes(); fillDefaults();
 fColor.oninput = () => { colorTouched = true; markPreset(); };
 $('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; markPreset(); };
 // 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
-const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock }) => ({ type, name, w, d, h, x, y, ang, color, lock: lock || undefined })));
+const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock, lift, key, on, deco, ex }) => ({ type, name, w, d, h, x: on ? Math.round(x) : x, y: on ? Math.round(y) : y, ang, color, lock: lock || undefined, lift, key, on, deco, ex })));
 let undoS = [], redoS = [], lastS = null, restoring = false;
 function histBtns() { $('fUndo').disabled = $('vUndo').disabled = !undoS.length; $('fRedo').disabled = $('vRedo').disabled = !redoS.length; $('vHist').hidden = !undoS.length && !redoS.length; }
 function restoreF(s) {
@@ -2027,7 +2041,7 @@ function refreshF() {
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
-    if (selF.lock) { w.textContent = '📌 고정돼 있어요. 옮기거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
+    if (selF.lock) { w.textContent = '📌 고정돼 있어요. 전체 보기에서 꾹 누르면 옮길 수 있고, 돌리거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
     $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
     $('fPinLab').textContent = selF.lock ? '풀기' : '고정';
     $('fPin').title = selF.lock ? '고정 풀기' : '고정';
@@ -2110,7 +2124,8 @@ $('fForm').addEventListener('submit', e => {
 });
 function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 90) % 360; placeF(f); snapF(f); placeF(f); refreshF(); saveF(); }
 $('fRot').onclick = () => { if (selF) rot90(selF); };
-function delF(f) { if (f.lock) return; furnG.remove(f.g); furn = furn.filter(o => o !== f); if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
+function delF(f) { if (f.lock) return; const gone = o => o === f || (f.key && o.on === f.key && o.lift); furn.filter(gone).forEach(o => furnG.remove(o.g)); furn = furn.filter(o => !gone(o));   // 위에 올린 것(TV·스탠드)도 같이 지워요
+  if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
 $('fDel').onclick = () => { if (selF) delF(selF); };
 // 복사: 원본 옆(오른쪽·왼쪽·앞·뒤 순서)에 원본과 떨어뜨려 놓아요. 맞닿아 하나처럼 보이지 않게
 // 사이를 가구 깊이만큼(최대 1m) 띄우고, 방이 좁아 자리가 모자라면 30cm까지 줄여요. 그래도 같은 방에 빈 자리가 없으면 만들지 않고 알려줘요.
@@ -2137,7 +2152,7 @@ function dupF(f) {
 // 방금 만든 가구를 잠깐 파랗게 반짝여서 어디 생겼는지 보이게 해요
 function flashF(f) {
   let n = 0; const on = () => { if (!furn.includes(f)) return; const lit = n % 2 === 0;
-    f.g.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material !== M.mirror) { const m = o.material; if (!m.userData.baseEmissive) { m.userData.baseEmissive = m.emissive.clone(); m.userData.baseEmissiveIntensity = m.emissiveIntensity; } m.emissive = lit ? new THREE.Color(0x3b82f6) : m.userData.baseEmissive.clone(); m.emissiveIntensity = lit ? .6 : m.userData.baseEmissiveIntensity; } });
+    f.g.traverse(o => { if (o.isMesh && !o.userData.deco && o.material && o.material.isMeshStandardMaterial && o.material !== M.mirror) { const m = o.material; if (!m.userData.baseEmissive) { m.userData.baseEmissive = m.emissive.clone(); m.userData.baseEmissiveIntensity = m.emissiveIntensity; } m.emissive = lit ? new THREE.Color(0x3b82f6) : m.userData.baseEmissive.clone(); m.emissiveIntensity = lit ? .6 : m.userData.baseEmissiveIntensity; } });
     if (++n < 6) setTimeout(on, 220); else paintF(f); };
   on();
 }
@@ -2156,32 +2171,60 @@ restoring = false; lastS = serF(); histBtns();
 // 이미 배치한 집이면 작은 소품과 주방·욕실 디테일만 더해 겹침을 피합니다.
 const dollG = new THREE.Group(); dollG.visible = false; scene.add(dollG);
 const dollMat = (c, rough = .85) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough });
-function dollBox(w, h, d, x, y, z, mat, ry = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; dollG.add(m); return m; }
-function dollCyl(r0, r1, h, x, y, z, mat, seg = 24) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; dollG.add(m); return m; }
+let decoG = null, stageRec = null;   // decoG: 소품을 넣을 곳(없으면 예시 배치), stageRec: 지금 깔고 있는 예시 배치 기록
+function dollBox(w, h, d, x, y, z, mat, ry = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; (decoG || dollG).add(m); return m; }
+function dollCyl(r0, r1, h, x, y, z, mat, seg = 24) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (decoG || dollG).add(m); return m; }
 function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
   const t = FTYPES[type]; if (!t) return null;
   if (xMm < fr[0] + 150 || xMm > fr[2] - 150 || yMm < fr[1] + 150 || yMm > fr[3] - 150) return null;   // 집 밖 연출 금지
   const f = Object.assign({ type, name: t.n, w: t.w, d: t.d, h: t.h, x: xMm, y: yMm, ang }, opt);
   const g = buildFurn(f); g.position.set(wx(xMm), opt.y || 0, wz(yMm)); g.rotation.y = -ang * Math.PI / 180;
   g.traverse(o => { delete o.userData.furn; if (o.userData.ring) o.visible = false; }); g.userData.tall = !opt.y && f.h >= 95;   // 3인칭에서 사람을 가리면 잠깐 숨길 키 큰 가구
+  if (stageRec) { stageRec.items.push(f); f.y = yMm; f.lift = opt.y || undefined; g.userData.ex = f; }
   dollG.add(g);
   return g;
 }
-function dollKit(n, x, y, y0, ry = 0) { if (!KIT || !KIT[n]) return false; const g = new THREE.Group(); kitAdd(g, KIT[n], 1, 1, 1, 0, {}, true); g.position.set(wx(x), y0, wz(y)); g.rotation.y = ry; dollG.add(g); return true; }   // 작은 소품
-function dollVase(x, y, y0) { if (dollKit('flowers', x, y, y0, x % 6)) return; // 꽃병: 작은 화병 + 꽃송이
+function dollKit(n, x, y, y0, ry = 0) { if (!KIT || !KIT[n]) return false; const g = new THREE.Group(); kitAdd(g, KIT[n], 1, 1, 1, 0, {}, true); g.position.set(wx(x), y0, wz(y)); g.rotation.y = ry; (decoG || dollG).add(g); return true; }   // 작은 소품
+function dollVase(x, y, y0) { if (stageRec) stageRec.deco.push(['flowers', x, y, y0]); if (dollKit('flowers', x, y, y0, x % 6)) return; // 꽃병: 작은 화병 + 꽃송이
   dollCyl(.045, .06, .16, wx(x), y0 + .08, wz(y), dollMat(0xf3ead9, .5));
   [[0, .3, 0, 0xf6e7c8], [-.06, .36, .03, 0xe8b7c3], [.06, .37, -.02, 0xffffff], [0, .42, .05, 0xf2d38a]].forEach(([dx, dy, dz, c]) => {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), dollMat(c, .95)); s.position.set(wx(x) + dx, y0 + dy, wz(y) + dz); s.castShadow = true; dollG.add(s); });
-  const leaf = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), dollMat(0x6f9a63, .95)); leaf.scale.set(1.2, .7, 1.2); leaf.position.set(wx(x), y0 + .24, wz(y)); dollG.add(leaf);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), dollMat(c, .95)); s.position.set(wx(x) + dx, y0 + dy, wz(y) + dz); s.castShadow = true; (decoG || dollG).add(s); });
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), dollMat(0x6f9a63, .95)); leaf.scale.set(1.2, .7, 1.2); leaf.position.set(wx(x), y0 + .24, wz(y)); (decoG || dollG).add(leaf);
 }
-function dollBooks(x, y, y0, ry = 0) { if (dollKit('books', x, y, y0, ry)) return; // 책 더미: 색이 다른 책 3권
+function dollBooks(x, y, y0, ry = 0) { if (stageRec) stageRec.deco.push(['books', x, y, y0, ry]); if (dollKit('books', x, y, y0, ry)) return; // 책 더미: 색이 다른 책 3권
   [[0, .018, 0, 0x8a9a7b], [.012, .052, .008, 0xc98a6b], [-.008, .084, -.006, 0xe6dcc8]].forEach(([dx, dy, dz, c], i) =>
     dollBox(.24 - i * .025, .032, .17 - i * .015, wx(x) + dx, y0 + dy, wz(y) + dz, dollMat(c, .9), ry + (i - 1) * .12)); }
-function dollBowl(x, y, y0) { if (dollKit('bowl', x, y, y0, y % 6)) return; // 과일 그릇
+function dollBowl(x, y, y0) { if (stageRec) stageRec.deco.push(['bowl', x, y, y0]); if (dollKit('bowl', x, y, y0, y % 6)) return; // 과일 그릇
   dollCyl(.16, .1, .07, wx(x), y0 + .035, wz(y), dollMat(0xf3ead9, .45));
   [[-.07, 0, 0xe8a13c], [.06, .04, 0xd95f4b], [0, -.07, 0xa9b87a], [.02, .07, 0xf2d38a]].forEach(([dx, dz, c]) => {
-    const f = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 12), dollMat(c, .65)); f.position.set(wx(x) + dx, y0 + .1, wz(y) + dz); f.castShadow = true; dollG.add(f); }); }
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 12), dollMat(c, .65)); f.position.set(wx(x) + dx, y0 + .1, wz(y) + dz); f.castShadow = true; (decoG || dollG).add(f); }); }
 function dollThrow(x, y, y0, ry, c = 0xe8dccb) { dollBox(.62, .035, .42, wx(x), y0, wz(y), dollMat(c, 1), ry); dollBox(.62, .16, .035, wx(x), y0 - .08, wz(y) + .2, dollMat(c, 1), ry); }
+// 가구 위 소품(꽃병·책·과일): 가구 기준 자리(mm)로 적어 두고 가구와 함께 움직여요
+const DECO = { flowers: dollVase, books: dollBooks, bowl: dollBowl };
+function addDeco(g, f) {
+  const keep = stageRec, box = new THREE.Group(); stageRec = null; decoG = box;
+  try { f.deco.forEach(([k, a, b, y0, ry]) => { if (DECO[k]) DECO[k](a + CX, b + CY, y0, ry || 0); }); } finally { decoG = null; stageRec = keep; }
+  box.traverse(o => o.userData.deco = true); g.add(box);
+}
+// 예시 가구를 내 가구로 바꿔요: 보이는 모습 그대로 옮기고, 시점을 돌리다 눌리지 않게 모두 고정해 둬요. 고른 예시(src)에 해당하는 가구를 돌려줘요
+let stageAll = { items: [], deco: [] };
+function adoptStage(src) {
+  const { items, deco } = stageAll, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lock: true, lift: f.lift, ex: 1 }));
+  const under = (x, y, y0) => out.find(o => !o.lift && !art(o) && Math.abs(o.h / 100 - y0) < .1 && insideF(o, x, y));   // 이 높이에서 밑을 받치는 가구
+  let n = 0; const tie = (o, p) => { p.key = p.key || 'k' + ++n; o.on = p.key; };
+  out.forEach(o => {
+    if (o.lift && !art(o)) { const p = under(o.x, o.y, o.lift); if (p) tie(o, p); }
+    else if (o.type === 'chair') { const p = out.find(q => q.type === 'table' && samples(o).some(([x, y]) => insideF(q, x, y))); if (p) tie(o, p); }
+  });
+  deco.forEach(([k, x, y, y0, ry]) => { const p = under(x, y, y0); if (!p) return; const t = -p.ang * Math.PI / 180, dx = x - p.x, dy = y - p.y;
+    (p.deco = p.deco || []).push([k, Math.round(dx * Math.cos(t) - dy * Math.sin(t)), Math.round(dx * Math.sin(t) + dy * Math.cos(t)), y0, +((ry || 0) - t).toFixed(3)]); });
+  // 하나씩 addF로 넣으면 그때마다 다시 그리고 저장하니 한 번에 넣어요
+  out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
+  // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
+  out.filter(o => o.type === 'rug').forEach(o => { let n = 0; while (conflicts(o).length && n++ < 12) { if (o.w >= o.d) o.w -= 10; else o.d -= 10; } if (n) rebuildF(o); });
+  refreshF(); if (typeof mjT === 'function') mjT('stage_adopt', { n: out.length });
+  return out[items.indexOf(src)];
+}
 // ---------- 빛 지도 굽기 ----------
 const lightG = new THREE.Group(); scene.add(lightG); let rlRoof = null, stagePut = [], stageLamps = [], bakeT = 0;
 const HALO_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,214,150,.75)'); g.addColorStop(.35, 'rgba(255,200,125,.28)'); g.addColorStop(1, 'rgba(255,190,110,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; })();
@@ -2202,7 +2245,7 @@ function bakeIn(fr) {
     for (let q = 0; q < k; q++) { const t = -L / 2 + L * (q + .5) / k; src.push([cx + (hz ? t : sg * (th + 60)), cy + (hz ? sg * (th + 60) : t), hz ? 0 : sg, hz ? sg : 0, L / k / 300 * big]); } });
   { const best = Object.keys(face).sort((a, b) => face[b] * (b === 'y1' ? 1.25 : 1) - face[a] * (a === 'y1' ? 1.25 : 1))[0] || 'y1'; const [x, z] = { y1: [-.42, .9], 'y-1': [-.42, -.9], x1: [.9, .42], 'x-1': [-.9, .42] }[best]; sunDir.set(x, .52, z); }
   const seen = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), m = Math.ceil(L / 70); for (let k = 1; k < m; k++) { const i = ((x0 + (x1 - x0) * k / m - fr[0]) / S) | 0, j = ((y0 + (y1 - y0) * k / m - fr[1]) / S) | 0; if (wall[j * W + i]) return false; } return true; };
-  const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100, 1]));
+  const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100 + (f.lift || 0), 1]));
   // 주방 상판 위 은은한 조명
   const kitchen = []; fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm, hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return; const k = Math.round(L / 600); for (let q = 0; q < k; q++) { const t = (q + .5) / k; kitchen.push([hz ? r[0] + L * t : (r[0] + r[2]) / 2, hz ? (r[1] + r[3]) / 2 : r[1] + L * t, 1.3, .16]); } });
   const A = new Float32Array(n), B = new Float32Array(n);
@@ -2398,7 +2441,9 @@ function buildDollhouse() {
     new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, opacity: .55 }));
   slabShadow.rotation.x = -Math.PI / 2; slabShadow.position.y = -.185; slabShadow.renderOrder = 0; dollG.add(slabShadow);
   const stage = furn.length === 0; dollStageBuilt = stage;
-  dollStage(stage); bakeSoon();
+  stageRec = { items: [], deco: [] };
+  try { if (stage || !furn.some(f => f.ex)) dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
+  bakeSoon();
   // 주방 설비 디테일: 싱크볼·수전·인덕션·냄비·도마·꽃병 (싱크대 상판 위)
   fixtures.filter(f => f.kind === 'counter').forEach(f => {
     const r = f.rectMm, horiz = r[2] - r[0] >= r[3] - r[1], L = horiz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return;
@@ -2464,7 +2509,7 @@ dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
   fetch('models/kit.bin?v=1').then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(ab => { KIT = kitParse(ab); furn.forEach(rebuildF); refreshF(); })
-    .catch(e => console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e)).finally(() => { clearTimeout(late); show(); }); }
+    .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
   if (doll && mode === 'ov') setTimeout(() => { syncDollVisual(); if (!touched) fitOverview(); }, 0);
   else syncDollVisual(); }
@@ -2472,9 +2517,10 @@ dollReady = true;
 // 가구가 많은 화면에서 시점을 옮기려다 가구를 건드리는 일이 잦아서예요(2026-12-18 실기기 QA).
 //  · 빠른 스와이프 = 시점 이동(가구 선택도 안 바뀜)  · 탭 = 가구 고르기
 //  · 천천히 끌기·길게 누르기 = 가구 옮기기 (이미 고른 가구는 조금만 천천히 끌어도 옮겨져요)
+// 고정한 가구와 예시 가구는 마우스든 손가락이든 꾹 누르고 있어야만 잡혀요. 그 전에 움직이면 시점이 바뀌어요(2026-12-30 로빈 요청).
 const fRay = new THREE.Raycaster(); let fDrag = null, fPend = null;
 function rayAt(e) { const r = cv.getBoundingClientRect(); fRay.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); return fRay; }
-const F_GESTURE = { movePx: 14, fastMs: 130, selectedFastMs: 80, holdMs: 260 };
+const F_GESTURE = { movePx: 14, fastMs: 130, selectedFastMs: 80, holdMs: 260, lockHoldMs: 450, lockSlopPx: 8 };
 function furnGestureIntent(dist, moveMs, selected) {
   if (dist < F_GESTURE.movePx) return 'wait';
   return moveMs <= (selected ? F_GESTURE.selectedFastMs : F_GESTURE.fastMs) ? 'pan' : 'drag';
@@ -2488,9 +2534,11 @@ function sheetGhostOnDrag() {
     addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   }
 }
-function startFDrag(f, e) {
-  selectF(f); sheetGhostOnDrag();
-  if (f.lock) return false;
+// 가구 위에 올라간 것(TV·스탠드)을 끌면 받치는 가구를 잡아요
+const baseOf = f => (f.lift && f.on && furn.find(o => o.key === f.on)) || f;
+function startFDrag(f, e, held = false) {
+  f = baseOf(f); selectF(f); sheetGhostOnDrag();
+  if (f.lock && !held) return false;
   const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return false;
   fDrag = { f, id: e.pointerId, ox: f.x - (p.x * 1000 + CX), oy: f.y - (p.z * 1000 + CY), sx0: f.x, sy0: f.y };
   orbit.enabled = false; try { cv.setPointerCapture(e.pointerId); } catch (err) { }
@@ -2499,32 +2547,44 @@ function startFDrag(f, e) {
 function pickupFPend(e) {   // 판단이 '가구 옮기기'로 나면, 기다리는 동안 살짝 움직인 시점을 원래대로 돌리고 가구를 잡아요
   const q = fPend; clearFPend(); if (!q) return;
   camera.position.copy(q.camPos); orbit.target.copy(q.camTgt); camera.lookAt(orbit.target);
-  if (q.f.lock) { selectF(q.f); return; }
-  if (startFDrag(q.f, e) && navigator.vibrate) navigator.vibrate(10);
+  tapAt = null;
+  const f = q.ex ? adoptStage(q.f) : q.f; if (!f) return;
+  if (startFDrag(f, e, true)) { if (navigator.vibrate) navigator.vibrate(10); } else if (q.ex) saveF();   // 예시를 바꾼 것은 손을 뗄 때 한 번에 저장해서, 되돌리기 한 번이면 예시로 돌아가요
 }
 let tapAt = null;
+function exampleAt(e) {   // 누른 자리의 예시 가구 (위에 올린 TV·스탠드면 그대로 돌려주고, 잡을 때 받치는 가구로 바뀌어요)
+  if (furn.length || !dollG.visible) return null;
+  for (const h of rayAt(e).intersectObjects(dollG.children.filter(o => o.userData.ex), true)) { if (!h.object.isMesh) continue; let o = h.object; while (o && !o.userData.ex) o = o.parent; if (o) return o.userData.ex; }
+  return null;
+}
+let exTipT = 0;
+function exTip(f) {   // 예시 가구를 톡 누르면 옮기는 방법을 잠깐 알려줘요
+  dragTip(f, '예시 가구예요. 꾹 누른 뒤 끌면 옮겨져요'); exTipT = setTimeout(() => { if (!fDrag) dragTip(null); }, 2600);
+}
 cv.addEventListener('pointerdown', e => {
   if (measuring) return;
   if (!e.isPrimary || fPend || fDrag) { clearFPend(); return; }   // 두 번째 손가락은 화면 조작(두 손가락 처리)으로 넘겨요
-  const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh);
-  if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; return; }
-  const f = hit.object.userData.furn.userData.f;
-  if (e.pointerType === 'mouse' || mode !== 'ov') {   // 마우스·1·3인칭은 기존처럼 바로 잡아요
+  if (e.pointerType === 'mouse' && e.button !== 0) return;   // 오른쪽·가운데 버튼은 시점 조작만
+  const hit = furn.length && rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh), ex = !hit && mode === 'ov' ? exampleAt(e) : null;
+  if (!hit) { tapAt = { x: e.clientX, y: e.clientY }; if (!ex) return; }
+  const f = ex || hit.object.userData.furn.userData.f, held = !!ex || (mode === 'ov' && !!baseOf(f).lock);
+  if (!held && (e.pointerType === 'mouse' || mode !== 'ov')) {   // 고정 안 한 가구는 마우스·1·3인칭에서 기존처럼 바로 잡아요
     tapAt = null;
     if (startFDrag(f, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
     return;
   }
   // 터치 전체 보기: 아직 고르지도 잡지도 않아요. 스와이프면 OrbitControls가 시점을 옮기고,
   // 탭·천천히 끌기·길게 누르기일 때만 아래에서 가구를 골라요.
-  tapAt = null;
-  const q = fPend = { f, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moveT: 0, selected: f === selF, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
-  q.timer = setTimeout(() => { if (fPend === q) pickupFPend({ clientX: q.lx, clientY: q.ly, pointerId: q.id }); }, F_GESTURE.holdMs);
+  if (!ex) tapAt = null;
+  const q = fPend = { f, ex: !!ex, held, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moveT: 0, selected: f === selF, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
+  q.timer = setTimeout(() => { if (fPend === q) pickupFPend({ clientX: q.lx, clientY: q.ly, pointerId: q.id }); }, held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs);
 }, { capture: true });
 cv.addEventListener('pointermove', e => {
   if (fPend && e.pointerId === fPend.id) {
     const q = fPend; q.lx = e.clientX; q.ly = e.clientY;
     const dist = Math.hypot(e.clientX - q.x, e.clientY - q.y), now = performance.now();
     if (dist > 3 && !q.moveT) q.moveT = now;
+    if (q.held) { if (dist > F_GESTURE.lockSlopPx) clearFPend(); return; }   // 꾹 누르기 전에 움직이면 시점 조작이에요
     const intent = furnGestureIntent(dist, q.moveT ? now - q.moveT : 0, q.selected);
     if (intent === 'pan') clearFPend();          // 빠른 스와이프: 시점 이동 그대로, 가구 선택은 안 건드려요
     else if (intent === 'drag') { pickupFPend(e); e.stopImmediatePropagation(); }
@@ -2549,14 +2609,17 @@ const fEnd = e => {
   if (fPend && e.pointerId === fPend.id) {
     const q = fPend, dist = Math.hypot(e.clientX - q.x, e.clientY - q.y);
     clearFPend();
-    if (dist < 10 && performance.now() - q.t < 450) {   // 탭: 가구만 골라요 (기다리는 동안 시점이 살짝 움직였으면 되돌려요)
+    if (q.ex) { if (dist < 5) { camera.position.copy(q.camPos); orbit.target.copy(q.camTgt); camera.lookAt(orbit.target); } }
+    else { if (dist < 10 && performance.now() - q.t < 450) {   // 탭: 가구만 골라요 (기다리는 동안 시점이 살짝 움직였으면 되돌려요)
       camera.position.copy(q.camPos); orbit.target.copy(q.camTgt); camera.lookAt(orbit.target);
       selectF(q.f); if (MOB.matches && sheet.classList.contains('open')) sheetClose();
+      }
+      return;
     }
-    return;
   }
-  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring) { const ds = dimAt(e); if (ds) { const sd = { ...ds.sp }; showWallPop(ds.ax, sd.at, [sd]); tapAt = null; return; } } if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e); if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
-  if (!fDrag || e.pointerId !== fDrag.id) return; fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF();
+  if (tapAt && !fDrag) { if (Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 5) { if (selF) selectF(null); if (!measuring) { const ds = dimAt(e); if (ds) { const sd = { ...ds.sp }; showWallPop(ds.ax, sd.at, [sd]); tapAt = null; return; } } if (!measuring && dblTap(e)) { tapAt = null; return; } const k = measuring ? -1 : fxAt(e), ex = measuring || mode !== 'ov' ? null : exampleAt(e); if (ex) { hideFxPop(); exTip(ex); } else if (k >= 0) showFxPop(k, e); else hideFxPop(); } tapAt = null; return; }
+  if (!fDrag || e.pointerId !== fDrag.id) return; { const f = fDrag.f, p = f.on && !f.lift && furn.find(o => o.key === f.on); if (p && Math.hypot(f.x - p.x, f.y - p.y) > Math.hypot(p.w, p.d) * 5 + 500) delete f.on; }   // 식탁에서 멀리 옮긴 의자는 이제 따로 움직여요
+  fDrag = null; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF();
 };
 cv.addEventListener('pointerup', fEnd, { capture: true }); cv.addEventListener('pointercancel', e => { tapAt = null; clearFPend(); fEnd(e); }, { capture: true });
 // 두 손가락 화면 이동이 시작되면 가구 옮기기는 없던 일로 해요 (가구는 원래 자리로, 화면 이동이 우선이에요)
@@ -2609,10 +2672,10 @@ function screenBox(f) {
 // 2026-12-15 QA: 끄는 동안에는 도구 상자를 숨겨서 빨간 표시만 보이고, 무엇에 걸렸는지는 손을 뗀 뒤에야 나왔어요.
 // 끄는 동안 가구 바로 위(자리가 없으면 아래)에 걸림 여부 한 줄만 띄워요. 가구는 가리지 않아요.
 const fDragTip = document.createElement('div'); fDragTip.className = 'fdragtip'; fDragTip.hidden = true; fTool.parentElement.appendChild(fDragTip);
-function dragTip(f) {
-  const b = f && screenBox(f); if (!b) { fDragTip.hidden = true; return; }
+function dragTip(f, text) {
+  clearTimeout(exTipT); const b = f && screenBox(f); if (!b) { fDragTip.hidden = true; return; }
   const bad = f.bad && f.bad.length;
-  fDragTip.textContent = bad ? '⚠ ' + f.bad[0] : '✓ 잘 들어가요'; fDragTip.className = 'fdragtip ' + (bad ? 'bad' : 'ok'); fDragTip.hidden = false;
+  fDragTip.textContent = text || (bad ? '⚠ ' + f.bad[0] : '✓ 잘 들어가요'); fDragTip.className = 'fdragtip ' + (bad ? 'bad' : 'ok'); fDragTip.hidden = false;
   const w = fDragTip.offsetWidth, h = fDragTip.offsetHeight, W = view.clientWidth, H = view.clientHeight;
   let y = b[1] - h - 8; if (y < 62) y = Math.min(H - h - 6, b[3] + 8);
   const x = Math.max(6, Math.min(W - w - 6, (b[0] + b[2]) / 2 - w / 2));
@@ -3053,7 +3116,7 @@ function photoRoom(focus) {
     const a = side(-1), b = side(1); if ((a >= 0) === (b >= 0)) return; const sg = a >= 0 ? -1 : 1, id = Math.max(a, b), len = (hz ? r[2] - r[0] : r[3] - r[1]) / 1000, y0 = w.sillM || 0, y1 = Math.min(HEAD, H - .1);
     wins.push({ x: wx(cx), z: wz(cy), hz, nx: hz ? 0 : sg, nz: hz ? sg : 0, off: th / 1000 + .16, len, y0, y1, area: len * Math.max(.3, y1 - y0), mine: ids.has(id) }); });
   const mine = wins.filter(w => w.mine);
-  const lamps = furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100]).concat(furn.length ? [] : stageLamps).filter(l => ids.has(at(l[0], l[1])) || ids.has(at(l[0] + 200, l[1])) || ids.has(at(l[0] - 200, l[1]))).slice(0, 3);
+  const lamps = furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100 + (f.lift || 0)]).concat(furn.length ? [] : stageLamps).filter(l => ids.has(at(l[0], l[1])) || ids.has(at(l[0] + 200, l[1])) || ids.has(at(l[0] - 200, l[1]))).slice(0, 3);
   return { near, far, wins: mine.length ? mine : wins, all: wins, lamps };
 }
 const PHOTO_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
