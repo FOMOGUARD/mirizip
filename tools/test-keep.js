@@ -28,6 +28,13 @@ let fail = 0; const ok = (n, c, m = '') => { console.log((c ? 'OK   ' : 'FAIL ')
   ok('새 기기에서 열기: 지금 배치·저장한 배치 그대로', await same() && (await p.evaluate(id => JSON.parse(localStorage.getItem('mirijip-layouts:' + id)).map(l => l.name).join(), id)) === '거실 배치');
   await p.reload(); await ready(p); ok('새로고침해도 그대로', await same());
   const f2 = await keep(p), A = JSON.parse(fs.readFileSync(f1)), B = JSON.parse(fs.readFileSync(f2)); ok('다시 보관해도 같은 집·배치', JSON.stringify(A.house.walls) === JSON.stringify(B.house.walls) && A.current === B.current && A.image.length > 1000);
+  // 3D 화면에서도 열기: 다른 집을 보다가 열어도 보던 집은 그대로
+  const Q = 'samples/goyang-55a'; await p.goto(o + '/viewer.html?house=' + Q); await ready(p); await p.evaluate(() => document.getElementById('fForm').requestSubmit()); await p.waitForTimeout(400); const mine = await furn(p, Q);
+  const junk = path.join(os.tmpdir(), 'mj-junk.json'); fs.writeFileSync(junk, '{"a":1}'); await p.setInputFiles('#openFile', junk); await p.waitForFunction(() => /아니거나/.test(document.getElementById('keepMsg').textContent)); fs.unlinkSync(junk);
+  ok('3D 화면: 다른 파일이면 그 자리에서 알려주고 집은 그대로', p.url().includes(Q));
+  await p.setInputFiles('#openFile', f1); await p.waitForURL(/local=/); await ready(p); const id3 = new URL(p.url()).searchParams.get('local');
+  ok('3D 화면에서도 보관한 파일 열기', id3 !== id && JSON.stringify(JSON.parse(await furn(p, id3))) === items && await furn(p, Q) === mine);
+  await p.evaluate(i => MirijipFile.forget(i), id3);
   await p.goto(o + '/index.html'); await p.waitForSelector('.mybtns button'); const [d] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => document.querySelector('.mybtns button').click())]); ok('첫 화면 목록에서도 보관', /\.mirijip\.json$/.test(d.suggestedFilename()));
   const bad = path.join(os.tmpdir(), 'mj-bad.json'); fs.writeFileSync(bad, '{"a":1}'); await p.setInputFiles('#recv', bad); await p.waitForFunction(() => /아니거나/.test(document.getElementById('recvMsg').textContent)); ok('다른 파일은 쉬운 말로 알려줌', true);
   await p.evaluate(() => { const b = document.querySelectorAll('.mybtns button')[1]; b.click(); b.click(); }); await p.waitForTimeout(500);
