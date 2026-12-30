@@ -519,6 +519,8 @@ const struct = new THREE.Group(), upper = new THREE.Group(), wallG = new THREE.G
 scene.add(struct, upper, wallG, tallG, hung, doorG);
 let hiddenNow = [];
 const swings = [];
+// bare: 예시 가구를 더 보여주지 않기. '가구 전체 없애기'를 눌렀거나 예시를 내 가구로 바꾼 집이에요. 저장할 때는 배치 끝에 {bare:1}로 남겨요
+let bare = false; const hasStage = () => furn.length === 0 && !bare, stageKey = () => hasStage() ? true : bare || furn.some(f => f.ex) ? 'none' : false;
 let furn = [];       // 놓은 가구들   // 방문이 휩쓰는 1/4 원 (가구 겹침 확인용)
 function box(r, y0, y1, mat, group = struct, shadow = true) {
   const w = (r[2] - r[0]) / 1000, d = (r[3] - r[1]) / 1000, h = y1 - y0;
@@ -1996,13 +1998,13 @@ fType.onchange = fillDefaults; fillTypes(); fillDefaults();
 fColor.oninput = () => { colorTouched = true; markPreset(); };
 $('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; markPreset(); };
 // 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
-const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock, lift, key, on, deco, ex }) => ({ type, name, w, d, h, x: on ? Math.round(x) : x, y: on ? Math.round(y) : y, ang, color, lock: lock || undefined, lift, key, on, deco, ex })));
+const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock, lift, key, on, deco, ex }) => ({ type, name, w, d, h, x: on ? Math.round(x) : x, y: on ? Math.round(y) : y, ang, color, lock: lock || undefined, lift, key, on, deco, ex })).concat(bare ? [{ bare: 1 }] : []));
 let undoS = [], redoS = [], lastS = null, restoring = false;
 function histBtns() { $('fUndo').disabled = $('vUndo').disabled = !undoS.length; $('fRedo').disabled = $('vRedo').disabled = !redoS.length; $('vHist').hidden = !undoS.length && !redoS.length; }
 function restoreF(s) {
   restoring = true; if (editing) endEdit();
-  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null;
-  try { JSON.parse(s).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null; bare = false;
+  try { JSON.parse(s).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
   restoring = false; lastS = s; refreshF(); saveF(); histBtns();
 }
 function undoF() { if (!undoS.length) return; redoS.push(serF()); restoreF(undoS.pop()); }
@@ -2025,8 +2027,8 @@ $('fCancel').onclick = endEdit;
 $('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
   if (dollReady) bakeSoon();
-  if (dollReady && doll && mode === 'ov' && dollStageBuilt !== (furn.length === 0)) buildDollhouse();
-  else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = furn.length === 0; if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
+  if (dollReady && doll && mode === 'ov' && dollStageBuilt !== stageKey()) buildDollhouse();
+  else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = hasStage(); if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
   furn.forEach(paintF); selLabel();
   fList.textContent = '';
   furn.forEach(f => {
@@ -2037,6 +2039,7 @@ function refreshF() {
     const b = document.createElement('button'); b.className = 'go'; b.type = 'button'; b.textContent = '고르기'; b.onclick = () => { selectF(f); goF(f); };
     li.append(nm, sz, b); fList.appendChild(li);
   });
+  $('fClear').textContent = furn.length || !bare ? '🗑 가구 전체 없애기' : '🛋 예시 가구 다시 놓기';
   const sel = $('fSel'); sel.hidden = !selF;
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
@@ -2126,6 +2129,18 @@ function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 9
 $('fRot').onclick = () => { if (selF) rot90(selF); };
 function delF(f) { if (f.lock) return; const gone = o => o === f || (f.key && o.on === f.key && o.lift); furn.filter(gone).forEach(o => furnG.remove(o.g)); furn = furn.filter(o => !gone(o));   // 위에 올린 것(TV·스탠드)도 같이 지워요
   if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
+// 가구 전체 없애기: 예시 가구와 내가 놓은 가구(고정 포함)를 모두 치워요. 되돌리기 한 번으로 돌아오니 따로 묻지 않아요
+$('fClear').onclick = () => {
+  const clear = furn.length > 0 || !bare; if (editing) endEdit();
+  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null; bare = clear; refreshF(); saveF(); sheetClose();
+  toast(clear ? '가구를 모두 없앴어요. 되돌리기를 누르면 돌아와요' : '예시 가구를 다시 놓았어요');
+  if (typeof mjT === 'function') mjT(clear ? 'furniture_clear' : 'stage_restore');
+};
+let toastT = 0;
+function toast(t) {   // 3D 화면 아래쪽에 잠깐 뜨는 한 줄
+  let el = $('vToast'); if (!el) { el = document.createElement('div'); el.id = 'vToast'; el.className = 'vtoast'; el.setAttribute('role', 'status'); view.appendChild(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4500);
+}
 $('fDel').onclick = () => { if (selF) delF(selF); };
 // 복사: 원본 옆(오른쪽·왼쪽·앞·뒤 순서)에 원본과 떨어뜨려 놓아요. 맞닿아 하나처럼 보이지 않게
 // 사이를 가구 깊이만큼(최대 1m) 띄우고, 방이 좁아 자리가 모자라면 30cm까지 줄여요. 그래도 같은 방에 빈 자리가 없으면 만들지 않고 알려줘요.
@@ -2162,7 +2177,7 @@ function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; 
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
-try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
 // ---------- 미니어처 집 보기 (프로토타입) ----------
@@ -2218,6 +2233,7 @@ function adoptStage(src) {
   });
   deco.forEach(([k, x, y, y0, ry]) => { const p = under(x, y, y0); if (!p) return; const t = -p.ang * Math.PI / 180, dx = x - p.x, dy = y - p.y;
     (p.deco = p.deco || []).push([k, Math.round(dx * Math.cos(t) - dy * Math.sin(t)), Math.round(dx * Math.sin(t) + dy * Math.cos(t)), y0, +((ry || 0) - t).toFixed(3)]); });
+  bare = true;   // 이제 내 가구라서, 하나씩 다 지워도 예시가 다시 나타나지 않아요
   // 하나씩 addF로 넣으면 그때마다 다시 그리고 저장하니 한 번에 넣어요
   out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
@@ -2440,9 +2456,9 @@ function buildDollhouse() {
   const slabShadow = new THREE.Mesh(new THREE.PlaneGeometry(FW + 2.4, FD + 2.4),
     new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, opacity: .55 }));
   slabShadow.rotation.x = -Math.PI / 2; slabShadow.position.y = -.185; slabShadow.renderOrder = 0; dollG.add(slabShadow);
-  const stage = furn.length === 0; dollStageBuilt = stage;
+  const stage = hasStage(); dollStageBuilt = stageKey();
   stageRec = { items: [], deco: [] };
-  try { if (stage || !furn.some(f => f.ex)) dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
+  try { if (dollStageBuilt !== 'none') dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
   bakeSoon();
   // 주방 설비 디테일: 싱크볼·수전·인덕션·냄비·도마·꽃병 (싱크대 상판 위)
   fixtures.filter(f => f.kind === 'counter').forEach(f => {
@@ -2477,7 +2493,7 @@ function syncDollVisual() {
   const on = doll && mode === 'ov';
   const b = $('t-doll'); if (b) b.setAttribute('aria-pressed', doll);
   if (on) {
-    if (dollStageBuilt !== (furn.length === 0)) buildDollhouse();
+    if (dollStageBuilt !== stageKey()) buildDollhouse();
     dollG.visible = true;
     wallG.scale.y = tallG.scale.y = MINI_H; miniHeight(true); upper.visible = hung.visible = true; winHeads(false);   // 창·문도 벽과 같은 비율로, 넓은 창 위 벽은 빼요
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_; if (o.userData.swing) o.visible = false; });   // 바닥의 문 열림 표시만 숨겨요
@@ -2487,7 +2503,7 @@ function syncDollVisual() {
     renderer.toneMappingExposure = 1.02; ground.visible = false; M.wallTop.color.set(DOLL_TOP); floorMat.color.set(DOLL_FLOOR);
   } else {
     winHeads(true); miniHeight(false); ground.visible = true; if (envFull) scene.environment = envFull;
-    dollG.visible = furn.length === 0;   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
+    dollG.visible = hasStage();   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
     if (dollG.visible && dollStageBuilt !== true) buildDollhouse();
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; if (o.userData.swing) o.visible = doorsOn_; });
@@ -2503,7 +2519,7 @@ function setDoll(on) {
   doll = on;
   if (on && mode !== 'ov') setMode('ov');
   syncDollVisual(); fitOverview();
-  if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: furn.length === 0 });
+  if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: hasStage() });
 }
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
@@ -3028,7 +3044,7 @@ function refreshL() {
   getL().forEach(L => {
     const li = document.createElement('li'); if (L.items === cur) li.className = 'cur';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.name;
-    const sz = document.createElement('span'); sz.className = 'sz'; let n = 0; try { n = JSON.parse(L.items).length; } catch (e) { } sz.textContent = `가구 ${n}개 · ${ymd(L.at)}`;
+    const sz = document.createElement('span'); sz.className = 'sz'; let n = 0; try { n = JSON.parse(L.items).filter(o => !o.bare).length; } catch (e) { } sz.textContent = `가구 ${n}개 · ${ymd(L.at)}`;
     const ld = document.createElement('button'); ld.className = 'go'; ld.type = 'button'; ld.textContent = '불러오기';
     ld.onclick = () => { const s = serF(); if (s !== L.items) { undoS.push(s); redoS = []; restoreF(L.items); } lMsg(`'${L.name}' 배치를 불러왔어요. 되돌리기로 전 배치로 돌아갈 수 있어요.`); refreshL(); };
     const ov = document.createElement('button'); ov.className = 'go'; ov.type = 'button'; ov.textContent = '덮어쓰기'; ov.title = '지금 배치로 바꿔 저장';
