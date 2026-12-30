@@ -11,7 +11,7 @@ const HOOK = `window.__d = {
   // 화면에서 그 종류가 실제로 눌리는 점
   at: (type, own) => { camera.updateMatrixWorld(); const r = cv.getBoundingClientRect(), list = own ? furn : stageAll.items; for (const f of list) { if (f.type !== type) continue; for (const [a, b] of [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]]) { const [px, py] = toPlan(f, a * f.w * 10, b * f.d * 10), v = new THREE.Vector3(wx(px), f.h / 100 * .9, wz(py)).project(camera), e = { clientX: r.left + (v.x + 1) / 2 * r.width, clientY: r.top + (1 - v.y) / 2 * r.height };
       if (document.elementFromPoint(e.clientX, e.clientY) !== cv) continue; let hit = own ? (h => h && baseOf(h.object.userData.furn.userData.f))(rayAt(e).intersectObjects(furnG.children, true).find(h => h.object.isMesh)) : exampleAt(e); if (hit === f) return [e.clientX, e.clientY, list.indexOf(f)]; } } return null; },
-  tip: () => fDragTip.hidden ? '' : fDragTip.textContent, saved: () => localStorage.getItem(FKEY) };`;
+  tip: () => fDragTip.hidden ? '' : fDragTip.textContent, saved: () => localStorage.getItem(FKEY), decor: () => stageAll.items.length, solids: () => solidFurn().length, add: () => addF({ type: 'desk', name: 't', w: 100, d: 60, h: 73, x: rooms[0].posMm[0], y: rooms[0].posMm[1], ang: 0 }), del: () => { furn.forEach(f => f.lock = false); furn.slice().forEach(delF); } };`;
 const near = (a, b, t = .02) => Math.abs(a - b) < t;
 (async () => {
   await new Promise(r => srv.listen(0, r)); const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
@@ -63,6 +63,15 @@ const near = (a, b, t = .02) => Math.abs(a - b) < t;
     if (s) { f0 = await E(() => __d.furn()); await drag(s[0], s[1], -40, 30, 650); f1 = await E(() => __d.furn()); ok(tag + '전체보기에서도 고정 가구를 꾹 눌러 옮김', Math.hypot(f1[s[2]].x - f0[s[2]].x, f1[s[2]].y - f0[s[2]].y) > 40, JSON.stringify([s, f0[s[2]], f1[s[2]]]));  await shot('4-plain');
       await E(i => { __d.unlock(i); __d.sel(i); }, s[2]); const t = await E(t => __d.at(t, true), f1[s[2]].type); if (t) { f0 = f1; await drag(t[0], t[1], -30, -10, phone ? 350 : 0); f1 = await E(() => __d.furn()); ok(tag + '고정을 풀면 ' + (phone ? '짧게 눌러도' : '바로 끌어') + ' 옮겨짐', Math.hypot(f1[t[2]].x - f0[t[2]].x, f1[t[2]].y - f0[t[2]].y) > 40); } }
     await E(() => localStorage.clear()); await open(); s = await E(() => __d.at('bed') || __d.at('sofa')); if (s) { await drag(s[0], s[1], 20, 10, 650); await E(() => __d.undo()); ok(tag + '되돌리기 한 번이면 예시 배치로', !(await E(() => __d.furn().length)) && (await E(() => __d.stage())) === n); }
+    // 가구 전체 없애기
+    const click = () => E(() => document.getElementById('fClear').click()).then(() => p.waitForTimeout(400)), empty = () => E(() => !__d.furn().length && !__d.decor() && !__d.solids()), label = () => E(() => document.getElementById('fClear').textContent);
+    await E(() => localStorage.clear()); await open(); await click(); ok(tag + '예시 가구만 있을 때 전체 없애기', await empty() && /다시 놓기/.test(await label())); await shot('5-cleared');
+    await E(() => __d.undo()); ok(tag + '되돌리면 예시가 돌아옴', (await E(() => __d.stage())) === n); await click();
+    for (const v of [false, true]) { await E(v => __d.doll(v), v); ok(tag + (v ? '미니어처' : '전체보기') + '에서도 비어 있음', await empty()); }
+    await E(() => __d.fp('tp')); ok(tag + '3인칭에서도 비어 있음', await empty() && !(await E(() => __d.dollOn()))); await open(); ok(tag + '다시 열어도 비어 있음', await empty());
+    await E(() => { __d.add(); }); ok(tag + '없앤 뒤 놓은 가구만 있음', (await E(() => __d.furn().length)) === 1 && !(await E(() => __d.decor()))); await E(() => __d.del()); ok(tag + '그 가구를 지워도 예시가 안 나옴', await empty());
+    await click(); ok(tag + '예시 가구 다시 놓기', (await E(() => __d.stage())) === n && !(await E(() => __d.furn().length)));
+    s = await E(() => __d.at('bed') || __d.at('sofa')); if (s) { await drag(s[0], s[1], 20, 10, 650); await E(() => __d.add()); await click(); ok(tag + '고정·내 가구도 모두 없어짐', await empty()); await E(() => __d.undo()); ok(tag + '되돌리면 모두 돌아옴', (await E(() => __d.furn().length)) === n + 1); }
     ok(tag + '오류 없음', !errs.length, errs.join('|')); await ctx.close();
   };
   await Promise.all(list.flatMap(h => [false, true].map(ph => one(h, ph).catch(e => ok(h + (ph ? ' 휴대폰' : ' PC'), false, e.message.slice(0, 300))))));

@@ -330,3 +330,10 @@ details.fold[open]>summary{margin-bottom:4px}
 }
 /* 고정한 가구는 돌리기·지우기 버튼을 감춰요 (휴대폰에서 display 규칙에 밀려 보이던 것) */
 .ftool button[hidden]{display:none!important}
+/* 가구 전체 없애기 버튼과 잠깐 뜨는 한 줄 */
+.fhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fhead h2{margin:0}
+.fhead .go{white-space:nowrap}
+.vtoast{position:absolute;left:50%;bottom:104px;width:max-content;transform:translateX(-50%);z-index:4;max-width:calc(100% - 24px);box-sizing:border-box;padding:10px 16px;border-radius:14px;background:rgb(27 30 36/.92);color:#fff;font-size:14px;font-weight:600;text-align:center;word-break:keep-all;pointer-events:none}
+.vtoast[hidden]{display:none}
+@media(max-width:760px),(max-height:500px){.vtoast{bottom:20px}}
