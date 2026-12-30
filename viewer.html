@@ -39,7 +39,6 @@
 <meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://fomoguard.github.io/mirizip/viewer.html">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -88,6 +87,9 @@
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
     <div class="dimbar" id="dimBar" hidden><span class="dl">📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><span class="ds">📐 치수(mm)가 도면과 다르면 숫자를 <b>눌러</b> 고치세요</span><button type="button" id="dimDone">확인 끝</button></div>
+    <div class="chkpins" id="chkPins"></div>
+    <div class="chkbar" id="chkBar" role="status" hidden></div>
+    <section class="chkcard" id="chkCard" aria-label="확인할 곳" hidden></section>
     <div class="wallpop" id="wallPop" hidden>
       <b>📏 방 치수 고치기</b>
       <div id="wpRows"></div>
@@ -117,6 +119,7 @@
     <p class="src" id="src"></p>
     <p class="sharednote" id="sharedNote" hidden></p>
     <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
+    <div class="mine" id="mineBox" data-tab="info" hidden></div>
     <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button><br>도면과 다르면 숫자나 <b>벽을 두 번</b> 눌러 바로 고칠 수 있어요.</p>
     <div class="big" data-tab="info"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" data-tab="info" hidden><b id="extNow"></b><span id="extTxt"></span></div>
@@ -202,7 +205,8 @@
 <script src="js/measure.js"></script>
 <script src="js/person.js?v=3"></script>
 <script src="js/link.js?v=1"></script>
-<script src="js/viewer.js?v=20261230-person4"></script>
+<script src="js/check.js?v=1"></script>
+<script src="js/viewer.js?v=20261230-check1-person4"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

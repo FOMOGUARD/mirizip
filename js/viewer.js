@@ -9,6 +9,9 @@ document.addEventListener('selectstart', noSelect);
 const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
+// 링크 주소는 # 뒤만 다를 때가 있어요. 그러면 브라우저가 화면을 새로 열지 않아 보던 집이 그대로 남으니, 집 정보가 바뀌면 직접 새로 열어요
+const linkPart = h => (h.match(/[#&][sd]=[^&]*/) || [''])[0], linkNow = linkPart(location.hash);
+addEventListener('hashchange', () => { if (linkPart(location.hash) !== linkNow) location.reload(); });
 // 받은 링크: #s=(등록된 집 이름.)짧은 글자 → js/link.js로 풀어요. #d=는 12/30 전에 보낸 긴 링크예요 (계속 열려야 해요)
 const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
 const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
@@ -26,6 +29,8 @@ async function unpackLink(str) {
 }
 const hashStr = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 let shared = null;
+// 어느 집인지 모르는 주소면 예시 집을 대신 보여주지 않아요 (받은 사람이 그 집으로 잘못 알 수 있어요)
+if (!linkD && (params.has('s') || linkPart(location.hash) || (!params.get('house') && !params.get('local')))) return fail('링크에 집 정보가 없어요. 링크가 잘렸을 수 있으니, 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.');
 if (linkD) { try { shared = linkS ? MirissokLink.unpack(linkD) : await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
 const localId = shared ? null : params.get('local');
 const KEY = shared ? 'link:' + hashStr(linkD) : (params.get('local') || base);
@@ -1216,9 +1221,10 @@ function sheetSet(open) {
 }
 // 휴대폰 세로: 시트가 3D 아래쪽을 덮는 만큼 그림을 위로 옮겨, 집이 보이는 위쪽 가운데에 오게 해요.
 // 3D 크기는 그대로라 가구를 끄는 중에 시트가 접혀도 가구가 손가락 밑에서 튀지 않아요
+let cardH = 0, cardRoom = false;   // 확인 카드(js/check.js)가 아래쪽을 덮는 높이
 function viewShift() {
   const w = view.clientWidth, h = view.clientHeight;
-  const dy = MOB.matches && !LAND.matches && sheet.classList.contains('open') ? Math.round((sheet.offsetHeight - (view.parentElement.clientHeight - h)) / 2) : 0;
+  const dy = MOB.matches && !LAND.matches && cardH ? Math.round(cardRoom ? cardH - h / 2 - 10 : cardH / 2) : MOB.matches && !LAND.matches && sheet.classList.contains('open') ? Math.round((sheet.offsetHeight - (view.parentElement.clientHeight - h)) / 2) : 0;
   if (dy > 0) camera.setViewOffset(w, h, 0, dy, w, h); else camera.clearViewOffset();
 }
 function sheetClose() { if (MOB.matches) sheetSet(false); }
@@ -2969,7 +2975,7 @@ function dimAt(e) {
 }
 $('dimBtn').onclick = () => setDims(!dimOn, true); $('t-dim').onclick = () => { setDims(!dimOn, true); closeMenu(); };
 $('dimDone').onclick = () => setDims(false, true);
-if (params.get('check') === '1' || (localId && params.get('check') !== '0' && !localStorage.getItem('mirijip-dimok:' + KEY) && params.get('fresh') === '1')) setTimeout(() => setDims(true), 600);
+if (params.get('check') === '1') setTimeout(() => setDims(true), 600);
 $('wpX').onclick = closeWallEdit;
 // 좌표 하나를 옮겨요: 선(X) 너머는 d만큼, 줄일 때 사라지는 띠 안은 선 앞으로 모아요
 const shiftV = (c, X, d) => c >= X ? c + d : (d < 0 && c > X + d ? X + d : c);
@@ -3006,50 +3012,54 @@ const shiftFurn = (json, ax, X, d) => { try { const a = JSON.parse(json || '[]')
 $('wpGo').onclick = async () => {
   if (!wpCur) return;
   const { ax, sides } = wpCur, msg = $('wpMsg');
-  const ch = sides.map(sd => ({ sd, v: Math.round(+sd.inp.value) })).filter(o => isFinite(o.v) && o.v !== o.sd.len);
+  const ch = sides.map(sd => ({ ax, line: sd.line, len: sd.len, name: sd.name, v: Math.round(+sd.inp.value) })).filter(o => isFinite(o.v) && o.v !== o.len);
   if (!ch.length) { msg.textContent = '숫자를 바꾼 뒤 적용을 눌러주세요.'; return; }
-  if (ch.some(o => o.v < 300 || Math.abs(o.v - o.sd.len) > 3000)) { msg.textContent = '한 번에 3m 넘게 바꾸거나 30cm보다 좁게 만들 수는 없어요.'; return; }
-  if (!img.naturalWidth) { msg.textContent = '바닥 그림을 아직 불러오는 중이에요. 잠시 뒤 다시 눌러주세요.'; return; }
+  const bad = badDims(ch); if (bad) { msg.textContent = bad; return; }
   $('wpGo').disabled = true; msg.style.color = 'var(--mute)'; msg.textContent = '바꾸는 중이에요…';
-  try {
-    // 먼 쪽(선이 큰 쪽)부터 옮겨야 앞의 선 위치가 안 바뀌어요
-    ch.sort((p, q) => q.sd.line - p.sd.line);
-    let h = house0, blob = null, fJ = localStorage.getItem(FKEY), lJ = localStorage.getItem(LKEY);
-    const origImage = localId ? (await MirijipStore.get(localId)).image : await (await fetch(floorUrl)).blob();
-    let L = [], im = img;
-    for (const { sd, v } of ch) {
-      const d = v - sd.len;
-      blob = await shiftImage(im, h.floor.rectMm, ax, sd.line, d);
-      // 다음 선을 위해 그림·바닥 크기를 바뀐 것으로 바꿔요
-      h = shiftHouse(h, ax, sd.line, d);
-      fJ = shiftFurn(fJ, ax, sd.line, d);
-      try { const ls = JSON.parse(lJ || '[]'); ls.forEach(o => { o.items = shiftFurn(o.items, ax, sd.line, d); }); lJ = JSON.stringify(ls); } catch (e) { }
-      im = await new Promise(res => { const n = new Image(); n.onload = () => res(n); n.src = URL.createObjectURL(blob); });
-      L.push(`${sd.name || '방'} ${ax === 'x' ? '폭' : '깊이'} ${sd.len.toLocaleString()}→${v.toLocaleString()}mm`);
-    }
-    h.note = (h.note || '').replace(/ 치수를 직접 고친 집이에요\.$/, '') + ' 치수를 직접 고친 집이에요.';
-    const prev = { house: house0, image: origImage, f: localStorage.getItem(FKEY), l: localStorage.getItem(LKEY), fx: localStorage.getItem(FXKEY) };
-    let id = localId;
-    if (localId) { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: h, image: blob, prev }); }
-    else { id = MirijipStore.newId(); await MirijipStore.save({ id, created: Date.now(), house: h, image: blob, prev }); }
-    const k2 = id;
-    if (fJ != null) localStorage.setItem('mirijip-furn:' + k2, fJ);
-    if (lJ != null) localStorage.setItem('mirijip-layouts:' + k2, lJ);
-    if (k2 !== KEY && localStorage.getItem(FXKEY) != null) localStorage.setItem('mirijip-fxoff:' + k2, localStorage.getItem(FXKEY));
-    sessionStorage.setItem('mirijip-fixed:' + k2, L.join(', '));
-    const q = new URLSearchParams({ local: k2 }); if (dimOn) q.set('check', '1');
-    if (mode === 'ov') { const cp = camera.position, t = orbit.target; q.set('cam', [cp.x, cp.y, cp.z, t.x, t.y, t.z].map(v => v.toFixed(3)).join(',')); }
-    else q.set('pose', [Math.round(P.x * 1000 + CX), Math.round(P.z * 1000 + CY), Math.round(P.yaw * 180 / Math.PI), mode].join(','));
-    location.replace('viewer.html?' + q.toString());
-  } catch (e) { console.error(e); msg.style.color = ''; msg.textContent = '바꾸지 못했어요. 새로고침 후 다시 해 주세요.'; $('wpGo').disabled = false; }
+  try { await commitEdit({ dims: ch }); }
+  catch (e) { console.error(e); msg.style.color = ''; msg.textContent = '바꾸지 못했어요. 새로고침 후 다시 해 주세요.'; $('wpGo').disabled = false; }
 };
+const badDims = ch => ch.some(o => !(o.v >= 300) || Math.abs(o.v - o.len) > 3000) ? '한 번에 3m 넘게 바꾸거나 30cm보다 좁게 만들 수는 없어요.' : !img.naturalWidth ? '바닥 그림을 아직 불러오는 중이에요. 잠시 뒤 다시 눌러주세요.' : '';
+// 집 데이터를 고쳐서 저장하고, 보던 자리 그대로 다시 열어요. 직전 상태는 prev에 남겨 되돌릴 수 있어요.
+// dims: [{ax, line, len, v, name}] 방 치수, mut(h): 이름·벽 고치기, scale: 집 전체 배율, note: 바꾼 내용 한 줄, q: 다시 열 때 붙일 주소 값
+async function commitEdit({ dims = [], mut, scale, note = [], q: extra = {} }) {
+  // 먼 쪽(선이 큰 쪽)부터 옮겨야 앞의 선 위치가 안 바뀌어요
+  const ch = dims.slice().sort((p, q) => q.line - p.line), L = note.slice();
+  let h = JSON.parse(JSON.stringify(house0)), fJ = localStorage.getItem(FKEY), lJ = localStorage.getItem(LKEY), im = img;
+  const origImage = localId ? (await MirijipStore.get(localId)).image : await (await fetch(floorUrl)).blob();
+  let blob = origImage;
+  if (mut) mut(h);
+  const layouts = fn => { fJ = fn(fJ); try { const ls = JSON.parse(lJ || '[]'); ls.forEach(o => { o.items = fn(o.items); }); lJ = JSON.stringify(ls); } catch (e) { } };
+  for (const { ax, line, len, v, name } of ch) {
+    const d = v - len;
+    blob = await shiftImage(im, h.floor.rectMm, ax, line, d);
+    // 다음 선을 위해 그림·바닥 크기를 바뀐 것으로 바꿔요
+    h = shiftHouse(h, ax, line, d);
+    layouts(j => shiftFurn(j, ax, line, d));
+    im = await new Promise(res => { const n = new Image(); n.onload = () => res(n); n.src = URL.createObjectURL(blob); });
+    L.push(`${name || '방'} ${ax === 'x' ? '폭' : '깊이'} ${len.toLocaleString()}→${v.toLocaleString()}mm`);
+  }
+  if (scale) { MirijipCheck.scaleHouse(h, scale); layouts(j => { if (j == null) return j; try { const a = JSON.parse(j); a.forEach(f => { if (f.x != null) { f.x *= scale; f.y *= scale; } }); return JSON.stringify(a); } catch (e) { return j; } }); }
+  if (ch.length || scale) h.note = (h.note || '').replace(/ 치수를 직접 고친 집이에요\.$/, '') + ' 치수를 직접 고친 집이에요.';
+  const prev = { house: house0, image: origImage, f: localStorage.getItem(FKEY), l: localStorage.getItem(LKEY), fx: localStorage.getItem(FXKEY) };
+  const id = localId || MirijipStore.newId(), rec = localId ? await MirijipStore.get(localId) : { id, created: Date.now() };
+  await MirijipStore.save({ ...rec, house: h, image: blob, prev });
+  if (fJ != null) localStorage.setItem('mirijip-furn:' + id, fJ);
+  if (lJ != null) localStorage.setItem('mirijip-layouts:' + id, lJ);
+  if (id !== KEY && localStorage.getItem(FXKEY) != null) localStorage.setItem('mirijip-fxoff:' + id, localStorage.getItem(FXKEY));
+  sessionStorage.setItem('mirijip-fixed:' + id, L.join(', '));
+  const q = new URLSearchParams({ local: id, ...extra }); if (dimOn) q.set('check', '1');
+  if (mode === 'ov') { const cp = camera.position, t = orbit.target; if (!scale) q.set('cam', [cp.x, cp.y, cp.z, t.x, t.y, t.z].map(v => v.toFixed(3)).join(',')); }
+  else q.set('pose', [Math.round(P.x * 1000 + CX), Math.round(P.z * 1000 + CY), Math.round(P.yaw * 180 / Math.PI), mode].join(','));
+  location.replace('viewer.html?' + q.toString());
+}
 // 방금 고친 내용 알림 + 되돌리기
 if (localId) {
   const fixed = sessionStorage.getItem('mirijip-fixed:' + localId);
   MirijipStore.get(localId).then(rec => {
     if (!rec || !rec.prev) return;
     $('editNote').hidden = false;
-    $('editTxt').textContent = fixed ? `바꿨어요: ${fixed}.` : '치수를 직접 고친 집이에요.';
+    $('editTxt').textContent = fixed ? `바꿨어요: ${fixed}.` : '직접 고친 집이에요.';
     $('editUndo').onclick = async () => {
       const p = rec.prev;
       await MirijipStore.save({ ...rec, house: p.house, image: p.image, prev: null });
@@ -3795,9 +3805,10 @@ $('sendBtn').onclick = async () => {
     payload.f = JSON.parse(cur).map(o => o.bare ? o : { ...o, x: Math.round(o.x), y: Math.round(o.y), ang: Math.round(o.ang * 100) / 100 });   // 1mm보다 작은 자리는 링크만 길게 해요
     if (fxOff.length) payload.fx = fxOff;
     const mine = localId || (shared && shared.h);
-    if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; payload.h = h; }
+    if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; delete h.check; delete h.guessArea; h.rooms.forEach(r => delete r.check); payload.h = h; }
     const code = MirissokLink.pack(payload), reg = /^samples\/([\w/-]+)$/.exec(base);
-    const url = location.origin + location.pathname + (mine || reg ? '' : '?house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
+    // ?s=는 링크마다 다른 짧은 표시예요(집 정보 아님). 주소가 달라야 저장된 예전 화면이나 보던 집이 남지 않고 새로 열려요
+    const url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
     let done = false;
     if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
@@ -3907,13 +3918,21 @@ function clearView() {
     occRay.intersectObjects(groups, true).forEach(h => { if (h.object.visible && !h.object.userData.swing) { h.object.visible = false; hiddenNow.push(h.object); } });
   }
 }
+// ---------- '!' 확인할 곳: 내가 만든 집에서만 (js/check.js) ----------
+const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({
+  view, camera, rooms, house: house0, FACTS, fr, img, wx, wz, id: localId, fresh: params.get('fresh') === '1', next: params.get('next'),
+  mode: () => mode, overview: () => { if (mode !== 'ov') setMode('ov'); }, go: i => { touched = true; goRoom(i); if (MOB.matches) { const o = camera.position.clone().sub(orbit.target); if (o.length() < 9) camera.position.copy(orbit.target).add(o.setLength(9)); } }, fit: () => { touched = false; fitOverview(); },
+  cover: (h, room) => { if (h !== cardH || room !== cardRoom) { cardH = h; cardRoom = room; viewShift(); } }, quiet: () => { closeWallEdit(); if (dimOn) setDims(false); if (selF) selectF(null); closeMenu(); }, badDims, commit: commitEdit,
+  // 다시 열지 않고 확인만 끝낸 것: 집 데이터에서 표시만 지워 저장해요
+  save: async () => { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: house0 }); }
+}) : null;
 (function tick() {
   if (photoBusy) { clock.getDelta(); requestAnimationFrame(tick); return; }   // 사진을 찍는 동안 시점이 움직이지 않게
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') { orbit.update(); clampOverviewTarget();
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } } else step(dt);
-  if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); } requestAnimationFrame(tick);
+  if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
 })();
 
