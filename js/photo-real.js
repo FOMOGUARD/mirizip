@@ -61,7 +61,7 @@
     // 필요한 모델·질감 미리 받기
     async load(roots, parse, oak) {
       if (typeof DecompressionStream === 'undefined') return false;
-      const names = new Set(); groupsOf(roots).forEach(g => g.userData.kits.forEach(q => !/^(stroller|fridge\d|washer|office)$/.test(q.n) && names.add(q.n)));
+      const names = new Set(); groupsOf(roots).forEach(g => g.userData.kits.forEach(q => !/^(stroller|fridge\d|washer|office|flowers)$/.test(q.n) && names.add(q.n)));
       const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 2, 2);
       const [boucle, linen, knit, leaf, leafN] = await Promise.all([image('boucle-n', false, 5), image('linen-n', false, 4), image('knit-n', false, 5), image('leaf', true), image('leaf-n', false), ...[...names].map(n => model(n, parse))]);
       T = { boucle, linen, knit, leaf, leafN, oak, white: T.white || new THREE.CanvasTexture(c) }; this.got = {}; for (const n of names) this.got[n] = await kits[n]; return true;

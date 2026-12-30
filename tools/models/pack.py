@@ -12,9 +12,11 @@ for f in sorted(glob.glob(src + '/*.npz')):
     z = np.load(f); name = os.path.basename(f)[:-4]; parts = []
     for r in [k[:-2] for k in z.files if k.endswith('.P')]:
         P, N, U, C, I = [z[r + '.' + k] for k in 'PNUCI']; P = P[:, [0, 2, 1]] * [1, 1, -1]; N = N[:, [0, 2, 1]] * [1, 1, -1]   # Blender(위=z) → 화면(위=y)
+        flat = not ('wood' in r or 'fab' in r or r in ('Trug', 'Tfront', 'screen'))   # 무늬 없는 재질은 질감 좌표를 빼고, 같은 점을 합쳐 크기를 줄여요
+        if flat: k = np.round(np.concatenate([P * 2e4, N * 60, C * 128], 1)).astype('i8'); _, u, inv = np.unique(k, axis=0, return_index=True, return_inverse=True); P, N, C, I = P[u], N[u], C[u], inv.ravel()[I]
         s = float(np.abs(P).max()) or 1; tri = I.reshape(-1, 3); a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]; tri = tri[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10]
         N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-6)[:, None]; assert len(P) < 65536; nt += len(tri)
-        parts.append([r, len(P), len(tri) * 3, round(s, 6), put(np.round(P / s * 32767).astype('<i2')), put(np.round(N * 127).astype('i1')), put(np.round(np.clip(U, -8, 8) * 4095).astype('<i2')), put(np.round(np.clip(C, 0, 1) ** .5 * 255).astype('u1')), put(tri.astype('<u2'))])
+        parts.append([r, len(P), len(tri) * 3, round(s, 6), put(np.round(P / s * 32767).astype('<i2')), put(np.round(N * 127).astype('i1')), -1 if flat else put(np.round(np.clip(U, -8, 8) * 4095).astype('<i2')), put(np.round(np.clip(C, 0, 1) ** .5 * 255).astype('u1')), put(tri.astype('<u2'))])
     head[name] = {'d': [round(float(v), 4) for v in z['dims']], 'p': parts}
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
 open(out + '/kit.bin', 'wb').write(b'MSK1' + np.uint32(len(h)).tobytes() + h + bytes(buf)); print(len(head), 'models', nt, 'tris', os.path.getsize(out + '/kit.bin') // 1024, 'KB')
