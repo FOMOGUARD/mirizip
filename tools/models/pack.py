@@ -2,7 +2,7 @@
 #   python pack.py <npz 폴더> <사이트의 models 폴더> [Poly Haven 질감 폴더(oak.png, carpet.png)]
 # kit.bin: 'MSK1' + 머리글 길이(4바이트) + 머리글 JSON + 데이터. 위치 int16, 법선 int8, 질감 좌표 int16, 색 uint8, 면 uint16.
 import sys, json, glob, os, numpy as np
-src, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
+src, out = sys.argv[1], sys.argv[2]; FILE = 'kit2.bin' if src.rstrip('/').endswith('2') else 'kit.bin';   # <npz>2 폴더는 kit2.bin으로 os.makedirs(out, exist_ok=True)
 buf, head = bytearray(), {}
 def put(a):
     while len(buf) % 4: buf.append(0)
@@ -19,7 +19,7 @@ for f in sorted(glob.glob(src + '/*.npz')):
         parts.append([r, len(P), len(tri) * 3, round(s, 6), put(np.round(P / s * 32767).astype('<i2')), put(np.round(N * 127).astype('i1')), -1 if flat else put(np.round(np.clip(U, -8, 8) * 4095).astype('<i2')), put(np.round(np.clip(C, 0, 1) ** .5 * 255).astype('u1')), put(tri.astype('<u2'))])
     head[name] = {'d': [round(float(v), 4) for v in z['dims']], 'p': parts}
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
-open(out + '/kit.bin', 'wb').write(b'MSK1' + np.uint32(len(h)).tobytes() + h + bytes(buf)); print(len(head), 'models', nt, 'tris', os.path.getsize(out + '/kit.bin') // 1024, 'KB')
+open(f'{out}/{FILE}', 'wb').write(b'MSK1' + np.uint32(len(h)).tobytes() + h + bytes(buf)); print(len(head), 'models', nt, 'tris', os.path.getsize(f'{out}/{FILE}') // 1024, 'KB')
 if len(sys.argv) > 3:   # 색을 입힐 수 있게 밝은 회색조에 가까운 질감으로 바꿔요
     from PIL import Image
     for n, keep, con, size, q in (('oak', .5, 1.15, 512, 80), ('carpet', .1, 1.1, 512, 72)):

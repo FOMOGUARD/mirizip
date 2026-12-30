@@ -554,6 +554,317 @@ KIT = {   # 이름: (가로, 깊이, 높이 m, 만들기)
  'rug': (2.0, 1.4, .012, rug), 'artL': (.9, .04, .6, lambda w, d, h: art(w, d, h, 0)), 'artP': (.5, .04, .7, lambda w, d, h: art(w, d, h, 1)),
  'flowers': (0, 0, 0, lambda *a: flowers(0, 0, 0)), 'books': (0, 0, 0, lambda *a: bookstack()) }
 KIT.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in PROPS.items()})
+# ---------- 더 많은 가구·가전·아기용품 (models/kit2.bin) ----------
+# T로 시작하는 부품은 이용자가 고른 색이 입혀지고, 나머지는 여기 적은 색 그대로예요
+OAK, WAL, INK, GRY, SKY, PINK, YEL, MINT = 0xc79a68, 0x8a6242, 0x2f3135, 0xb9bcc0, 0xa9bfd0, 0xe3b7a8, 0xe5c06a, 0xa9c4ae
+def rotm(axis): return {'z': Matrix.Identity(4), 'x': Matrix.Rotation(math.pi / 2, 4, 'Y'), 'y': Matrix.Rotation(math.pi / 2, 4, 'X')}[axis]
+def cyl(r, h, x, y, z, axis='z', role='matte', col=0xffffff, seg=16, e=.004, r2=None):   # 가운데가 (x, y, z)인 둥근 기둥
+    R = r if r2 is None else r2; o = lathe([(max(r - e, .001), 0), (r, e), (R, h - e), (max(R - e, .001), h)], 0, 0, -h / 2, role, col, seg); o.data.transform(Matrix.Translation((x, y, z)) @ rotm(axis)); return o
+def ring(R, r, x, y, z, axis='z', role='matte', col=0xffffff, n=24, seg=6, a0=0, a1=2 * math.pi):
+    M = Matrix.Translation((x, y, z)) @ rotm(axis); return tube([M @ Vector((math.cos(a0 + (a1 - a0) * k / n) * R, math.sin(a0 + (a1 - a0) * k / n) * R, 0)) for k in range(n + 1)], r, role, col, seg, smooth=1)
+def bar(p, q, r=.012, role='metal', col=0xc4c6c6, seg=8, r2=None): return tube([p, q], r, role, col, seg, r2)
+def bx(w, d, h, x, y, z, role, col=0xffffff): o = box(w, d, h, x, y, z, role, col, r=0); o.data.shade_flat(); return o
+def soft(w, d, h, x, y, z, role, col=0xffffff, c=.015, r=.04, n=(7, 7, 3), rot=None, seed=0): return puff(w, d, h, x, y, z, role, col, crown=c, r=r, n=n, wr=.003, seed=seed, rot=rot)
+def bear(x, y, z, s, c=0xc9a27a):
+    ball(.09 * s, x, y, z + .085 * s, 'fab', c, 2, (1, .85, 1)); ball(.068 * s, x, y - .01 * s, z + .215 * s, 'fab', c, 2); ball(.03 * s, x, y - .068 * s, z + .2 * s, 'fab', 0xf0e4d2, 1, (1, .7, .8)); ball(.01 * s, x, y - .09 * s, z + .208 * s, 'matte', INK, 1)
+    for a in (-1, 1): ball(.027 * s, x + a * .05 * s, y, z + .275 * s, 'fab', c, 1, (1, .6, 1)); ball(.035 * s, x + a * .062 * s, y - .075 * s, z + .035 * s, 'fab', c, 1, (.9, 1.5, .9)); ball(.028 * s, x + a * .088 * s, y - .03 * s, z + .125 * s, 'fab', c, 1, (.8, 1, 1.7)); ball(.008 * s, x + a * .026 * s, y - .07 * s, z + .232 * s, 'gloss', INK, 1)
+# 침실
+def m_lowbed(w, d, h):
+    slab(w, d, .12, 0, 0, 0, 'Twood', cr=.05, r=.012, cseg=3); soft(w - .06, d - .06, h - .16, 0, 0, .1, 'fab', 0xf7f3ea, .01, .05, (5, 6, 3)); soft(w - .02, d * .66, .07, 0, -d * .155, h - .1, 'fab', 0xe9ddc9, .02, .03, (9, 10, 2)); soft(w - .015, d * .2, .03, 0, -d * .34, h - .045, 'fab', SAGE, .006, .012, (8, 5, 2))
+    for a in (-1, 1): pillow(w * .42, .42, a * w * .235, d / 2 - .27, h - .01, 'fab', 0xfffdf8, rx=.16, fat=.8)
+def m_bunk(w, d, h):
+    p = .055; y0, y1 = -d / 2 + p / 2, d / 2 - p / 2; x1 = w / 2 - p / 2
+    for a in (-1, 1): [box(p, p, h, a * x1, y, 0, 'Twood', r=.01, seg=1) for y in (y0, y1)]
+    for z, k in ((.2, 0), (h * .58, 1)):
+        for a in (-1, 1): bx(.028, d - .08, .13, a * x1, 0, z, 'Twood')
+        for y in (y0, y1): bx(w - .08, .028, .13, 0, y, z, 'Twood')
+        soft(w - .08, d - .1, .15, 0, 0, z + .08, 'fab', 0xf7f3ea, .008, .04, (4, 5, 2)); soft(w - .07, d * .6, .06, 0, -d * .16, z + .2, 'fab', (0xd7deca, 0xe8d3c0)[k], .015, .025, (8, 10, 2), seed=k); pillow(w * .62, .36, 0, d / 2 - .28, z + .28, 'fab', 0xfffdf8, rx=.2, fat=.8)
+    for a in (-1, 1): [bx(.024, d - .08, .05, a * x1, 0, z, 'Twood') for z in ((h - .07, h * .84) if a > 0 else (h - .07,))]
+    for y in (y0, y1): [bx(w - .08, .024, .05, 0, y, z, 'Twood') for z in (h - .07, .46)]
+    for k in range(5): bx(.34, .03, .03, -w / 2 + .24, y0 - .005, .3 + k * h * .115, 'Dwood', OAK)
+    bx(.03, .035, h * .84, -w / 2 + .42, y0, .0, 'Twood'); bear(w * .28, .3, h * .58 + .23, .7)
+def m_crib(w, d, h):
+    p = .045; x1, y1 = w / 2 - p / 2, d / 2 - p / 2; [box(p, p, h, a * x1, b * y1, 0, 'Twood', r=.012, seg=1) for a in (-1, 1) for b in (-1, 1)]
+    for z in (h - .09, .28):
+        for a in (-1, 1): bx(.026, d - .06, .045, a * x1, 0, z, 'Twood'); bx(w - .06, .026, .045, 0, a * y1, z, 'Twood')
+    n = 13
+    for a in (-1, 1): [bx(.014, .018, h - .37, a * x1, -d / 2 + .1 + (d - .2) * k / (n - 1), .3, 'Twood') for k in range(n)]; [bx(.018, .014, h - .37, -w / 2 + .1 + (w - .2) * k / 6, a * y1, .3, 'Twood') for k in range(7)]
+    soft(w - .08, d - .08, .11, 0, 0, .31, 'fab', 0xfbf8f1, .006, .03, (6, 8, 3)); soft(w - .12, d * .42, .04, 0, -d * .2, .41, 'fab', 0xd7deca, .012, .018, (7, 7, 2)); pillow(.32, .22, 0, d / 2 - .22, .46, 'fab', 0xfffdf8, rx=.15, fat=.7); bear(.14, .06, .42, .75)
+def m_vanity(w, d, h):
+    t = min(.75, h * .54); slab(w, d, .028, 0, 0, t - .028, 'Twood', cr=.03, r=.008, cseg=3); leg4(w, d, t - .02, .05, .02, .013, splay=.012); box(w - .1, d - .05, .11, 0, .01, t - .138, 'Twood', r=.005, seg=1)
+    for a in (-1, 1): bx(w / 2 - .07, .014, .09, a * (w / 4 - .025), -d / 2 + .027, t - .128, 'Tfront'); knob(a * (w / 4 - .025), -d / 2 + .02, t - .085)
+    r = min(w * .34, (h - t) / 2 - .02); zc = h - r; y = d / 2 - .035; cyl(r, .022, 0, y, zc, 'y', 'metal', BRASS, 36); cyl(r - .012, .004, 0, y - .012, zc, 'y', 'gloss', 0xdfe9ec, 36, .001); [bar((a * .06, y, t), (a * .06, y, zc - r + .03), .008, col=BRASS) for a in (-1, 1)]
+def m_mirror(w, d, h):   # 전신거울
+    R = Matrix.Translation((0, d * .1, 0)) @ Matrix.Rotation(-math.atan2(d * .62, h), 4, 'X'); H = h / math.cos(math.atan2(d * .62, h)) - .01
+    a = slab(w, H, .025, 0, 0, 0, 'Twood', cr=w * .48, r=.006, cseg=8, rseg=1); b = slab(w - .04, H - .04, .004, 0, 0, .024, 'gloss', 0xdfe9ec, cr=w * .45, r=.001, cseg=8, rseg=1)
+    for o in (a, b): o.data.transform(R @ Matrix.Translation((0, -d * .3, H / 2)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    [bar((s * w * .3, -d * .02, h * .7), (s * w * .4, d / 2 - .012, .012), .011, 'Dwood', WAL) for s in (-1, 1)]; bar((-w * .36, d * .33, h * .3), (w * .36, d * .33, h * .3), .008, 'Dwood', WAL)
+# 거실
+def m_lounge(w, d, h):   # 라운지 의자: 나무 틀 + 도톰한 방석
+    for a in (-1, 1):
+        x = a * (w / 2 - .025); tube([(x, -d / 2 + .05, 0), (x, -d / 2 + .035, .3), (x, -d / 2 + .05, .56)], .017, 'Dwood', OAK, 8, smooth=4); tube([(x, d / 2 - .03, 0), (x, d / 2 - .12, .34), (x, d / 2 - .1, .58)], .017, 'Dwood', OAK, 8, smooth=4)
+        tube([(x, -d / 2 + .01, .575), (x, -.05, .585), (x, d / 2 - .06, .57)], .023, 'Dwood', OAK, 8, smooth=4, flat=.6); bar((x, -d / 2 + .05, .28), (x, d / 2 - .12, .24), .014, 'Dwood', OAK)
+    for y, z in ((-d / 2 + .06, .28), (d / 2 - .14, .24)): bar((-w / 2 + .03, y, z), (w / 2 - .03, y, z), .014, 'Dwood', OAK)
+    [bar((x, d / 2 - .17, .26), (x, d / 2 - .02, h - .05), .011, 'Dwood', OAK) for x in (-w * .26, 0, w * .26)]; bar((-w * .36, d / 2 - .02, h - .06), (w * .36, d / 2 - .02, h - .06), .016, 'Dwood', OAK)
+    soft(w - .1, d - .16, .13, 0, -.05, .28, 'Tfab', c=.025, r=.05, n=(9, 9, 4)); soft(w - .12, .13, h - .4, 0, d / 2 - .17, .37, 'Tfab', c=.03, r=.055, n=(9, 4, 8), rot=('X', -.24)); pillow(.38, .34, .04, .06, .56, 'fab', SAGE, rx=1.15, rz=.1)
+def m_rattan(w, d, h):   # 라탄 의자 (발코니)
+    c = 0xc9a26c; r = w / 2 - .02
+    for z in (.34, .2): ring(r - .06, .011, 0, 0, z, col=c, role='matte', n=22)
+    [bar((math.cos(a) * (r - .05), math.sin(a) * (r - .05), 0), (math.cos(a) * (r - .06), math.sin(a) * (r - .06), .36), .013, 'matte', c) for a in (.78, 2.36, 3.93, 5.5)]
+    N = 26; top = []
+    for k in range(N + 1): a = -.45 + (math.pi + .9) * k / N; s = max(0, math.sin(a)); z = .55 + (h - .57) * s ** 1.6; p = (math.cos(a) * r, math.sin(a) * (d / 2 - .02), z); top.append(p); bar((math.cos(a) * (r - .06), math.sin(a) * (r - .06), .34), p, .0055, 'matte', c, 5)
+    tube(top, .017, 'matte', c, 8, smooth=1); tube([(p[0] * .97, p[1] * .97, .34 + (p[2] - .34) * .55) for p in top], .006, 'matte', c, 5, smooth=1); lathe([(r - .06, 0), (r - .05, .03), (r - .07, .07), (.02, .085)], 0, -.01, .34, 'Tfab', seg=22); pillow(.36, .32, 0, .1, .56, 'fab', 0xf3ebdc, rx=1.1)
+def m_ottoman(w, d, h): leg4(w, d, .12, .08, .017, .012, 'Dwood', OAK, .01); soft(w, d, h - .1, 0, 0, .1, 'Tfab', c=.02, r=.07, n=(10, 10, 6)); ring(min(w, d) * .43, .006, 0, 0, h * .56, role='Tfab', n=28) if abs(w - d) < .02 else None
+def m_beanbag(w, d, h):
+    N, M2 = 20, 12; vs, fs = [], []
+    for j in range(M2 + 1):
+        t = j / M2; ph = math.pi * t
+        for i in range(N): a = 2 * math.pi * i / N; r = math.sin(ph) ** .7 * (1 - .42 * (1 - t) ** 1.2); z = (1 + math.cos(ph)) / 2; b = max(0, math.sin(a)); zz = z * h * (.62 + .38 * b ** .8); wr = 1 + .035 * math.sin(a * 7 + z * 3) * math.sin(ph) + .03 * noise.noise(Vector((math.cos(a) * 2, math.sin(a) * 2, z * 3))); vs.append((math.cos(a) * r * w / 2 * wr, math.sin(a) * r * d / 2 * wr + b * .02, zz))
+    for j in range(M2):
+        for i in range(N): k = (i + 1) % N; fs.append((j * N + i, (j + 1) * N + i, (j + 1) * N + k, j * N + k))
+    newobj(vs, fs, 'Tfab')
+def m_side(w, d, h): r = w / 2; k = d / w; lathe([(r - .015, 0), (r, .008), (r, .02), (r - .01, .028)], 0, 0, h - .028, 'Twood', seg=32, sy=k); lathe([(r * .72, 0), (r * .72, h - .03)], 0, 0, 0, 'Twood', flute=20, fd=.012, sy=k)
+def m_console(w, d, h):
+    slab(w, d, .025, 0, 0, h - .025, 'Twood', cr=min(.12, d * .4), r=.007, cseg=5); slab(w - .1, d - .06, .02, 0, 0, .16, 'Twood', cr=.08, r=.005, cseg=4, rseg=1); leg4(w, d, h - .02, .06, .016, .012, splay=.004)
+    box(w * .5, d - .07, .1, 0, 0, h - .125, 'Twood', r=.004, seg=1); knob(0, -d / 2 + .04, h - .075); [box(.24, .19, .16, x, 0, .18, 'fab', c, r=.02, seg=1) for x, c in ((-w * .22, 0xd9c7a8), (w * .2, 0xe6dccb))]
+def m_bench(w, d, h): slab(w, d, .035, 0, 0, h - .06, 'Twood', cr=.04, r=.008, cseg=3); leg4(w, d, h - .05, .08, .022, .015, splay=.03); soft(w - .04, d - .04, .05, 0, 0, h - .035, 'fab', 0xe6dccb, .006, .02, (9, 5, 2))
+def m_movetv(w, d, h):   # 바퀴 달린 이동식 TV
+    cyl(w * .3, .03, 0, 0, .045, col=0xeeece6, role='Tgloss', seg=30); [cyl(.02, .02, math.cos(a) * w * .22, math.sin(a) * w * .2, .02, 'x', col=INK, seg=10) for a in (.7, 2.4, 3.9, 5.5)]; bar((0, .03, .05), (0, .03, h - .3), .018, 'Tgloss', 0xffffff, 12); bar((0, .03, h - .3), (0, -.04, h - .24), .02, 'Tgloss', 0xffffff, 10)
+    W, H = w, min(.36, h * .3); slab(W, .03, H, 0, -d * .18, h - H, 'Tgloss', cr=.01, r=.004, cseg=2, rseg=1); bx(W - .03, .002, H - .03, 0, -d * .18 - .0165, h - H + .015, 'screen')
+def m_aircon(w, d, h):
+    slab(w, d, h - .02, 0, 0, .0, 'Tgloss', cr=min(w, d) * .3, r=.012, cseg=5, rseg=2); lathe([(w * .36, 0), (w * .38, .01), (w * .36, .02)], 0, 0, h - .02, 'gloss', 0xe2dccf, 24, sy=d / w)
+    for z in (h * .86, h * .72): cyl(w * .3, .012, 0, -d / 2 + .004, z, 'y', 'gloss', 0xdcd7cc, 28); ring(w * .3, .006, 0, -d / 2 - .001, z, 'y', 'metal', 0xd2cfc6, 28); cyl(w * .1, .016, 0, -d / 2 + .001, z, 'y', 'gloss', 0xf4f1ea, 16)
+    [bx(w * .56, .002, .004, 0, -d / 2 - .0005, .2 + k * .03, 'matte', 0xb5b0a4) for k in range(12)]; bx(.05, .002, .012, 0, -d / 2 - .0005, h * .6, 'glow', 0xcfe3f0)
+def m_purifier(w, d, h):
+    slab(w, d, h - .05, 0, 0, .015, 'Tgloss', cr=min(w, d) * .3, r=.014, cseg=5); slab(w * .92, d * .92, .03, 0, 0, h - .04, 'gloss', 0xe9e4da, cr=min(w, d) * .28, r=.008, cseg=5); cyl(w * .3, .004, 0, 0, h - .008, col=0x3a3c40, role='gloss', seg=26); ring(w * .31, .004, 0, 0, h - .008, role='metal', n=26); cyl(w * .4, .015, 0, 0, .008, col=INK, seg=20)
+    [bx(.009, .002, .009, -w * .24 + w * .48 * i / 7, -d / 2 - .0005, .12 + .045 * j, 'matte', 0x8f8b82) for i in range(8) for j in range(8)]; bx(.05, .002, .008, 0, -d / 2 - .001, h * .82, 'glow', 0xbfe0d0)
+def m_fan(w, d, h):
+    cyl(w * .4, .025, 0, 0, .0125, role='Tgloss', seg=30, e=.008); bar((0, 0, .02), (0, .01, h - w * .5), .014, 'Tgloss', 0xffffff, 12); r = w / 2 - .01; z = h - r - .008; cyl(.05, .12, 0, .07, z, 'y', 'Tgloss', seg=18, e=.015)
+    for y in (-.05, .03): ring(r, .006, 0, y, z, 'y', 'metal', 0xd8d5ce, 32); [bar((math.cos(a) * .04, y - (.02 if y < 0 else -.02), z + math.sin(a) * .04), (math.cos(a) * r, y, z + math.sin(a) * r), .0018, 'metal', 0xd8d5ce, 4) for a in [k * math.pi / 10 for k in range(20)]]
+    cyl(.045, .02, 0, -.07, z, 'y', 'gloss', 0xe9e4da, 18)
+    for k in range(5): a = k * 1.2566; c, s = math.cos(a), math.sin(a); t = Vector((-s, 0, c)); u = Vector((c, 0, s)); P = [u * .03 + t * -.02, u * (r * .85) + t * -.05, u * (r * .9) + t * .06, u * .04 + t * .03]; newobj([(p.x, -.01 + (.02 if i in (2, 3) else -.01), z + p.z) for i, p in enumerate(P)], [(0, 1, 2, 3)], 'leaf', 0xe3e6e6)
+def m_robovac(w, d, h):
+    slab(w, d * .5, h, 0, d * .25, 0, 'Tgloss', cr=.05, r=.012, cseg=4); bx(w * .7, .004, .1, 0, -.001, .03, 'matte', INK); slab(w * .9, d * .5, .012, 0, -d * .22, 0, 'gloss', 0xdad6cd, cr=.06, r=.004, cseg=3, rseg=1); r = min(w * .42, d * .26); cyl(r, .085, 0, -d / 2 + r + .01, .058, role='gloss', col=0xf4f2ec, seg=36, e=.012); cyl(r * .22, .02, 0, -d / 2 + r + .04, .108, role='gloss', col=INK, seg=20); ring(r * .8, .002, 0, -d / 2 + r + .01, .101, col=0xc9c5bb, n=28); bx(.04, .002, .01, 0, -.003, h * .75, 'glow', 0xcfe3f0)
+def m_vacuum(w, d, h):
+    slab(w, d, .025, 0, 0, 0, 'gloss', 0xe6e2d9, cr=.05, r=.006, cseg=3, rseg=1); bar((0, d * .3, .02), (0, d * .3, h * .72), .018, 'gloss', 0xe6e2d9, 10); box(.24, .1, .05, 0, -d * .16, .025, 'gloss', 0x55585d, r=.015, seg=2); bar((0, -d * .1, .06), (0, .02, h - .3), .016, 'metal', 0xb9bcc0, 12); cyl(.055, .22, 0, .01, h - .22, role='Tgloss', seg=20, e=.012); cyl(.06, .08, 0, .01, h - .37, role='gloss', col=0xcfd9dc, seg=20); tube([(0, .03, h - .13), (0, .1, h - .05), (0, .13, h - .16), (0, .08, h - .26)], .016, 'gloss', 0x55585d, 8, smooth=4)
+def m_piano(w, d, h):
+    box(w, d * .5, h, 0, d * .25, 0, 'Tgloss', r=.012); box(w, d * .5 + .02, .13, 0, -d * .24, .6, 'Tgloss', r=.01); [box(.07, d * .44, .62, a * (w / 2 - .035), -d * .26, 0, 'Tgloss', r=.008, seg=1) for a in (-1, 1)]; bx(w - .16, .15, .012, 0, -d / 2 + .085, .73, 'gloss', 0xfbf9f3); n = 52; k0 = (w - .16) / n
+    [bx(.0022, .15, .0126, -w / 2 + .08 + k0 * i, -d / 2 + .085, .73, 'matte', 0x9a958b) for i in range(2, n, 2)]; [bx(k0 * .55, .09, .012, -w / 2 + .08 + k0 * i, -d / 2 + .115, .742, 'gloss', 0x1b1b1d) for i in range(1, n) if i % 7 not in (2, 6)]
+    box(w * .5, .02, .22, 0, -.035, .84, 'Tgloss', r=.004, seg=1, rot=('X', -.2)); [bx(.15, .002, .19, x, -.052, .86, 'paper', 0xfbf8f0) for x in (-.08, .08)]; [bar((x, -.03, .05), (x, -.12, .03), .01, col=BRASS) for x in (-.07, 0, .07)]; bx(w * .8, .004, h * .28, 0, -.001, .12, 'Tgloss')
+def m_recliner(w, d, h):
+    slab(w * .8, d * .6, .1, 0, d * .06, 0, 'gloss', INK, cr=.1, r=.02)
+    for a in (-1, 1): soft(.18, d * .56, .5, a * (w / 2 - .09), .02, .08, 'Tfab', c=.02, r=.07, n=(4, 9, 6)); soft(.12, d * .34, .05, a * (w / 2 - .09), -.03, .56, 'fab', 0x7a5f48, .006, .02, (4, 6, 2))
+    soft(w - .34, d * .42, .2, 0, -.02, .24, 'Tfab', c=.02, r=.06, n=(7, 7, 4)); soft(w - .3, .24, h - .42, 0, d * .28, .36, 'Tfab', c=.03, r=.09, n=(8, 5, 9), rot=('X', -.38)); pillow(.38, .24, 0, d * .3, h - .16, 'fab', 0x7a5f48, rx=1.2)
+    soft(w - .32, d * .32, .32, 0, -d / 2 + d * .17, .1, 'Tfab', c=.02, r=.08, n=(7, 6, 5), rot=('X', .25)); [box(.05, d * .3, .02, a * w * .11, -d / 2 + d * .17, .4, 'matte', INK, r=.008, seg=1, rot=('X', .25)) for a in (-1, 1)]
+# 주방·가전
+def m_chest(w, d, h):
+    bx(w - .06, d - .08, .03, 0, 0, 0, 'matte', INK); box(w, d - .02, h - .03, 0, .01, .02, 'Tgloss', r=.012); [box(w / 2 - .012, d - .02, .045, a * w / 4, 0, h - .045, 'Tgloss', r=.012, seg=2) for a in (-1, 1)]; [bx(w / 2 - .02, .008, .22, a * w / 4, -d / 2 + .004, .06, 'Tgloss') for a in (-1, 1)]; [box(w * .3, .014, .016, a * w / 4, -d / 2 + .004, h - .1, 'metal', 0xd4d4d2, r=.004, seg=1) for a in (-1, 1)]; bx(.12, .003, .03, 0, -d / 2 - .0005, h - .17, 'gloss', INK)
+def m_topload(w, d, h):
+    bx(w - .06, d - .08, .03, 0, 0, 0, 'matte', INK); box(w, d, h - .09, 0, 0, .02, 'Tgloss', r=.02); box(w, .13, .1, 0, d / 2 - .065, h - .1, 'Tgloss', r=.015); slab(w - .08, d - .22, .02, 0, -.06, h - .075, 'gloss', 0x4a5258, cr=.05, r=.006, cseg=4, rseg=1); box(w - .06, d - .18, .012, 0, -.06, h - .078, 'gloss', 0xdedbd4, r=.004, seg=1); bx(w * .7, .004, .05, 0, d / 2 - .131, h - .075, 'gloss', INK); cyl(.02, .012, w * .28, d / 2 - .134, h - .05, 'y', 'metal', 0xe0e0de, 14)
+def m_styler(w, d, h): box(w, d - .025, h, 0, .0125, 0, 'gloss', 0x4a4d52, r=.008); box(w - .006, .025, h - .03, 0, -d / 2 + .0125, .025, 'Tgloss', r=.006); bx(.012, .004, h * .5, w / 2 - .03, -d / 2 - .001, h * .3, 'metal', 0xcfd0cf); bx(.09, .002, .02, 0, -d / 2 - .0005, h * .7, 'glow', 0xcfe3f0); bx(w - .05, .003, .003, 0, -d / 2 - .0005, .2, 'matte', 0x7d8084)
+def m_dish(w, d, h): bx(w - .06, d - .08, .03, 0, 0, 0, 'matte', INK); box(w, d - .02, h - .02, 0, .01, .02, 'gloss', 0xe6e2d9, r=.006, seg=1); box(w - .006, .024, h - .16, 0, -d / 2 + .012, .1, 'Tgloss', r=.006); box(w - .006, .024, .05, 0, -d / 2 + .012, h - .055, 'gloss', INK, r=.004, seg=1); box(w * .7, .016, .016, 0, -d / 2 - .006, h - .12, 'metal', 0xd4d4d2, r=.005, seg=1); bx(.06, .002, .012, w * .2, -d / 2 - .001, h - .035, 'glow', 0xcfe3f0); slab(w, d, .018, 0, 0, h - .018, 'gloss', 0xf4f1ea, cr=.01, r=.004, cseg=2, rseg=1)
+def m_range(w, d, h):   # 렌지대: 전자레인지·밥솥·홈바
+    t = .02; z1, z2 = h * .36, h * .68; [box(t, d, h, a * (w / 2 - t / 2), 0, 0, 'Twood', r=.004, seg=1) for a in (-1, 1)]; [box(w - .02, d, t, 0, 0, z, 'Twood', r=.004, seg=1) for z in (.05, z1, z2, h - t)]; bx(w - .03, .012, h - .06, 0, d / 2 - .01, .05, 'Twood')
+    for a in (-1, 1): box(w / 2 - .025, .016, z1 - .08, a * (w / 4 - .008), -d / 2 + .01, .072, 'Tfront', r=.004, seg=1); bar((a * .03, -d / 2 - .008, z1 - .16), (a * .03, -d / 2 - .008, z1 - .06), .005, col=BRASS)
+    box(.46, d * .78, .26, -w / 2 + .27, 0, z1 + t, 'gloss', 0xf2eee6, r=.012, seg=2); bx(.31, .003, .19, -w / 2 + .22, -d * .39 - .001, z1 + t + .035, 'gloss', INK); bx(.06, .003, .19, -w / 2 + .44, -d * .39 - .001, z1 + t + .035, 'gloss', 0xd9d4c9); bx(.045, .002, .016, -w / 2 + .44, -d * .39 - .003, z1 + t + .19, 'glow', 0xcfe3f0)
+    x = w / 2 - .15; slab(.22, .25, .2, x, -.01, z2 + t, 'gloss', 0xe9e2d6, cr=.08, r=.03, cseg=5); bx(.09, .004, .05, x, -.137, z2 + t + .06, 'gloss', INK); [cupp(-w / 2 + .1 + .1 * k, -.04, z2 + t, c, a=-.9) for k, c in enumerate((WHT, SAGE, TERRA))]
+def m_water(w, d, h): slab(w, d, h, 0, 0, 0, 'Tgloss', cr=.05, r=.012, cseg=4); bx(w * .72, .06, .26, 0, -d / 2 + .028, h * .62, 'gloss', 0x3a3c40); box(.04, .05, .03, 0, -d / 2 + .02, h * .62 + .22, 'metal', 0xd4d4d2, r=.006, seg=1); bx(w * .7, .02, .012, 0, -d / 2 + .004, h * .62 - .012, 'metal', 0xc8c8c4); bx(w * .6, .003, .05, 0, -d / 2 - .0005, h * .9, 'gloss', INK); [cyl(.007, .003, -.045 + .03 * k, -d / 2 - .002, h * .925, 'y', 'glow', 0xcfe3f0, 8, .001) for k in range(4)]; lathe([(.03, 0), (.034, .09), (.03, .09), (.028, .01)], 0, -d / 2 + .02, h * .62, 'gloss', 0xe6ecec, 14)
+def m_barstool(w, d, h):
+    s = min(.68, h * .72); [bar((a * (w / 2 - .02), b * (d / 2 - .02), 0), (a * w * .3, b * d * .3, s), .014, 'Dwood', OAK) for a in (-1, 1) for b in (-1, 1)]; ring(w * .4, .008, 0, 0, s * .36, role='metal', col=BRASS, n=24); lathe([(w * .36, 0), (w * .42, .015), (w * .42, .05), (w * .3, .07), (.01, .072)], 0, 0, s - .02, 'Tfab', seg=26, sy=d / w)
+    N = 14; P = [(math.sin(t) * w * .42, math.cos(t) * d * .4, h - .05) for t in [-1.3 + 2.6 * k / N for k in range(N + 1)]]; tube(P, .034, 'Tfab', 0xffffff, 8, smooth=1, flat=.55); [bar((math.sin(t) * w * .36, math.cos(t) * d * .34, s), (math.sin(t) * w * .42, math.cos(t) * d * .4, h - .06), .008, col=BRASS) for t in (-.9, 0, .9)]
+def m_trash(w, d, h): slab(w, d, h - .06, 0, 0, .01, 'Tgloss', cr=min(w, d) * .3, r=.012, cseg=5); slab(w - .004, d - .004, .05, 0, 0, h - .05, 'gloss', 0xdedad0, cr=min(w, d) * .3, r=.016, cseg=5); box(w * .3, .05, .015, 0, -d / 2 - .012, .015, 'metal', 0xc8c8c4, r=.005, seg=1)
+# 수납
+def m_hanger(w, d, h):
+    for a in (-1, 1): bar((a * (w / 2 - .02), 0, .015), (a * (w / 2 - .02), 0, h - .01), .014, 'Dwood', OAK); bar((a * (w / 2 - .02), -d / 2 + .015, .015), (a * (w / 2 - .02), d / 2 - .015, .015), .015, 'Dwood', OAK)
+    bar((-w / 2, 0, h - .03), (w / 2, 0, h - .03), .014, 'metal', 0x9a9da1, 10); slab(w - .04, d * .7, .018, 0, 0, .16, 'Dwood', OAK, cr=.02, r=.004, cseg=2, rseg=1); rnd = random.Random(3); n = max(6, int(w / .1)); C = (0xf3ebdc, 0x8fa07a, 0xc9b49a, 0x5f748c, 0xe6dccb, 0xc98a6b, 0xb9b3a6, 0xf6f2ea)
+    for k in range(n):
+        x = -w / 2 + .1 + (w - .2) * k / (n - 1); L = rnd.uniform(.62, .98) if k % 3 else rnd.uniform(1.0, 1.15); L = min(L, h - .42); z = h - .1; c = C[k % 8]; ring(.018, .002, x, 0, h - .03, 'x', 'metal', 0x9a9da1, 8, 4); vs, fs = [], []; rows = ((0, .03, .012), (.05, .17, .02), (.14, .2, .026), (.5, .185, .03), (1, .205, .034))
+        for t, hw, th in rows: vs += [(x + th * sgn + .006 * math.sin(j * 2.1 + k + t * 4), hw * u, z - L * t) for sgn, us in ((-1, (-1, -.5, 0, .5, 1)), (1, (1, .5, 0, -.5, -1))) for j, u in enumerate(us)]
+        for j in range(len(rows) - 1): fs += [(j * 10 + i, j * 10 + (i + 1) % 10, j * 10 + 10 + (i + 1) % 10, j * 10 + 10 + i) for i in range(10)]
+        newobj(vs, fs + [tuple(range(9, -1, -1))], 'fab', c)
+    [box(.28, .24, .13, x, 0, .178, 'fab', c, r=.02, seg=1) for x, c in ((-w * .28, 0xd9c7a8), (w * .02, 0xe6dccb))]; [box(.09, .25, .08, w * .28 + a * .055, 0, .178, 'matte', 0xf3efe6, r=.03, seg=2) for a in (-1, 1)]
+def m_cart(w, d, h):
+    [bar((a * (w / 2 - .012), b * (d / 2 - .012), .05), (a * (w / 2 - .012), b * (d / 2 - .012), h - .01), .009, 'Tgloss') for a in (-1, 1) for b in (-1, 1)]; [cyl(.024, .018, a * (w / 2 - .03), b * (d / 2 - .03), .024, 'x', col=INK, seg=10) for a in (-1, 1) for b in (-1, 1)]
+    for z in (.07, h * .45, h - .12):
+        bx(w - .02, d - .02, .008, 0, 0, z, 'Tgloss'); [bx(w - .02, .006, .08, 0, b * (d / 2 - .012), z, 'Tgloss') for b in (-1, 1)]; [bx(.006, d - .02, .08, a * (w / 2 - .012), 0, z, 'Tgloss') for a in (-1, 1)]
+    [cyl(.035, .12, x, y, h * .45 + .07, role='gloss', col=c, seg=14) for x, y, c in ((-.12, .04, 0xe8d3a8), (-.03, -.03, 0xc98a6b), (.06, .05, SAGE))]; box(.16, .2, .1, .08, 0, .08, 'fab', 0xd9c7a8, r=.02, seg=1); leafplant(-.08, 0, h - .11, .2, 10, .08, .03, 0xf3ead9, 3)
+def m_laundry(w, d, h): lathe([(w * .4, 0), (w * .42, .01), (w * .48, h * .8), (w * .5, h * .82), (w * .5, h * .86), (w * .45, h * .85), (w * .4, h * .6)], 0, 0, 0, 'Tfab', seg=26, sy=d / w); soft(w * .8, d * .8, .16, 0, 0, h - .18, 'fab', 0xf6f2ea, .03, .06, (7, 7, 3)); soft(w * .5, d * .5, .08, .04, -.03, h - .08, 'fab', SKY, .02, .03, (6, 6, 2)); [ring(.05, .008, a * w * .49, 0, h * .7, 'x', 'matte', 0xa8794c, 12) for a in (-1, 1)]
+# 서재·운동
+def m_ldesk(w, d, h):
+    sd, sw = min(.7, d * .45), min(.7, w * .45); t = .028; slab(w, sd, t, 0, d / 2 - sd / 2, h - t, 'Twood', cr=.02, r=.006, cseg=2, rseg=1); slab(sw, d - sd, t, w / 2 - sw / 2, -d / 2 + (d - sd) / 2, h - t, 'Twood', cr=.02, r=.006, cseg=2, rseg=1)
+    for x, y in ((-w / 2 + .04, d / 2 - .04), (-w / 2 + .04, d / 2 - sd + .04), (w / 2 - .04, d / 2 - .04), (w / 2 - .04, -d / 2 + .04), (w / 2 - sw + .04, -d / 2 + .04)): box(.04, .04, h - t, x, y, 0, 'Dwood', 0xa98660, r=.006, seg=1)
+    box(.4, sw - .1, h - .12, w / 2 - sw / 2, -d / 2 + .28, .06, 'Twood', r=.005, seg=1) if d - sd > .55 else None; [knob(w / 2 - sw / 2, -d / 2 + .28 - (sw - .1) / 2, .2 + .17 * k) for k in range(3)] if d - sd > .55 else None
+def m_tread(w, d, h):
+    [box(.07, .1, .05, a * w * .32, b * d * .42, 0, 'matte', INK, r=.01, seg=1) for a in (-1, 1) for b in (-1, 1)]; slab(w * .8, d, .1, 0, 0, .04, 'gloss', 0x4a4d52, cr=.05, r=.02, cseg=3); slab(w * .56, d - .14, .012, 0, -.03, .135, 'matte', 0x26272a, cr=.02, r=.003, cseg=2, rseg=1); [box(.1, d - .1, .02, a * w * .34, 0, .135, 'Tgloss', r=.006, seg=1) for a in (-1, 1)]; box(w * .76, .3, .1, 0, d / 2 - .18, .1, 'Tgloss', r=.03, seg=2)
+    for a in (-1, 1): bar((a * (w / 2 - .05), d / 2 - .2, .08), (a * (w / 2 - .05), d / 2 - .1, h - .14), .026, 'gloss', 0x4a4d52, 10); tube([(a * (w / 2 - .05), d / 2 - .1, h - .18), (a * (w / 2 - .05), d / 2 - .3, h - .3), (a * (w / 2 - .05), d / 2 - .62, h - .34)], .021, 'matte', 0x33353a, 8, smooth=3)
+    box(w - .06, .06, .26, 0, d / 2 - .1, h - .28, 'gloss', 0x33353a, r=.02, seg=2, rot=('X', -.3)); bx(w * .5, .002, .15, 0, d / 2 - .128, h - .22, 'screen')
+def m_bike(w, d, h):
+    [box(w, .07, .05, 0, y, 0, 'gloss', 0x4a4d52, r=.02, seg=1) for y in (-d / 2 + .04, d / 2 - .04)]; bar((0, -d / 2 + .04, .05), (0, d / 2 - .04, .05), .03, 'Tgloss', 0xffffff, 10); cyl(.23, .05, 0, d * .22, .32, 'x', 'Tgloss', seg=32, e=.012); cyl(.13, .056, 0, d * .22, .32, 'x', 'gloss', 0x4a4d52, 24); tube([(0, -d * .2, .06), (0, -d * .12, .34), (0, -d * .16, h * .62)], .03, 'Tgloss', 0xffffff, 10, smooth=4); bar((0, -d * .12, .3), (0, d * .2, .34), .03, 'Tgloss', 0xffffff, 10); tube([(0, d * .18, .4), (0, d * .24, h * .6), (0, d * .16, h - .1)], .026, 'Tgloss', 0xffffff, 10, smooth=4)
+    soft(.24, .27, .08, 0, -d * .17, h * .62, 'matte', INK, .01, .03, (6, 6, 3)); tube([(-w * .36, d * .02, h - .1), (-w * .36, d * .15, h - .06), (0, d * .18, h - .12), (w * .36, d * .15, h - .06), (w * .36, d * .02, h - .1)], .015, 'matte', INK, 8, smooth=4); box(.2, .03, .14, 0, d * .18, h - .14, 'gloss', INK, r=.01, seg=1); [box(.09, .1, .02, a * .12, -.02 + a * .1, .28 + a * .1, 'matte', INK, r=.006, seg=1) for a in (-1, 1)]; cyl(.07, .05, 0, -.02, .3, 'x', 'gloss', 0x4a4d52, 18)
+# 반려동물·생활
+def m_cattower(w, d, h):
+    c = 0xc9ad84; slab(w, d, .05, 0, 0, 0, 'Tfab', cr=.05, r=.015, cseg=3); P = ((-w * .28, d * .12, .05, h * .62), (w * .26, -d * .1, .05, h * .4), (w * .2, d * .2, h * .4, h - .12)); [cyl(.045, z1 - z0, x, y, (z0 + z1) / 2, role='matte', col=c, seg=14, e=.002) for x, y, z0, z1 in P]
+    for x, y, z0, z1 in P: [ring(.046, .003, x, y, z0 + .03 + k * .09, col=0xb3966c, n=10, seg=3) for k in range(int((z1 - z0) / .11))]
+    slab(w * .55, d * .75, .035, w * .2, 0, h * .4, 'Tfab', cr=.08, r=.012, cseg=4, rseg=1); slab(w * .55, d * .7, .035, -w * .2, .02, h * .62, 'Tfab', cr=.08, r=.012, cseg=4, rseg=1); box(w * .42, d * .62, .24, w * .22, .02, .05, 'Tfab', r=.03, seg=2); cyl(.075, .01, w * .22, -d * .29 + .018, .17, 'y', 'matte', 0x4a3f34, 22)
+    lathe([(.1, 0), (.16, .02), (.18, .08), (.165, .085), (.14, .04), (.004, .03)], w * .2, d * .14, h - .13, 'Tfab', seg=26); bar((-w * .3, -d * .3, h * .62), (-w * .3, -d * .3, h * .5), .0015, 'matte', c, 4); ball(.025, -w * .3, -d * .3, h * .5 - .02, 'fab', TERRA, 1)
+def m_wheel(w, d, h):
+    r = min(w, h) / 2 - .02; z = h - r - .02; W = d * .7
+    N = 44; Q = [(r, -W / 2), (r, W / 2), (r * .955, W / 2), (r * .955, -W / 2)]
+    for a, b, role, c in ((0, 1, 'Twood', 0xffffff), (1, 2, 'Twood', 0xffffff), (2, 3, 'fab', 0xd9c7a8), (3, 0, 'Twood', 0xffffff)):   # 속이 뚫린 바퀴
+        vs = [(math.cos(2 * math.pi * i / N) * q[0], q[1], z + math.sin(2 * math.pi * i / N) * q[0]) for q in (Q[a], Q[b]) for i in range(N)]; newobj(vs, [(i, N + i, N + (i + 1) % N, (i + 1) % N) for i in range(N)], role, c)
+    [ring(r * .98, .018, 0, y, z, 'y', 'Dwood', OAK, 40, 6) for y in (-W / 2, W / 2)]; [box(w * .8, .05, .06, 0, a * (d / 2 - .03), 0, 'Dwood', OAK, r=.01, seg=1) for a in (-1, 1)]; [bar((s * w * .32, a * (d / 2 - .03), .05), (s * r * .5, a * (d / 2 - .03), z - r * .8), .016, 'Dwood', OAK) for a in (-1, 1) for s in (-1, 1)]; [cyl(.03, d - .05, s * r * .42, 0, z - r * 1.0 + .06, 'y', 'matte', INK, 12) for s in (-1, 1)]
+def m_petbed(w, d, h):
+    k = d / w; N = 28; R = w / 2 - .075; tube([(math.cos(a) * R, math.sin(a) * R * k * 1.0, h * .5 + (.02 if math.sin(a) > -.4 else -.05)) for a in [2 * math.pi * i / N for i in range(N + 1)]], h * .42, 'Tfab', 0xffffff, 10, smooth=1); lathe([(R, 0), (R + .02, .03), (R * .9, .08), (.01, .1)], 0, 0, 0, 'fab', 0xf3ebdc, 28, sy=k); ball(.03, w * .12, -.05, .12, 'matte', TERRA, 2); [ball(.016, -w * .1 + x, y, .115, 'matte', 0xf6f2ea, 1) for x, y in ((0, 0), (0, .022), (.075, 0), (.075, .022))]; bar((-w * .1, .011, .115), (-w * .1 + .075, .011, .115), .009, 'matte', 0xf6f2ea, 6)
+def m_fence(w, d, h):
+    x1, y1 = w / 2 - .015, d / 2 - .015; [box(.03, .03, h, a * x1, b * y1, 0, 'Twood', r=.008, seg=1) for a in (-1, 1) for b in (-1, 1)]
+    for z in (.05, h - .06):
+        for a in (-1, 1): bx(.02, d - .05, .03, a * x1, 0, z, 'Twood'); bx(w - .05, .02, .03, 0, a * y1, z, 'Twood')
+    nx, ny = round(w / .08), round(d / .08)
+    for a in (-1, 1): [bx(.012, .012, h - .12, a * x1, -d / 2 + .03 + (d - .06) * k / ny, .07, 'Twood') for k in range(1, ny)]; [bx(.012, .012, h - .12, -w / 2 + .03 + (w - .06) * k / nx, a * y1, .07, 'Twood') for k in range(1, nx)]
+    box(.05, .035, .06, .2, -y1 - .002, h - .1, 'gloss', 0x8fa07a, r=.01, seg=1)
+def m_litter(w, d, h):
+    slab(w, d, h * .55, 0, 0, 0, 'Tgloss', cr=.1, r=.02, cseg=4)
+    slab(w * .97, d * .97, h * .47, 0, 0, h * .53, 'gloss', 0xf3efe6, cr=.12, r=.08, cseg=5, rseg=4); cyl(h * .3, .012, 0, -d / 2 + .012, h * .56, 'y', 'matte', 0x3a3632, 28); ring(h * .31, .012, 0, -d / 2 + .004, h * .56, 'y', 'gloss', 0xe2dccf, 28); box(.14, .03, .02, 0, 0, h - .018, 'gloss', 0xc9c3b6, r=.008, seg=1)
+def m_bowls(w, d, h): slab(w, d, .02, 0, 0, h - .05, 'Twood', cr=.05, r=.006, cseg=4, rseg=1); [box(.03, d - .08, h - .04, a * (w / 2 - .07), 0, 0, 'Twood', r=.006, seg=1) for a in (-1, 1)]; [lathe([(.05, 0), (.075, .045), (.08, .05), (.068, .05), (.045, .012), (.003, .01)], a * w * .23, 0, h - .05, 'gloss', 0xf6f2ea, 26) for a in (-1, 1)]; lathe([(.06, 0), (.002, .012)], -w * .23, 0, h - .024, 'matte', 0x9a6b42, 18); lathe([(.062, 0), (.002, .001)], w * .23, 0, h - .018, 'gloss', 0xbfd6de, 18)
+def m_bicycle(w, d, h):
+    r = min(.33, h * .34); yb, yf = -d / 2 + r + .01, d / 2 - r - .01
+    for y in (yb, yf): ring(r - .012, .014, 0, y, r, 'x', 'matte', 0x33353a, 32, 6); ring(r - .032, .006, 0, y, r, 'x', 'metal', 0xc4c6c6, 32, 4); [bar((0, y, r), (0, y + math.cos(a) * (r - .03), r + math.sin(a) * (r - .03)), .0016, col=0xc4c6c6, seg=3) for a in [k * math.pi / 8 for k in range(16)]]; cyl(.025, .07, 0, y, r, 'x', 'metal', 0xb0b3b5, 10)
+    B, S, H1 = (0, 0 - .02, r * .85), (0, .18, h * .74), (0, yb + .17, h * .78); F = lambda a, b, q=.015: bar(a, b, q, 'Tgloss', 0xffffff, 8)
+    F(B, S); F(S, H1); F(B, H1, .018); F(B, (0, yf, r), .01); F((0, .17, h * .68), (0, yf, r), .009); tube([H1, (0, yb + .1, r + .25), (0, yb, r)], .013, 'Tgloss', 0xffffff, 8, smooth=3); bar(S, (0, .21, h * .86), .012); soft(.15, .26, .06, 0, .2, h * .86, 'matte', 0x8a6242, .008, .025, (5, 6, 3)); bar(H1, (0, yb + .22, h - .04), .013); tube([(-w / 2 + .01, yb + .3, h - .06), (-w * .3, yb + .2, h - .02), (0, yb + .2, h - .03), (w * .3, yb + .2, h - .02), (w / 2 - .01, yb + .3, h - .06)], .012, 'metal', 0xc4c6c6, 8, smooth=3); cyl(.09, .012, .04, B[1], B[2], 'x', 'metal', 0xb0b3b5, 22); [box(.09, .06, .018, a * .1, B[1] + a * .1, B[2] - a * .1, 'matte', INK, r=.004, seg=1) for a in (-1, 1)]
+    box(.3, .22, .18, 0, yb + .02, h * .66, 'matte', 0xb98a5a, r=.02, seg=1)
+def m_rack(w, d, h):
+    [bar((a * (w / 2 - .01), -b * (d / 2 - .015), .01), (a * (w / 2 - .01), b * d * .22, h - .02), .009, 'Tgloss') for a in (-1, 1) for b in (-1, 1)]; [bar((-w / 2 + .01, y, h - .02), (w / 2 - .01, y, h - .02), .004, 'metal', 0xc9ccce, 6) for y in [-d * .42 + d * .84 * k / 7 for k in range(8)]]; [bar((a * (w / 2 - .01), -d / 2 + .01, h - .02), (a * (w / 2 - .01), d / 2 - .01, h - .02), .008, 'Tgloss') for a in (-1, 1)]
+    for x, y, L, W, c in ((-w * .3, -d * .3, .5, .4, 0xf6f2ea), (w * .05, -d * .3, .42, .3, SKY), (w * .32, -d * .3, .36, .26, 0xe8d3c0), (-w * .1, d * .18, .55, .5, 0xd7deca), (w * .28, d * .18, .4, .28, 0xf6f2ea)):
+        n = 8; vs = []
+        for j, (yy, zz) in enumerate(((y - .012, h - .02 - L), (y - .014, h - .02 - L * .5), (y - .012, h - .025), (y, h - .008), (y + .012, h - .025), (y + .014, h - .02 - L * .35), (y + .012, h - .02 - L * .7))): vs += [(x - W / 2 + W * i / n, yy + .008 * math.sin(i * 1.7 + j), zz) for i in range(n + 1)]
+        o = newobj(vs, [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(6) for i in range(n)], 'fab', c); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .004; apply(o); o.data.shade_smooth()
+def m_planter(w, d, h):   # 발코니 화단
+    ph = h * .52; box(w, d, ph, 0, 0, 0, 'Twood', r=.008, seg=1); [bx(w + .001, d + .001, .003, 0, 0, ph * q, 'matte', 0x7a5f45) for q in (.33, .66)]; bx(w - .03, d - .03, .004, 0, 0, ph, 'matte', 0x5a4636); rnd = random.Random(6); sp = []; fl = {}
+    for k in range(int(w / .035)): x = -w / 2 + .05 + (w - .1) * rnd.random(); y = rnd.uniform(-.35, .35) * d; sp += [(Vector((x, y, ph)), rnd.random() * 6.28, rnd.uniform(.5, 1.25)) for _ in range(2)]
+    leaves(sp, h * .4, .03, GREEN, rnd, 2)
+    for k in range(int(w / .05)): p = Vector((-w / 2 + .06 + (w - .12) * k / int(w / .05), rnd.uniform(-.32, .32) * d, h - .05 - rnd.random() * h * .16)); blossom((p, Vector((0, 0, 0))), .038, (0xfffdf6, 0xf3c9bd, 0xf6e2a8)[k % 3], rnd, fl)
+    blossoms(fl)
+# 아기·아이
+def pad(w, d, h, x, y, z, c, r=.02): return box(w, d, h, x, y, z, 'fab', c, r=r, seg=1)
+def m_babyroom(w, d, h):   # 베이비룸: 안전 울타리 + 매트 + 장난감
+    n = lambda L: max(2, round(L / .4)); slab(w - .04, d - .04, .03, 0, 0, 0, 'fab', 0xf3ebdc, cr=.03, r=.008, cseg=2, rseg=1); [bx(w * .24, d * .2, .002, (i - 1) * w * .26, (j - 1.5) * d * .22, .03, 'fab', (0xd7deca, 0xf0d9cb, 0xe6dccb)[(i + j) % 3]) for i in range(3) for j in range(4) if (i + j) % 2 == 0]
+    def panel(L, M, gate=False):
+        a = [box(L - .012, .035, .07, 0, 0, 0, 'Tgloss', r=.012, seg=1), box(L - .012, .035, .06, 0, 0, h - .06, 'Tgloss', r=.015, seg=1)] + [box(.035, .03, h - .1, s * (L / 2 - .024), 0, .05, 'Tgloss', r=.01, seg=1) for s in (-1, 1)] + [bx(.018, .016, h - .12, -L / 2 + .024 + (L - .048) * k / 5, 0, .06, 'Tgloss') for k in range(1, 5)]
+        if gate: a.append(box(.07, .05, .05, L / 2 - .05, -.01, h - .07, 'gloss', SAGE, r=.012, seg=1))
+        [o.data.transform(M) for o in a]
+    for s in (-1, 1):
+        k = n(w); [panel(w / k, Matrix.Translation((-w / 2 + w / k * (i + .5), s * (d / 2 - .02), 0)), s < 0 and i == k // 2) for i in range(k)]; k = n(d); [panel((d - .06) / k, Matrix.Translation((s * (w / 2 - .02), -d / 2 + .03 + (d - .06) / k * (i + .5), 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z')) for i in range(k)]
+    bear(-w * .28, d * .3, .03, 1.25); m_stack(w * .22, d * .1, .03); [ball(.055, x, y, .085, 'gloss', c, 2) for x, y, c in ((w * .1, -d * .2, 0xe5c06a), (-w * .12, -d * .3, 0xa9bfd0), (w * .28, -d * .3, 0xe3b7a8))]; blocks(-w * .1, d * .08, .03)
+def m_stack(x, y, z): [ring(.06 - .01 * k, .017, x, y, z + .02 + .03 * k, role='gloss', col=(0xc98a6b, 0xe5c06a, 0x8fa07a, 0xa9bfd0)[k], n=16, seg=7) for k in range(4)]; ball(.022, x, y, z + .145, 'gloss', 0xe3b7a8, 1)
+def blocks(x, y, z): [box(.055, .055, .055, x + a, y + b, z + c, 'matte', col, r=.006, seg=1, rot=('Z', t)) for a, b, c, col, t in ((0, 0, 0, 0xe5c06a, .2), (.07, .01, 0, 0xa9bfd0, -.3), (.03, 0, .056, 0xc98a6b, .5), (-.06, -.06, 0, 0x8fa07a, .8))]
+def m_playmat(w, d, h):   # 조각 놀이매트
+    C = (None, 0xd7deca, 0xf0d9cb, None, 0xe6dccb, 0xcfdbe0); nx, ny = 5, 4; a, b = w / nx, d / ny
+    for i in range(nx):
+        for j in range(ny): c = C[(i * 2 + j * 3) % 6]; slab(a - .004, b - .004, h, (i - nx / 2 + .5) * a, (j - ny / 2 + .5) * b, 0, 'Tfab' if c is None else 'fab', c or 0xffffff, cr=.012, r=.008, cseg=2, rseg=1)
+def m_change(w, d, h):   # 기저귀 갈이대
+    z = h - .12; leg4(w, d, z, .035, .018, .018, 'Twood', splay=0); [slab(w - .02, d - .02, .018, 0, 0, q, 'Twood', cr=.02, r=.004, cseg=2, rseg=1) for q in (.14, z * .55, z)]; [box(.018, d, .11, a * (w / 2 - .009), 0, z, 'Twood', r=.005, seg=1) for a in (-1, 1)]; box(w, .018, .12, 0, d / 2 - .009, z, 'Twood', r=.005, seg=1)
+    soft(w - .06, d - .06, .06, 0, -.01, z + .015, 'fab', 0xf6f2ea, -.01, .025, (8, 6, 3)); [box(w * .28, d * .6, .16, x, 0, .158, 'fab', c, r=.02, seg=1) for x, c in ((-w * .3, 0xd9c7a8), (0, 0xe6dccb), (w * .3, 0xd7deca))]; [soft(.2, .3, .05, -w * .25, 0, z * .55 + .018 + .05 * k, 'fab', c, .006, .02, (5, 5, 2)) for k, c in enumerate((WHT, SKY, PINK))]; pump(w * .1, 0, z * .55 + .018, .03, .13, WHT, 0xa9c4ae); box(.18, .1, .07, w * .28, 0, z * .55 + .018, 'matte', 0xdfe8ea, r=.012, seg=1)
+def m_highchair(w, d, h):
+    s = h * .56; [bar((a * (w / 2 - .02), -d / 2 + .02, 0), (a * w * .3, -.05, s), .015, 'Dwood', OAK) for a in (-1, 1)]; [bar((a * (w / 2 - .02), d / 2 - .02, 0), (a * w * .3, .1, s), .015, 'Dwood', OAK) for a in (-1, 1)]; bar((-w * .38, -d * .33, h * .24), (w * .38, -d * .33, h * .24), .013, 'Dwood', OAK)
+    slab(w * .74, d * .52, .05, 0, .04, s, 'Tgloss', cr=.08, r=.018, cseg=4); N = 12; P = [(math.sin(t) * w * .35, .06 + math.cos(t) * d * .27) for t in [-1.9 + 3.8 * k / N for k in range(N + 1)]]; vs = [(x, y, z) for z, o in ((s + .02, 0), (0, 0)) for x, y in P]; hh = [h - .02 - (.17 * min(1, abs(-1.9 + 3.8 * k / N) / 1.5) ** 2) for k in range(N + 1)]; vs = [(x, y, s + .02) for x, y in P] + [(x * 1.05, y * 1.05 + .02, hh[i]) for i, (x, y) in enumerate(P)]; o = newobj(vs, [(i, i + 1, N + 2 + i, N + 1 + i) for i in range(N)], 'Tgloss'); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .02; m.offset = 0; apply(o); o.data.shade_smooth()
+    soft(w * .56, d * .36, .04, 0, .06, s + .045, 'fab', 0xf3ebdc, .006, .015, (6, 6, 2)); soft(w * .5, .05, h - s - .14, 0, d * .25, s + .07, 'fab', 0xf3ebdc, .008, .02, (6, 3, 5), rot=('X', -.08)); slab(w * .92, d * .34, .025, 0, -d * .2, s + .19, 'gloss', 0xf6f2ea, cr=.09, r=.01, cseg=5); lathe([(.03, 0), (.045, .025), (.05, .03), (.042, .03), (.026, .006)], -.06, -d * .21, s + .215, 'gloss', SAGE, 18); cupp(.09, -d * .2, s + .215, PINK, .025, .05, 0)
+def m_bouncer(w, d, h):
+    [tube([(a * (w / 2 - .02), -d / 2 + .02, .02), (a * (w / 2 - .02), 0, .012), (a * (w / 2 - .02), d / 2 - .06, .02), (a * w * .36, d * .3, h * .5), (a * w * .33, d / 2 - .03, h - .02)], .011, 'metal', 0xc9ccce, 8, smooth=5) for a in (-1, 1)]; bar((-w / 2 + .02, -d / 2 + .02, .02), (w / 2 - .02, -d / 2 + .02, .02), .011); bar((-w * .33, d / 2 - .03, h - .02), (w * .33, d / 2 - .03, h - .02), .011)
+    N, M2 = 8, 12; pts = [(-d / 2 + .06, h * .34), (-d * .28, h * .26), (-d * .08, h * .3), (d * .1, h * .46), (d * .28, h * .74), (d / 2 - .04, h - .02)]; vs = []
+    for j in range(M2 + 1): t = j / M2 * 4.999; i = int(t); f = t - i; y = pts[i][0] * (1 - f) + pts[i + 1][0] * f; z = pts[i][1] * (1 - f) + pts[i + 1][1] * f; vs += [((k / N * 2 - 1) * w * (.3 + .06 * math.sin(j / M2 * math.pi)), y, z + .07 * abs(k / N * 2 - 1) ** 2.4) for k in range(N + 1)]
+    o = newobj(vs, [(j * (N + 1) + i, j * (N + 1) + i + 1, (j + 1) * (N + 1) + i + 1, (j + 1) * (N + 1) + i) for j in range(M2) for i in range(N)], 'Tfab'); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .025; m.offset = 0; apply(o); o.data.shade_smooth(); pillow(w * .42, .2, 0, d * .3, h * .82, 'fab', 0xf6f2ea, rx=.95, fat=.8); tube([(-w * .3, 0, h * .42), (-w * .22, -.02, h * .78), (0, -.03, h * .86), (w * .22, -.02, h * .78), (w * .3, 0, h * .42)], .008, 'Dwood', OAK, 8, smooth=5); [ball(.024, x, -.03, h * .76 - (.02 if x else 0), 'fab', c, 1) for x, c in ((-.08, 0xe5c06a), (0, 0xc98a6b), (.08, 0xa9bfd0))]
+def m_kidshelf(w, d, h):   # 표지가 보이는 아이 책장
+    t = .018; n = max(2, round(h / .28)); C = (0xe5c06a, 0xa9bfd0, 0xc98a6b, 0x8fa07a, 0xe3b7a8, 0xf3efe6, 0x5f748c); [box(t, d, h, a * (w / 2 - t / 2), 0, 0, 'Twood', r=.008, seg=1) for a in (-1, 1)]; q = 0
+    for k in range(n):
+        z = .04 + (h - .06) * k / n; y = -d / 2 + .06 + (d - .12) * k / max(1, n - 1); bx(w - 2 * t, .09, .014, 0, y, z, 'Twood'); bx(w - 2 * t, .012, .06, 0, y - .042, z, 'Twood'); box(w - 2 * t, .012, (h - .06) / n, 0, y + .045, z, 'Twood', r=.002, seg=1, rot=('X', -.1)); m = max(2, int((w - .06) / .2))
+        for i in range(m): bw = (w - .08) / m - .02; hh = min(.23, (h - .06) / n - .03) * (1 if (i + k) % 2 else .88); x = -w / 2 + .05 + bw / 2 + i * ((w - .08) / m); box(bw, .012, hh, x, y + .005, z + .016, 'matte', C[q % 7], r=.002, seg=1, rot=('X', -.13)); bx(bw * .6, .002, hh * .16, x, y - .007 , z + .02 + hh * .68, 'paper', 0xfaf6ee); ball(bw * .17, x, y - .012, z + .05 + hh * .3, 'paper', C[(q + 3) % 7], 1, (1, .06, 1)); q += 1
+def m_toybox(w, d, h):   # 장난감 정리함: 나무 틀 + 색색 바구니
+    t = .018; cols, rows = max(2, round(w / .3)), max(2, round((h - .1) / .24)); [box(t, d, h - .08, a * (w / 2 - t / 2), 0, 0, 'Twood', r=.005, seg=1) for a in (-1, 1)]; box(w, d, t, 0, 0, h - .08 - t, 'Twood', r=.005, seg=1); bx(w - .02, .01, h - .1, 0, d / 2 - .008, .01, 'Twood'); cw = (w - 2 * t) / cols; rh = (h - .1 - t) / rows; C = (0xf3efe6, 0xa9c4ae, 0xe5c06a, 0xe3b7a8, 0xa9bfd0)
+    for r in range(rows): bx(w - .03, d - .01, .012, 0, 0, .01 + rh * r, 'Twood'); [box(cw - .025, d - .04, rh * .68, -w / 2 + t + cw * (c + .5), -.005, .024 + rh * r, 'gloss', C[(r * 2 + c) % 5], r=.012, seg=1) for c in range(cols)]
+    for r in range(rows): [ball(.04, -w / 2 + t + cw * (c + .5) + .05 * s, -.04, .03 + rh * (r + .72), 'matte', C[(c + r + s + 3) % 5], 1) for c in range(cols) for s in (-1, 1)]
+    bear(-w * .3, .02, h - .08, .27); m_train(w * .16, -.02, h - .08, .45) 
+def m_train(x, y, z, s):
+    for k, c in enumerate((0xc98a6b, 0xe5c06a, 0x8fa07a)):
+        X = x + (k - 1) * .2 * s; box(.16 * s, .1 * s, .07 * s, X, y, z + .03 * s, 'matte', c, r=.008 * s, seg=1); [cyl(.03 * s, .015 * s, X + a * .05 * s, y + b * .052 * s, z + .03 * s, 'y', 'matte', 0xf3efe6, 10, .002) for a in (-1, 1) for b in (-1, 1)]
+    cyl(.018 * s, .06 * s, x - .24 * s, y, z + .125 * s, col=0x5f748c, seg=10, e=.002); box(.07 * s, .09 * s, .07 * s, x - .17 * s, y, z + .1 * s, 'matte', 0xa9bfd0, r=.006 * s, seg=1)
+def m_kidtable(w, d, h):   # 아이 책상·의자
+    td = d * .55; slab(w, td, .024, 0, d / 2 - td / 2, h - .024, 'Twood', cr=.06, r=.008, cseg=4); [bar((a * (w / 2 - .05), y, 0), (a * (w / 2 - .07), y, h - .02), .017, 'Dwood', OAK) for a in (-1, 1) for y in (d / 2 - .05, d / 2 - td + .05)]
+    s = h * .52; y = -d / 2 + .17
+    for x, c in ((-w * .22, 0xa9c4ae), (w * .22, 0xe3b7a8)): slab(.27, .27, .022, x, y, s, 'matte', c, cr=.06, r=.008, cseg=4); [bar((x + a * .1, y + b * .1, 0), (x + a * .09, y + b * .09, s), .012, 'Dwood', OAK) for a in (-1, 1) for b in (-1, 1)]; o = slab(.26, .17, .018, 0, 0, 0, 'matte', c, cr=.06, r=.006, cseg=4); o.data.transform(Matrix.Translation((x, y - .13, s + .17)) @ Matrix.Rotation(math.pi / 2 + .1, 4, 'X')); [bar((x + a * .08, y - .11, s), (x + a * .08, y - .13, s + .16), .009, 'Dwood', OAK) for a in (-1, 1)]
+    bx(.24, .17, .002, -w * .12, d / 2 - td / 2, h, 'paper', 0xfbf8f0); [bar((-w * .12 + .15 + .02 * k, d / 2 - td / 2 - .05, h + .006), (-w * .12 + .16 + .02 * k, d / 2 - td / 2 + .04, h + .006), .005, 'matte', c, 5) for k, c in enumerate((0xc98a6b, 0x5f748c, 0xe5c06a))]; blocks(w * .3, d / 2 - td / 2 + .04, h)
+def m_slide(w, d, h):   # 실내 미끄럼틀 (앞으로 내려와요)
+    y0 = d / 2 - .36; N, M2 = 12, 6; vs = []; W = w - .12
+    for j in range(N + 1): t = j / N; y = y0 + .02 - t * (d / 2 + y0 - .01); z = (h - .26) * (1 - t) ** 1.25 + .035; vs += [((k / M2 * 2 - 1) * W / 2, y, z + (.09 if k in (0, M2) else .012 if k in (1, M2 - 1) else 0)) for k in range(M2 + 1)]
+    o = newobj(vs, [(j * (M2 + 1) + i, j * (M2 + 1) + i + 1, (j + 1) * (M2 + 1) + i + 1, (j + 1) * (M2 + 1) + i) for j in range(N) for i in range(M2)], 'gloss', 0xf6f2ea); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .02; m.offset = -1; apply(o); o.data.shade_smooth()
+    for a in (-1, 1): slab(.05, .34, h - .02, a * (w / 2 - .025), y0 + .19, 0, 'Tgloss', cr=.02, r=.015, cseg=2); cyl(.07, .054, a * (w / 2 - .026), y0 + .19, h - .13, 'x', 'gloss', 0xe5c06a, 20)
+    [slab(w - .08, .13, .03, 0, y0 + .3 - .07 * k, .13 + (h - .4) * k / 3, 'gloss', (0xa9c4ae, 0xe3b7a8, 0xa9bfd0, 0xe5c06a)[k], cr=.03, r=.01, cseg=3, rseg=1) for k in range(4)]
+def m_rocker(w, d, h):   # 흔들목마
+    [tube([(a * (w / 2 - .02), -d / 2 + .01, .09), (a * (w / 2 - .02), -d * .25, .025), (a * (w / 2 - .02), 0, .012), (a * (w / 2 - .02), d * .25, .025), (a * (w / 2 - .02), d / 2 - .01, .09)], .015, 'Dwood', OAK, 8, smooth=5) for a in (-1, 1)]; [bar((-w / 2 + .02, y, .03), (w / 2 - .02, y, .03), .011, 'Dwood', OAK) for y in (-d * .22, d * .22)]
+    c = 0xffffff; [bar((a * w * .32, b * d * .24, .03), (a * w * .16, b * d * .17, h * .5), .019, 'Tfab', c, 8, .026) for a in (-1, 1) for b in (-1, 1)]; ball(.1, 0, 0, h * .55, 'Tfab', c, 2, (1, 2.1 * d / .7, .95)); tube([(0, -d * .2, h * .6), (0, -d * .3, h * .8), (0, -d * .33, h - .1)], .062, 'Tfab', c, 10, .05, 4); ball(.055, 0, -d * .4, h - .12, 'Tfab', c, 2, (.85, 1.55, .95)); [ball(.018, a * .035, -d * .31, h - .03, 'Tfab', c, 1, (.7, .6, 1.7)) for a in (-1, 1)]; [ball(.008, a * .04, -d * .43, h - .1, 'gloss', INK, 1) for a in (-1, 1)]
+    [ball(.034, 0, -d * .28 + .035 * k * .7, h - .06 - .055 * k, 'fab', 0xc98a6b, 1, (.7, .8, 1.1)) for k in range(5)]; soft(.2, .2, .05, 0, .02, h * .64, 'fab', SAGE, .01, .02, (6, 6, 2)); bar((-w * .3, -d * .28, h * .78), (w * .3, -d * .28, h * .78), .012, 'Dwood', OAK); [ball(.03, 0, d * .32 + .02 * k, h * .55 - .05 * k, 'fab', 0xc98a6b, 1, (.7, .8, 1.3)) for k in range(4)]
+def m_tent(w, d, h):   # 인디언 텐트
+    b = [(-w / 2 + .03, -d / 2 + .03), (w / 2 - .03, -d / 2 + .03), (w / 2 - .03, d / 2 - .03), (-w / 2 + .03, d / 2 - .03)]; t = h * .86; k = .05; T = [(x * k, y * k) for x, y in b]; [bar((x, y, 0), (-x * .12, -y * .12, h), .014, 'Dwood', OAK) for x, y in b]
+    def side(p, q, tp, tq, c='Tfab', col=0xffffff, n=6):
+        vs = []
+        for j in range(n + 1):
+            s = j / n
+            for i in range(n + 1): u = i / n; A = Vector((*p, 0)).lerp(Vector((*tp, t)), s); B = Vector((*q, 0)).lerp(Vector((*tq, t)), s); v = A.lerp(B, u); m = Vector((v.x, v.y, 0)) * (-.05 * math.sin(math.pi * u) * math.sin(math.pi * s) + .012 * math.sin(u * 15) * (1 - s)); vs.append(v + m)
+        return newobj(vs, [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], 'leaf' if c is None else c, col)
+    P = []
+    for i in (1, 2, 3): P.append(side(b[i], b[(i + 1) % 4], T[i], T[(i + 1) % 4]))
+    m0 = (b[0][0] * .55, b[0][1]); m1 = (b[1][0] * .55, b[1][1]); P.append(side(b[0], m0, T[0], (0, T[0][1]))); P.append(side(m1, b[1], (0, T[1][1]), T[1]))
+    for o in P: s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .008; s.offset = 0; apply(o); o.data.shade_smooth()
+    soft(w - .12, d - .12, .05, 0, 0, .0, 'fab', 0xf3ebdc, .01, .02, (8, 8, 2)); pillow(.34, .32, -w * .16, d * .16, .2, 'fab', SAGE, rx=.8, rz=.3); pillow(.32, .3, w * .16, d * .18, .18, 'fab', PINK, rx=.7, rz=-.3); [ball(.02, math.cos(a) * w * .16, -d * .3 + abs(math.cos(a)) * -.03, t * .52 - .02 * math.sin(k * 1.0), 'glow', 0xffdf9a, 1) for k, a in enumerate([0, .6, 1.2, 1.9, 2.5, 3.14])]
+def m_playkit(w, d, h):   # 주방놀이
+    z = h * .52; box(w, d, z, 0, 0, 0, 'Twood', r=.008, seg=1); slab(w + .001, d + .001, .018, 0, 0, z, 'matte', 0xf6f2ea, cr=.01, r=.004, cseg=2, rseg=1); bx(w, .018, h - z, 0, d / 2 - .009, z, 'Twood'); [box(w / 2 - .03, .012, z - .06, a * w / 4, -d / 2 - .003, .03, 'matte', c, r=.006, seg=1) for a, c in ((-1, 0xa9c4ae), (1, 0xf3efe6))]; bx(w * .32, .003, z * .4, w / 4, -d / 2 - .01, z * .32, 'gloss', 0x4a4d52); [bar((a * w / 4 - .06, -d / 2 - .02, z - .07), (a * w / 4 + .06, -d / 2 - .02, z - .07), .006, 'Dwood', OAK) for a in (-1, 1)]
+    [ring(.045, .004, w * .28 + a * .065, -.01, z + .021, col=0x55585d, n=18, seg=4) for a in (-1, 1)]; lathe([(.07, 0), (.08, .012), (.07, .012), (.055, .003), (.002, .002)], -w * .22, -.01, z + .016, 'metal', 0xc8c8c4, 22); tube([(-w * .22, .08, z + .02), (-w * .22, .08, z + .11), (-w * .22, .02, z + .11)], .008, 'metal', 0xc8c8c4, 6, smooth=3); bx(w - .02, .1, .014, 0, d / 2 - .06, h - .16, 'Twood'); [cyl(.028, .07, -w * .3 + .09 * k, d / 2 - .06, h - .11, col=c, seg=12) for k, c in enumerate((0xc98a6b, 0xe5c06a, 0xa9bfd0, 0xe3b7a8))]; [cyl(.016, .014, x, d / 2 - .022, z + .1, 'y', 'matte', c, 12) for x, c in ((w * .14, 0xc98a6b), (w * .24, 0xe5c06a), (w * .34, 0x8fa07a))]; lathe([(.035, 0), (.04, .005), (.04, .045), (.034, .045)], w * .28 - .065, -.01, z + .024, 'gloss', 0xc98a6b, 18)
+def m_jumper(w, d, h):   # 점퍼루
+    r = min(w, d) / 2 - .02; [tube([(math.cos(a) * r, math.sin(a) * r, .02), (math.cos(a) * r * .97, math.sin(a) * r * .97, h * .5), (math.cos(a) * r * .8, math.sin(a) * r * .8, h - .03)], .022, 'gloss', 0xf6f2ea, 8, smooth=4) for a in (1.57, 3.665, 5.76)]; ring(r, .02, 0, 0, .022, role='gloss', col=0xf6f2ea, n=36); ring(r * .62, .035, 0, 0, h * .52, role='Tgloss', n=32, seg=8); lathe([(r * .62, 0), (r * .66, .012), (r * .5, .02), (r * .36, .012), (r * .34, 0)], 0, 0, h * .53, 'Tgloss', seg=32); lathe([(r * .35, h * .53), (r * .33, h * .4), (r * .2, h * .3), (.02, h * .28)][::-1], 0, 0, 0, 'fab', 0xe6dccb, 22)
+    [bar((math.cos(a) * r * .8, math.sin(a) * r * .8, h - .04), (math.cos(a) * r * .5, math.sin(a) * r * .5, h * .55), .009, 'fab', 0xa9bfd0, 6) for a in (1.57, 3.665, 5.76)]; [ball(.034, math.cos(a) * r * .55, math.sin(a) * r * .55, h * .6, 'gloss', c, 2) for a, c in ((-1.57, 0xe5c06a), (-.6, 0xc98a6b), (.5, 0x8fa07a), (2.6, 0xa9bfd0), (3.9, 0xe3b7a8))]; tube([(math.cos(a) * r * .5, math.sin(a) * r * .5, h * .56 + .12 * math.sin((a + 2.4) * 1.9)) for a in [-2.4 + .1 * k for k in range(17)]], .008, 'gloss', 0xc98a6b, 6, smooth=1)
+def m_babybath(w, d, h):
+    N, M2 = 26, 7; prof = [(.62, 0), (.7, .02), (.86, .45), (.96, .92), (1, 1), (.93, .97), (.8, .5), (.62, .13), (.02, .1)]; vs = []
+    for r, z in prof: vs += [(math.copysign(abs(math.cos(a)) ** .75, math.cos(a)) * r * w / 2, math.copysign(abs(math.sin(a)) ** .75, math.sin(a)) * r * d / 2, z * h + (.12 * h * max(0, math.sin(a)) ** 2 if .9 < z else 0)) for a in [2 * math.pi * i / N for i in range(N)]]
+    newobj(vs, [(j * N + i, j * N + (i + 1) % N, (j + 1) * N + (i + 1) % N, (j + 1) * N + i) for j in range(len(prof) - 1) for i in range(N)], 'Tgloss'); lathe([(w * .36, 0), (.01, .001)], 0, 0, h * .4, 'gloss', 0xcfe3ea, 24, sy=d / w); [ball(.035, .03, -d * .1, h * .4 + .02, 'gloss', 0xe5c06a, 2, (1, 1.2, .8)), ball(.022, .03, -d * .1 - .025, h * .4 + .06, 'gloss', 0xe5c06a, 1), ball(.009, .03, -d * .1 - .048, h * .4 + .057, 'matte', 0xc98a6b, 1)]
+def m_potty(w, d, h): lathe([(.13, 0), (.14, .02), (.12, h * .45), (.15, h * .58), (.145, h * .62), (.1, h * .58), (.09, h * .3), (.003, h * .28)], 0, -.02, 0, 'Tgloss', seg=26, sy=1.15); slab(w * .9, .07, h * .95, 0, d / 2 - .035, 0, 'Tgloss', cr=.03, r=.02, cseg=3); [ball(.03, a * w * .28, d / 2 - .035, h - .03, 'gloss', 0xe5c06a, 1) for a in (-1, 1)]; [ball(.01, a * .04, d / 2 - .072, h * .84, 'matte', INK, 1) for a in (-1, 1)]
+# 소품 더하기
+def p_throw():   # 소파 팔걸이에 걸친 담요: 원점은 팔걸이 윗면 가운데, -y가 소파 앞
+    W, n = .5, 7; path = [(-.135, -.3), (-.125, -.15), (-.115, -.03), (-.07, .012), (0, .02), (.07, .012), (.115, -.05), (.17, -.115), (.3, -.13), (.42, -.128)]; vs = []
+    for j, (x, z) in enumerate(path): vs += [(x + .008 * math.sin(i * 1.9 + j * .8), -W / 2 + W * i / n + .02 * math.sin(j * .9), z + .006 * math.sin(i * 2.3 + j)) for i in range(n + 1)]
+    o = newobj(vs, [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(len(path) - 1) for i in range(n)], 'fab', 0xf3ead8); s = o.modifiers.new('s', 'SUBSURF'); s.levels = 1; s = o.modifiers.new('t', 'SOLIDIFY'); s.thickness = .014; s.offset = 1; apply(o); o.data.shade_smooth()
+    for (x, z), dx, dz in ((path[0], 0, -.04), (path[-1], .04, 0)): [bar((x, -W / 2 + .01 + W * i / 18, z), (x + dx, -W / 2 + .01 + W * i / 18, z + dz), .003, 'fab', 0xf3ead8, 4) for i in range(18)]
+def p_radio(): slab(.22, .1, .13, 0, 0, 0, 'Dwood', 0xb98a5a, cr=.02, r=.01, cseg=3); bx(.2, .002, .11, 0, -.0505, .01, 'matte', 0xefe6d6); [bx(.11, .001, .004, -.035, -.052, .025 + .014 * k, 'matte', 0x9a8f7c) for k in range(6)]; cyl(.022, .014, .062, -.055, .075, 'y', 'metal', BRASS, 18); cyl(.011, .012, .062, -.055, .032, 'y', 'metal', BRASS, 12)
+def p_globe(): lathe([(.055, 0), (.058, .008), (.012, .02), (.01, .05)], 0, 0, 0, 'Dwood', 0x9a6b42, 20); ball(.075, 0, 0, .135, 'gloss', 0x9fbccb, 3); ring(.085, .004, 0, 0, .135, 'y', 'metal', BRASS, 26); [ball(.034, math.cos(a) * .052, math.sin(a) * .052, .135 + z, 'matte', 0xb7bf8a, 2, (1, 1, 1.25)) for a, z in ((-1.5, .01), (-.2, .02), (1.2, -.01), (2.6, .015), (-2.4, -.025))]
+def p_wed():   # 둘이 찍은 사진 액자
+    R = Matrix.Translation((0, .02, 0)) @ Matrix.Rotation(-.14, 4, 'X'); o = [box(.2, .015, .25, 0, 0, 0, 'metal', BRASS, r=.004, seg=1), bx(.18, .002, .23, 0, -.008, .01, 'paper', 0xf3ead8), bx(.18, .002, .07, 0, -.0085, .01, 'paper', 0xb9c4a5)]
+    for x, c, hc, hr in ((-.03, 0x4b4f58, 0x3a302a, .019), (.032, 0xfffdf8, 0x4a3a2e, .021)): o += [newobj([(x + math.cos(t) * .03 * (1 if c == 0x4b4f58 else 1.25) * (1 if math.sin(t) < 0 else .55), -.0098, .085 + math.sin(t) * .06) for t in [k * math.pi / 9 for k in range(18)]], [tuple(range(18))], 'paper', c, smooth=False), cyl(hr, .001, x, -.0100, .167, 'y', 'paper', hc, 16, .0002), cyl(hr * .8, .001, x, -.0108, .162, 'y', 'paper', 0xf0cfb6, 16, .0002)]
+    [q.data.transform(R) for q in o]
+def p_toaster(): slab(.28, .16, .17, 0, 0, .008, 'gloss', 0xa9c4ae, cr=.05, r=.03, cseg=4); [bx(.2, .025, .003, 0, y, .177, 'matte', INK) for y in (-.03, .03)]; box(.19, .016, .05, 0, -.03, .155, 'matte', 0xc9975a, r=.006, seg=1); cyl(.012, .012, .1, -.084, .06, 'y', 'metal', 0xd4d4d2, 12); box(.03, .02, .012, .145, 0, .11, 'metal', 0xd4d4d2, r=.003, seg=1)
+def p_wine(): slab(.24, .14, .012, 0, 0, 0, 'Dwood', 0x9a6b42, cr=.04, r=.004, cseg=4, rseg=1); bottle(-.06, .01, .012, .036, .29, 0x3f2a2c, 0x7d2f34, 0xf0e6cf, .4); [lathe([(.03, 0), (.03, .003), (.004, .006), (.004, .07), (.02, .085), (.034, .12), (.03, .165), (.028, .165), (.031, .12), (.003, .083)], x, y, .012, 'gloss', 0xdfe8ea, 18) for x, y in ((.03, .015), (.085, -.02))]
+def p_fruit(): lathe([(.08, 0), (.11, .02), (.135, .07), (.13, .07), (.1, .025), (.004, .015)], 0, 0, 0, 'matte', 0xc9a26c, 26); [ball(.038, math.cos(a) * .065, math.sin(a) * .065, z, 'gloss', c, 2) for a, z, c in ((0, .065, 0xe59a45), (1.5, .065, 0xe59a45), (2.9, .066, 0xd9604a), (4.4, .064, 0xe59a45))]; [tube([(-.09 + .02 * k, -.07 + .012 * k, .1), (-.01 + .02 * k, -.02 + .012 * k, .135), (.09, .05, .1)], .017, 'matte', 0xecc84f, 7, .012, 5) for k in range(3)]
+def p_bread(): slab(.32, .18, .014, 0, 0, 0, 'Dwood', 0xc79a68, cr=.04, r=.004, cseg=4, rseg=1); o = ball(.06, -.03, 0, .05, 'matte', 0xc98d4e, 3, (1.7, .95, .75), rough=.08); [box(.012, .09, .065, .085 + .016 * k, 0, .014, 'matte', (0xc98d4e, 0xf0dcb4)[k % 2], r=.005, seg=1) for k in range(3)]
+def p_steril():   # 젖병 소독기
+    slab(.28, .27, .3, 0, 0, 0, 'gloss', 0xf6f2ea, cr=.05, r=.02, cseg=4); bx(.21, .003, .19, 0, -.136, .075, 'gloss', 0xc3ccd2); bx(.1, .003, .016, 0, -.1365, .035, 'glow', 0xcfe3f0); box(.012, .014, .12, .115, -.14, .11, 'metal', 0xd4d4d2, r=.004, seg=1)
+def milk(x, y, z, s=1, c=0xa9c4ae): lathe([(.026 * s, 0), (.029 * s, .006 * s), (.029 * s, .1 * s), (.025 * s, .112 * s)], x, y, z, 'gloss', 0xf3f0e6, 16); lathe([(.031 * s, 0), (.031 * s, .022 * s), (.022 * s, .026 * s)], x, y, z + .108 * s, 'matte', c, 16); lathe([(.018 * s, 0), (.013 * s, .012 * s), (.007 * s, .022 * s), (.007 * s, .032 * s), (.002, .035 * s)], x, y, z + .134 * s, 'gloss', 0xe3b98a, 12)
+def p_bottles(): slab(.24, .12, .014, 0, 0, 0, 'gloss', 0xf3efe6, cr=.04, r=.004, cseg=4, rseg=1); [milk(x, y, .014, 1, c) for x, y, c in ((-.07, .01, 0xa9c4ae), (0, -.01, 0xe3b7a8), (.07, .01, 0xe5c06a))]
+def p_tablet(): o = [slab(.25, .18, .008, 0, 0, 0, 'gloss', 0x4a4d52, cr=.012, r=.003, cseg=2, rseg=1), bx(.232, .162, .001, 0, 0, .008, 'gloss', 0xcfdde4)]; [q.data.transform(Matrix.Translation((0, .02, .1)) @ Matrix.Rotation(math.pi / 2 - .3, 4, 'X')) for q in o]; box(.12, .09, .012, 0, .03, 0, 'gloss', 0xd4d4d2, r=.004, seg=1); bar((0, .06, .01), (0, .04, .09), .008)
+def p_cactus():
+    for x, y, r, h, c in ((-.06, 0, .032, .1, 0x6f8f5e), (.03, .02, .04, .06, 0x86a06c), (.09, -.02, .026, .075, 0x7a9a72)): pot(x, y, 0, r * 1.25, .06, (0xc98a6b, 0xf3ead9, 0x8fa07a)[int(abs(x) * 100) % 3]); ball(r * .9, x, y, .055 + h / 2, 'matte', c, 2, (1, 1, h / r / 1.6)); ball(.008, x, y - .004, .06 + h, 'matte', 0xe3b7a8, 1)
+def p_candles(): lathe([(.1, 0), (.105, .004), (.105, .01), (.09, .01), (.003, .006)], 0, 0, 0, 'metal', BRASS, 28); [(cyl(r, h, x, y, .008 + h / 2, col=c, seg=18), ball(.006, x, y, .016 + h, 'glow', 0xffd9a0, 1, (.8, .8, 1.7))) for x, y, r, h, c in ((-.03, .02, .03, .12, 0xf6efe0), (.045, .012, .026, .085, 0xe6d3b8), (.0, -.05, .023, .055, 0xf6efe0))]
+def p_rabbit():   # 토끼 무드등
+    ball(.06, 0, 0, .055, 'glow', 0xffe9c8, 2, (1, .9, .95)); ball(.047, 0, -.005, .135, 'glow', 0xffe9c8, 2); [ball(.016, a * .02, 0, .205, 'glow', 0xffe9c8, 2, (.85, .6, 2.5)) for a in (-1, 1)]; [ball(.005, a * .017, -.047, .143, 'matte', INK, 1) for a in (-1, 1)]
+def p_shoes(): [slab(.085, .24, .05, x, y, 0, 'matte', c, cr=.04, r=.02, cseg=4) for x, y, c in ((-.15, 0, 0xf3efe6), (-.05, 0, 0xf3efe6), (.07, 0, 0x8a6242), (.17, 0, 0x8a6242))]; [slab(.055, .1, .04, x, .05, .045, 'fab', c, cr=.025, r=.012, cseg=3, rseg=1) for x, c in ((-.15, 0xd9d3c6), (-.05, 0xd9d3c6), (.07, 0x6b4a30), (.17, 0x6b4a30))]
+
+KIT2 = {   # models/kit2.bin: 화면이 뜬 뒤에 따로 받아요
+ 'lowbed': (1.6, 2.05, .42, m_lowbed), 'bunk': (1.05, 2.1, 1.6, m_bunk), 'crib': (.7, 1.3, .9, m_crib), 'vanity': (.8, .4, 1.4, m_vanity), 'mirror': (.6, .4, 1.65, m_mirror),
+ 'lounge': (.72, .78, .82, m_lounge), 'rattan': (.66, .62, .8, m_rattan), 'ottoman': (.5, .5, .42, m_ottoman), 'beanbag': (.85, .95, .75, m_beanbag), 'side': (.45, .45, .5, m_side), 'console': (1.1, .35, .8, m_console), 'bench': (1.1, .38, .45, m_bench), 'movetv': (.72, .42, 1.25, m_movetv),
+ 'recliner': (.8, 1.4, 1.15, m_recliner), 'piano': (1.5, .6, 1.2, m_piano), 'aircon': (.4, .35, 1.8, m_aircon), 'purifier': (.38, .38, .75, m_purifier), 'fan': (.36, .36, .95, m_fan), 'robovac': (.42, .5, .5, m_robovac), 'vacuum': (.28, .28, 1.15, m_vacuum),
+ 'chest': (.95, .65, .85, m_chest), 'topload': (.65, .7, 1.05, m_topload), 'styler': (.45, .6, 1.85, m_styler), 'dish': (.6, .6, .85, m_dish), 'range': (.8, .45, 1.2, m_range), 'water': (.26, .4, .5, m_water), 'barstool': (.42, .42, .92, m_barstool), 'trash': (.3, .3, .55, m_trash),
+ 'hanger': (1.2, .5, 1.8, m_hanger), 'cart': (.45, .35, .8, m_cart), 'laundry': (.45, .38, .55, m_laundry), 'ldesk': (1.6, 1.4, .73, m_ldesk), 'treadmill': (.8, 1.8, 1.35, m_tread), 'bike': (.55, 1.1, 1.2, m_bike),
+ 'cattower': (.6, .5, 1.5, m_cattower), 'wheel': (1.1, .4, 1.2, m_wheel), 'petbed': (.7, .55, .25, m_petbed), 'fence': (1.2, 1.2, .7, m_fence), 'litter': (.55, .45, .4, m_litter), 'bowls': (.42, .22, .16, m_bowls), 'bicycle': (.6, 1.7, 1.0, m_bicycle), 'rack': (1.5, .6, 1.0, m_rack), 'planter': (.9, .28, .5, m_planter),
+ 'babyroom': (2.0, 1.5, .62, m_babyroom), 'change': (.8, .55, .95, m_change), 'highchair': (.52, .56, .92, m_highchair), 'bouncer': (.48, .8, .58, m_bouncer), 'kidshelf': (.8, .35, .85, m_kidshelf), 'toybox': (.9, .35, .8, m_toybox), 'kidtable': (.8, .95, .48, m_kidtable), 'slide': (.6, 1.4, .85, m_slide), 'rocker': (.34, .75, .68, m_rocker),
+ 'tent': (1.2, 1.2, 1.55, m_tent), 'playkit': (.7, .32, .95, m_playkit), 'jumper': (.8, .8, .82, m_jumper), 'babybath': (.8, .46, .25, m_babybath), 'potty': (.32, .36, .3, m_potty), 'playmat': (2.0, 1.4, .04, m_playmat) }
+KIT2.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sThrow=p_throw, lRadio=p_radio, lGlobe=p_globe, lWed=p_wed, kToast=p_toaster, dWine=p_wine, dFruit=p_fruit, dBread=p_bread, kSteril=p_steril, kMilk=p_bottles, wTab=p_tablet, lCactus=p_cactus, lCandles=p_candles, bRabbit=p_rabbit, hShoes=p_shoes, bBear=lambda: bear(0, 0, 0, 1)).items()})
+KIT.update(KIT2)
 # ---------- 구석 그늘(AO)을 꼭짓점 색에 구워 내보내기 ----------
 def finish(name, w, d, h):
     dg = bpy.context.evaluated_depsgraph_get(); allv, allt, base, rec = [], [], 0, []
@@ -563,7 +874,7 @@ def finish(name, w, d, h):
         rec.append((co[vi], nr[lt], role, col)); allv.append(co); allt.append(vi.reshape(-1, 3) + base); base += len(co)
     V = np.concatenate(allv); T = np.concatenate(allt); 
     # 정해진 가로·깊이·높이에 딱 맞춰요(화면의 치수·충돌 판정과 같게). 책상은 위에 올린 소품을 뺀 상판 높이가 기준이에요
-    if w: lo, hi = V.min(0), V.max(0); top = h if name == 'desk' else hi[2]; k = np.array([w / (hi[0] - lo[0]), d / (hi[1] - lo[1]), h / top]); mid = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0]); V = (V - mid) * k; V[:, 2] = np.maximum(V[:, 2], 0); rec = [((P - mid) * k, N, r, c) for P, N, r, c in rec]
+    if w: lo, hi = V.min(0), V.max(0); top = h if name == 'desk' else hi[2]; k = np.array([w / (hi[0] - lo[0]), d / (hi[1] - lo[1]), h / top]); mid = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0]); V = (V - mid) * k; V[:, 2] = np.maximum(V[:, 2], 0); rec = [((P - mid) * k, N, r, c) for P, N, r, c in rec]; [np.maximum(q[0][:, 2], 0, out=q[0][:, 2]) for q in rec]   # 바닥 밑으로 나온 부분은 바닥에 맞춰요
     from mathutils.bvhtree import BVHTree
     lo, hi = V.min(0), V.max(0); f = np.array([[-9, -9, -.001], [9, -9, -.001], [9, 9, -.001], [-9, 9, -.001]]); T = np.concatenate([T, [[len(V), len(V) + 1, len(V) + 2], [len(V), len(V) + 2, len(V) + 3]]]); V2 = np.concatenate([V, f]); bvh = BVHTree.FromPolygons(V2.tolist(), T.tolist())
     size = max(hi - lo); D = min(.45, size * .6); rs = random.Random(5); dirs = []
@@ -591,7 +902,8 @@ def finish(name, w, d, h):
         res[role + '.I'] = inv.ravel().astype('i4'); tris += len(inv) // 3
     np.savez_compressed(f'{OUT}/{name}.npz', **res); s = hi - lo
     print(f'KIT {name} tris={tris} size={np.round(s, 3)} lo={np.round(lo, 3)} hi={np.round(hi, 3)} want={(w, d, h)} roles={list(out)}', flush=True)
-os.makedirs(OUT, exist_ok=True)
+BASE_OUT = OUT   # KIT2에 든 모델은 <npz 폴더>2 에 따로 저장해요
 for name, (w, d, h, fn) in KIT.items():
     if ONLY and name not in ONLY: continue
+    OUT = BASE_OUT + ('2' if name in KIT2 else ''); os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True); PARTS.clear(); random.seed(1); fn(w, d, h); finish(name, w, d, h)

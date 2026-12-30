@@ -9,13 +9,13 @@ let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '  ok
   for (const h of houses) { const c = await b.newContext({ viewport: { width: 900, height: 700 } }), p = await c.newPage(); p.setDefaultTimeout(200000); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { if (r.status() === 404) errs.push('404 ' + r.url()); });
     await p.route(/^https:/, r => { const m = r.request().url().match(/three@0\.147\.0\/(.*)$/); return m && T3 ? r.fulfill({ path: path.join(T3, m[1]), contentType: 'text/javascript' }) : r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); });
     await p.route(/js\/viewer\.js/, async r => { const s = await (await r.fetch()).text(); r.fulfill({ contentType: 'text/javascript', body: s.replace('dollReady = true;\n', 'dollReady = true; window.__ev = x => eval(x);\n') }); });
-    const E = x => p.evaluate(x => __ev(x), x), go = async () => { await p.goto(`http://localhost:${srv.address().port}/viewer.html?house=samples/${h}`); await p.waitForFunction(() => window.__ev && __ev('!!KIT && dollStageBuilt !== null')); await p.waitForTimeout(500); };
+    const E = x => p.evaluate(x => __ev(x), x), go = async () => { await p.goto(`http://localhost:${srv.address().port}/viewer.html?house=samples/${h}`); await p.waitForFunction(() => window.__ev && __ev('!!KIT && kit2On && dollStageBuilt !== null')); await p.waitForTimeout(500); };
     await go(); console.log(h);
     // 예시 배치
     const fx = await E(`fixtureProps().map(q => q.map(e => e[0]))`); ok('주방에 싱크볼·인덕션 하나씩', fx[0].filter(n => n === 'kSink').length === 1 && fx[0].filter(n => n === 'kHob').length === 1, fx[0].join());
     const st = await E(`dollG.children.filter(g => g.userData.prop).map(g => g.userData.ex.type)`); ok('예시 가구 위 소품: ' + st.length + '곳', ['coffee', 'desk', 'drawer'].some(t => st.includes(t)) && st.length >= 4, st.join());
     // 소품이 상판을 넘지 않는지 (늘어지는 덩굴·퍼진 꽃은 빼고 바닥 자리로 봐요)
-    ok('상판 밖으로 나간 소품 없음', await E(`stageAll.items.every((f, i, a) => propsFor(f, a, 0).every(([n, x, , z, ry]) => { const [hx, hz] = propHalf(n), c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); return n === 'bBunny' || (Math.abs(x) + hx * c + hz * s <= f.w / 200 + .001 && Math.abs(z) + hx * s + hz * c <= f.d / 200 + .001); }))`));
+    ok('상판 밖으로 나간 소품 없음', await E(`stageAll.items.every((f, i, a) => propsFor(f, a, 0).every(([n, x, , z, ry]) => { const [hx, hz] = propHalf(n), c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); return /^(bBunny|bBear|sThrow|bRabbit)$/.test(n) || (Math.abs(x) + hx * c + hz * s <= f.w / 200 + .001 && Math.abs(z) + hx * s + hz * c <= f.d / 200 + .001); }))`));
     // 예시를 내 가구로 바꾸고 옮기기
     await E(`(adoptStage(stageAll.items[0]), saveF(), 0)`); const mine = await E(`furn.filter(f => f.g.userData.prop).map(f => f.type)`); ok('내 가구로 바꿔도 소품 그대로', mine.join() === st.join(), mine.join() + ' / ' + st.join());
     ok('저장 값에 소품이 섞이지 않음', !(await E('serF()')).match(/deco|prop/));
