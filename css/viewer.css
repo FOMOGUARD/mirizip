@@ -342,7 +342,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .vtoast button{flex-shrink:0;font:inherit;font-weight:700;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#1b1e24;cursor:pointer}
 /* 가구를 고르면 도구 상자와 겹치지 않게 치수 안내를 잠깐 숨겨요 */
 .view:has(.ftool:not([hidden])) .dimbar{display:none}
-.lay h3.keeph{margin-top:22px}
+.sheet .lay h3.keeph{display:block;margin-top:22px}
 @media(max-width:760px),(max-height:500px){.vtoast{bottom:20px}}
 /* '!' 확인할 곳 (js/check.js) */
 .chkpins{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
