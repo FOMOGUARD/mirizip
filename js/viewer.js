@@ -9,7 +9,9 @@ document.addEventListener('selectstart', noSelect);
 const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
-const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
+// 받은 링크: #s=(등록된 집 이름.)짧은 글자 → js/link.js로 풀어요. #d=는 12/30 전에 보낸 긴 링크예요 (계속 열려야 해요)
+const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
+const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
 function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
 if (!window.THREE || !THREE.OrbitControls) return fail('3D 화면을 여는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
@@ -22,15 +24,9 @@ async function unpackLink(str) {
   const txt = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   return JSON.parse(txt);
 }
-async function packLink(obj) {
-  const st = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  const u8 = new Uint8Array(await new Response(st).arrayBuffer()); let bin = '';
-  for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 const hashStr = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-let shared = null; const linkD = (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
-if (linkD) { try { shared = await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
+let shared = null;
+if (linkD) { try { shared = linkS ? MirissokLink.unpack(linkD) : await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
 const localId = shared ? null : params.get('local');
 const KEY = shared ? 'link:' + hashStr(linkD) : (params.get('local') || base);
 try {
@@ -519,6 +515,8 @@ const struct = new THREE.Group(), upper = new THREE.Group(), wallG = new THREE.G
 scene.add(struct, upper, wallG, tallG, hung, doorG);
 let hiddenNow = [];
 const swings = [];
+// bare: 예시 가구를 더 보여주지 않기. '가구 전체 없애기'를 눌렀거나 예시를 내 가구로 바꾼 집이에요. 저장할 때는 배치 끝에 {bare:1}로 남겨요
+let bare = false; const hasStage = () => furn.length === 0 && !bare, stageKey = () => hasStage() ? true : bare || furn.some(f => f.ex) ? 'none' : false;
 let furn = [];       // 놓은 가구들   // 방문이 휩쓰는 1/4 원 (가구 겹침 확인용)
 function box(r, y0, y1, mat, group = struct, shadow = true) {
   const w = (r[2] - r[0]) / 1000, d = (r[3] - r[1]) / 1000, h = y1 - y0;
@@ -2027,13 +2025,13 @@ fType.onchange = fillDefaults; fillTypes(); fillDefaults();
 fColor.oninput = () => { colorTouched = true; markPreset(); };
 $('fColorReset').onclick = () => { fColor.value = hex(defCol(FTYPES[fType.value])); colorTouched = false; markPreset(); };
 // 되돌리기: 저장할 때마다 바로 전 모습을 쌓아 두었다가 하나씩 꺼내요
-const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock, lift, key, on, deco, ex }) => ({ type, name, w, d, h, x: on ? Math.round(x) : x, y: on ? Math.round(y) : y, ang, color, lock: lock || undefined, lift, key, on, deco, ex })));
+const serF = () => JSON.stringify(furn.map(({ type, name, w, d, h, x, y, ang, color, lock, lift, key, on, deco, ex }) => ({ type, name, w, d, h, x: on ? Math.round(x) : x, y: on ? Math.round(y) : y, ang, color, lock: lock || undefined, lift, key, on, deco, ex })).concat(bare ? [{ bare: 1 }] : []));
 let undoS = [], redoS = [], lastS = null, restoring = false;
 function histBtns() { $('fUndo').disabled = $('vUndo').disabled = !undoS.length; $('fRedo').disabled = $('vRedo').disabled = !redoS.length; $('vHist').hidden = !undoS.length && !redoS.length; }
 function restoreF(s) {
   restoring = true; if (editing) endEdit();
-  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null;
-  try { JSON.parse(s).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null; bare = false;
+  try { JSON.parse(s).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
   restoring = false; lastS = s; refreshF(); saveF(); histBtns();
 }
 function undoF() { if (!undoS.length) return; redoS.push(serF()); restoreF(undoS.pop()); }
@@ -2056,8 +2054,8 @@ $('fCancel').onclick = endEdit;
 $('fEdit').onclick = () => { if (selF) startEdit(selF); };
 function refreshF() {
   if (dollReady) bakeSoon();
-  if (dollReady && doll && mode === 'ov' && dollStageBuilt !== (furn.length === 0)) buildDollhouse();
-  else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = furn.length === 0; if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
+  if (dollReady && doll && mode === 'ov' && dollStageBuilt !== stageKey()) buildDollhouse();
+  else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = hasStage(); if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
   furn.forEach(paintF); selLabel();
   fList.textContent = '';
   furn.forEach(f => {
@@ -2068,6 +2066,7 @@ function refreshF() {
     const b = document.createElement('button'); b.className = 'go'; b.type = 'button'; b.textContent = '고르기'; b.onclick = () => { selectF(f); goF(f); };
     li.append(nm, sz, b); fList.appendChild(li);
   });
+  $('fClear').textContent = furn.length || !bare ? '🗑 가구 전체 없애기' : '🛋 예시 가구 다시 놓기';
   const sel = $('fSel'); sel.hidden = !selF;
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
@@ -2157,6 +2156,18 @@ function rot90(f) { if (f.lock) return; f.ang = (Math.round(f.ang / 90) * 90 + 9
 $('fRot').onclick = () => { if (selF) rot90(selF); };
 function delF(f) { if (f.lock) return; const gone = o => o === f || (f.key && o.on === f.key && o.lift); furn.filter(gone).forEach(o => furnG.remove(o.g)); furn = furn.filter(o => !gone(o));   // 위에 올린 것(TV·스탠드)도 같이 지워요
   if (selF === f) selF = null; if (editing === f) endEdit(); refreshF(); saveF(); }
+// 가구 전체 없애기: 예시 가구와 내가 놓은 가구(고정 포함)를 모두 치워요. 되돌리기 한 번으로 돌아오니 따로 묻지 않아요
+$('fClear').onclick = () => {
+  const clear = furn.length > 0 || !bare; if (editing) endEdit();
+  furn.forEach(f => furnG.remove(f.g)); furn = []; selF = null; bare = clear; refreshF(); saveF(); sheetClose();
+  toast(clear ? '가구를 모두 없앴어요. 되돌리기를 누르면 돌아와요' : '예시 가구를 다시 놓았어요');
+  if (typeof mjT === 'function') mjT(clear ? 'furniture_clear' : 'stage_restore');
+};
+let toastT = 0;
+function toast(t) {   // 3D 화면 아래쪽에 잠깐 뜨는 한 줄
+  let el = $('vToast'); if (!el) { el = document.createElement('div'); el.id = 'vToast'; el.className = 'vtoast'; el.setAttribute('role', 'status'); view.appendChild(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4500);
+}
 $('fDel').onclick = () => { if (selF) delF(selF); };
 // 복사: 원본 옆(오른쪽·왼쪽·앞·뒤 순서)에 원본과 떨어뜨려 놓아요. 맞닿아 하나처럼 보이지 않게
 // 사이를 가구 깊이만큼(최대 1m) 띄우고, 방이 좁아 자리가 모자라면 30cm까지 줄여요. 그래도 같은 방에 빈 자리가 없으면 만들지 않고 알려줘요.
@@ -2193,7 +2204,7 @@ function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; 
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
-try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
 // ---------- 미니어처 집 보기 (프로토타입) ----------
@@ -2249,6 +2260,7 @@ function adoptStage(src) {
   });
   deco.forEach(([k, x, y, y0, ry]) => { const p = under(x, y, y0); if (!p) return; const t = -p.ang * Math.PI / 180, dx = x - p.x, dy = y - p.y;
     (p.deco = p.deco || []).push([k, Math.round(dx * Math.cos(t) - dy * Math.sin(t)), Math.round(dx * Math.sin(t) + dy * Math.cos(t)), y0, +((ry || 0) - t).toFixed(3)]); });
+  bare = true;   // 이제 내 가구라서, 하나씩 다 지워도 예시가 다시 나타나지 않아요
   // 하나씩 addF로 넣으면 그때마다 다시 그리고 저장하니 한 번에 넣어요
   out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
@@ -2471,9 +2483,9 @@ function buildDollhouse() {
   const slabShadow = new THREE.Mesh(new THREE.PlaneGeometry(FW + 2.4, FD + 2.4),
     new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, opacity: .55 }));
   slabShadow.rotation.x = -Math.PI / 2; slabShadow.position.y = -.185; slabShadow.renderOrder = 0; dollG.add(slabShadow);
-  const stage = furn.length === 0; dollStageBuilt = stage;
+  const stage = hasStage(); dollStageBuilt = stageKey();
   stageRec = { items: [], deco: [] };
-  try { if (stage || !furn.some(f => f.ex)) dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
+  try { if (dollStageBuilt !== 'none') dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
   bakeSoon();
   // 주방 설비 디테일: 싱크볼·수전·인덕션·냄비·도마·꽃병 (싱크대 상판 위)
   fixtures.filter(f => f.kind === 'counter').forEach(f => {
@@ -2508,7 +2520,7 @@ function syncDollVisual() {
   const on = doll && mode === 'ov';
   const b = $('t-doll'); if (b) b.setAttribute('aria-pressed', doll);
   if (on) {
-    if (dollStageBuilt !== (furn.length === 0)) buildDollhouse();
+    if (dollStageBuilt !== stageKey()) buildDollhouse();
     dollG.visible = true;
     wallG.scale.y = tallG.scale.y = MINI_H; miniHeight(true); upper.visible = hung.visible = true; winHeads(false);   // 창·문도 벽과 같은 비율로, 넓은 창 위 벽은 빼요
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_; if (o.userData.swing) o.visible = false; });   // 바닥의 문 열림 표시만 숨겨요
@@ -2518,7 +2530,7 @@ function syncDollVisual() {
     renderer.toneMappingExposure = 1.02; ground.visible = false; M.wallTop.color.set(DOLL_TOP); floorMat.color.set(DOLL_FLOOR);
   } else {
     winHeads(true); miniHeight(false); ground.visible = true; if (envFull) scene.environment = envFull;
-    dollG.visible = furn.length === 0;   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
+    dollG.visible = hasStage();   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
     if (dollG.visible && dollStageBuilt !== true) buildDollhouse();
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
     doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; if (o.userData.swing) o.visible = doorsOn_; });
@@ -2534,7 +2546,7 @@ function setDoll(on) {
   doll = on;
   if (on && mode !== 'ov') setMode('ov');
   syncDollVisual(); fitOverview();
-  if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: furn.length === 0 });
+  if (typeof mjT === 'function') mjT(on ? 'dollhouse_on' : 'dollhouse_off', { staged: hasStage() });
 }
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
@@ -3059,7 +3071,7 @@ function refreshL() {
   getL().forEach(L => {
     const li = document.createElement('li'); if (L.items === cur) li.className = 'cur';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.name;
-    const sz = document.createElement('span'); sz.className = 'sz'; let n = 0; try { n = JSON.parse(L.items).length; } catch (e) { } sz.textContent = `가구 ${n}개 · ${ymd(L.at)}`;
+    const sz = document.createElement('span'); sz.className = 'sz'; let n = 0; try { n = JSON.parse(L.items).filter(o => !o.bare).length; } catch (e) { } sz.textContent = `가구 ${n}개 · ${ymd(L.at)}`;
     const ld = document.createElement('button'); ld.className = 'go'; ld.type = 'button'; ld.textContent = '불러오기';
     ld.onclick = () => { const s = serF(); if (s !== L.items) { undoS.push(s); redoS = []; restoreF(L.items); } lMsg(`'${L.name}' 배치를 불러왔어요. 되돌리기로 전 배치로 돌아갈 수 있어요.`); refreshL(); };
     const ov = document.createElement('button'); ov.className = 'go'; ov.type = 'button'; ov.textContent = '덮어쓰기'; ov.title = '지금 배치로 바꿔 저장';
@@ -3357,7 +3369,7 @@ async function screenPhoto(onStep, real) {
     const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift(); photoBusy = false;
   }
 }
-let photoPose = null;   // '사진 저장'을 누른 순간의 시점. 고화질로 다시 찍을 때도 같은 자리에서 찍어요
+let photoPose = null;   // '사진 저장'을 누른 순간의 시점. 고화질 변환도 같은 자리에서 찍어요
 async function makeRasterPhoto(onStep, real) {
   while (photoBusy) await new Promise(r => setTimeout(r, 50));   // 앞서 그만둔 사진이 정리될 때까지
   photoStop = false;
@@ -3536,7 +3548,7 @@ async function shootPhoto() {
     + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">보고 있던 화면 그대로 찍어요. 이 기기 안에서만 만들어요.</p>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
     + '<button type="button" id="photoSave" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">이 사진 저장하기</button>'
-    + '<button type="button" id="photoPath" disabled style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">고화질로 다시 찍기 (최대 4분)</button>'
+    + '<button type="button" id="photoPath" disabled style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">고화질 변환</button>'
     + '<button type="button" id="photoClose" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
     + '</div></div>';
   document.body.appendChild(o); photoOverlay = o;
@@ -3545,22 +3557,22 @@ async function shootPhoto() {
   const show = photo => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     shown = photo; photoUrl = URL.createObjectURL(photo.blob); const img = el('#photoImg'); img.src = photoUrl; img.hidden = false; el('#photoWait').hidden = true;
-    save.disabled = false; status.textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? ` ${photo.passes}장을 합쳤어요.` : ''}`;
+    save.disabled = false; status.textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? ` ${photo.passes}장을 합쳤어요.` : ' 더 선명한 사진은 고화질 변환을 눌러 주세요 (최대 4분).'}`;
   };
   save.onclick = async () => { save.disabled = true; lMsg(await shareOrDownload(shown.blob, safeName(house.name) + (/jpeg/.test(shown.blob.type) ? '.jpg' : '.png'), house.name)); save.disabled = false; };
   // 오래 걸리는 사진: 먼저 찍은 사진은 그대로 보여 주고, 다 되면 바꿔 보여요. 다시 누르면 그만둬요
-  const MORE = '고화질로 다시 찍기 (최대 4분)';
+  const MORE = '고화질 변환';
   more.onclick = async () => {
     if (busy) { photoStop = true; more.disabled = true; return; }
     if (typeof mjT === 'function') mjT('save_photo_real');
     busy = true; more.textContent = '그만두기'; save.disabled = true; save.style.opacity = .45; let lock = null, stopped = false;
     try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }   // 찍는 동안 화면이 꺼지지 않게
-    status.textContent = '같은 구도로 더 크고 선명하게 찍어요. 이 화면을 켜 둔 채 기다려 주세요.';
+    status.textContent = '같은 구도로 더 크고 선명하게 바꿔요. 최대 4분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.';
     try {
-      const photo = await makeRasterPhoto(k => { if (photoOverlay === o) status.textContent = `고화질 사진을 찍는 중이에요… ${Math.round(k * 100)}% · 이 화면을 켜 둔 채 기다려 주세요.`; }, true);
+      const photo = await makeRasterPhoto(k => { if (photoOverlay === o) status.textContent = `고화질로 바꾸는 중이에요… ${Math.round(k * 100)}% · 이 화면을 켜 둔 채 기다려 주세요.`; }, true);
       if (photoOverlay !== o) return;
       if (photo.real) { show(photo); more.textContent = MORE; }
-      else { status.textContent = '이 기기에서는 고화질 사진을 끝까지 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
+      else { status.textContent = '이 기기에서는 고화질 변환을 끝까지 하지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
     } catch (e) {
       stopped = photoStop; if (!stopped) console.warn(e);
       if (photoOverlay === o) { status.textContent = stopped ? '그만뒀어요. 지금 보이는 사진은 저장할 수 있어요.' : '사진을 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
@@ -3778,12 +3790,14 @@ $('sendBtn').onclick = async () => {
   // 링크 하나에 집 구조와 지금 가구 배치를 담아요. 받은 사람은 링크만 누르면 바로 3D로 봐요
   const btn = $('sendBtn'); btn.disabled = true;
   try {
-    if (!window.CompressionStream) throw new Error('old');
-    const cur = serF(), L = getL().find(o => o.items === cur), payload = { v: 1, n: L ? L.name : '', f: JSON.parse(cur), fx: fxOff };
-    let url = location.origin + location.pathname;
-    if (localId || (shared && shared.h)) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; payload.h = h; }
-    else url += '?house=' + encodeURIComponent(base).replace(/%2F/g, '/');
-    url += '#d=' + await packLink(payload);
+    const cur = serF(), L = getL().find(o => o.items === cur), payload = {};
+    if (L) payload.n = L.name;
+    payload.f = JSON.parse(cur).map(o => o.bare ? o : { ...o, x: Math.round(o.x), y: Math.round(o.y), ang: Math.round(o.ang * 100) / 100 });   // 1mm보다 작은 자리는 링크만 길게 해요
+    if (fxOff.length) payload.fx = fxOff;
+    const mine = localId || (shared && shared.h);
+    if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; payload.h = h; }
+    const code = MirissokLink.pack(payload), reg = /^samples\/([\w/-]+)$/.exec(base);
+    const url = location.origin + location.pathname + (mine || reg ? '' : '?house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
     let done = false;
     if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }

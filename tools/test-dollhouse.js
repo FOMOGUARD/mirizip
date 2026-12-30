@@ -14,7 +14,7 @@ ok('빈 집 자동 예시 배치(소파/식탁/침대/트리/유모차)', ["onWa
 ok('예시 배치는 문 자리를 안 뒤에, 걸림 검사를 거쳐서', js.includes('if (!stageReady || kitWait) return;') && js.includes('if (blocked(f)) return false;'));
 ok('바닥판이 주석에 먹히지 않음', /^ground\.receiveShadow = true; scene\.add\(ground\);/m.test(js));
 ok('사진 찍는 동안 예전 색으로', (js.match(/photoLook\(true\);/g) || []).length === 2 && (js.match(/photoLook\(false\);/g) || []).length === 2);
-ok('가구 추가 시 예시 배치 자동 교체', js.includes('dollStageBuilt !== (furn.length === 0)'));
+ok('가구 추가 시 예시 배치 자동 교체', js.includes('dollStageBuilt !== stageKey()'));
 ok('소품(책/꽃병/과일/포트/머그)', ['dollBooks(t.x', 'dollVase(t.x', 'dollBowl(', '전기포트', '머그컵'].every(t => js.includes(t)));
 ok('주방 싱크/인덕션 디테일', js.includes('싱크볼 테두리') && js.includes('인덕션'));
 ok('실제 가구 저장과 분리(dollG)', js.includes('const dollG = new THREE.Group()') && !js.includes('furn.push(f); dollG'));
