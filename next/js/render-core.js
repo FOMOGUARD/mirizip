@@ -521,6 +521,8 @@ export function choosePhotoCamera(geo) {
   const furn = (geo.furniture || []).filter((f) => f && Number.isFinite(f.x) && Number.isFinite(f.y));
   const walls = (geo.walls || []).filter((r) => Array.isArray(r) && r.length >= 4);
   const windows = (geo.windows || []).filter((w) => w && Array.isArray(w.rect));
+  // 화보 구도(photo): 소파 자리를 주인공으로, 식탁 위로 카메라를 띄워 앞을 비우고 3:2로 찍어요
+  const ed = geo.style === 'photo', lounge = /^(sofa|lsofa|coffee|recliner|tvset|tv|bed)/;
   const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
   const toWorld = (x, y, h) => [(x - cx) / 1000, h, (y - cy) / 1000];
 
@@ -554,6 +556,7 @@ export function choosePhotoCamera(geo) {
     if (score > bestRoomScore) { bestRoomScore = score; focusRoom = r; focusFurn = list; }
   }
   let fx, fy;
+  if (ed && focusFurn.some((f) => lounge.test(f.type || ''))) focusFurn = focusFurn.filter((f) => lounge.test(f.type || ''));
   if (focusFurn.length) {
     let sw = 0; fx = 0; fy = 0;
     for (const f of focusFurn) { const w = furnWeight(f); fx += f.x * w; fy += f.y * w; sw += w; }
@@ -579,7 +582,7 @@ export function choosePhotoCamera(geo) {
   const blockers = [
     ...walls,
     ...windows.map((w) => w.rect),
-    ...furn.filter((f) => (f.h == null || f.h >= 25)).map(furnAabb),
+    ...furn.filter((f) => (f.h == null || f.h >= (ed ? 95 : 25))).map(furnAabb),
   ];
   const crossesWall = (x0, y0, x1, y1) => {
     const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(d / 110));
@@ -592,7 +595,7 @@ export function choosePhotoCamera(geo) {
     }
     return false;
   };
-  const tanH = Math.tan((52 * Math.PI) / 360) * (4 / 3); // 세로 화각 52도(왜곡 적게), 4:3 가로 반각
+  const fov = ed ? 47 : 52, asp = ed ? 3 / 2 : 4 / 3, tanH = Math.tan((fov * Math.PI) / 360) * asp; // 세로 화각 52도(왜곡 적게), 4:3 가로 반각
   const inFrame = (px, py, camX, camY, fwdX, fwdY) => {
     const rx = px - camX, ry = py - camY;
     const depth = rx * fwdX + ry * fwdY;
@@ -603,7 +606,7 @@ export function choosePhotoCamera(geo) {
     return 1 - Math.min(1, side / limit) * 0.45; // 가운데에 가까울수록 높게
   };
 
-  for (const pass of [{ clear: 210, dMin: 2100, dMax: 5600 }, { clear: 90, dMin: 1500, dMax: 7000 }]) {
+  for (const pass of [{ clear: 210, dMin: ed ? 1900 : 2100, dMax: 5600 }, { clear: 90, dMin: 1500, dMax: 7000 }]) {
     let best = null;
     for (let x = bx0 + 320; x <= bx1 - 320; x += 250) {
       for (let y = by0 + 320; y <= by1 - 320; y += 250) {
@@ -620,6 +623,7 @@ export function choosePhotoCamera(geo) {
         // 가구가 화면에 얼마나 들어오는지 (중심 방 가구 우대)
         let seen = 0, seenW = 0;
         for (const f of furn) {
+          if (ed && /^tv/.test(f.type || '')) { const dx = f.x - x, dy = f.y - y, a = (f.ang || 0) * Math.PI / 180, off = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)); if (dx * fwdX + dy * fwdY > 0 && Math.hypot(dx, dy) < 3200 && off < 1300) score -= (1300 - off) / 320; } // TV 옆면만 보이는 자리는 피해요
           const v = inFrame(f.x, f.y, x, y, fwdX, fwdY);
           if (!v) continue;
           // 벽 뒤에 가려진 가구는 보이는 게 아니에요 (옆방에서 문틈으로 찍는 구도 방지)
@@ -627,7 +631,8 @@ export function choosePhotoCamera(geo) {
           const w = furnWeight(f) * (focusFurn.includes(f) ? 1.5 : 0.7);
           seen += v * w; seenW += w;
           const fd = Math.hypot(f.x - x, f.y - y);
-          if (fd < 1150 && (f.h == null || f.h >= 60)) score -= 1.6; // 코앞 큰 가구가 화면을 막아요
+          if (ed && !lounge.test(f.type || '') && f.h >= 40) score -= Math.min(4.6, 7600 / fd) * v * (f.h >= 100 ? .8 : f.w * f.d > 6000 ? 1 : .35); // 식탁·의자·트리가 앞을 가리지 않게
+          else if (fd < (ed ? 1700 : 1150) && (f.h == null || f.h >= 60)) score -= 1.6; // 코앞 큰 가구가 화면을 막아요
           else if (fd < 2100 && f.h >= 110) score -= 2.4; // 트리·책장처럼 키 큰 것이 앞을 크게 가려요
         }
         score += seen * 1.35;
@@ -648,7 +653,7 @@ export function choosePhotoCamera(geo) {
           const ex = tx + -fwdY * sideSign * 1700, ey = ty + fwdX * sideSign * 1700;
           if (crossesWall(x, y, ex, ey)) score -= 1.15; // 화면 한쪽이 벽으로 막히는 구도 방지
         }
-        score -= Math.abs(dist - 3700) / 1050;              // 너무 가깝지도 멀지도 않게
+        score -= Math.abs(dist - (ed ? 3200 : 3700)) / 1050;              // 너무 가깝지도 멀지도 않게
         score += Math.abs(Math.sin(2 * Math.atan2(fwdY, fwdX))) * 0.85; // 대각선 구도
         score += Math.min(clear, 850) / 850 * 0.65;          // 벽·가구에 끼지 않게
         if (camRoom) {
@@ -660,11 +665,11 @@ export function choosePhotoCamera(geo) {
     }
     if (best) {
       return {
-        position: toWorld(best.x, best.y, 1.45),
-        target: toWorld(tx, ty, 1.0),
+        position: toWorld(best.x, best.y, ed ? 1.2 : 1.45),
+        target: toWorld(tx, ty, ed ? 0.78 : 1.0),
         focus: toWorld(fx, fy, 0),
-        fov: 52,
-        aspect: 4 / 3,
+        fov,
+        aspect: asp,
         room: focusRoom ? focusRoom.name : '',
         score: best.score,
       };
