@@ -402,9 +402,6 @@ def art(w, d, h, v):
 def bookstack():
     for k, (a, w, c) in enumerate(((0, .24, 0xe9e0d0), (.12, .22, 0xc98a6b), (-.06, .19, 0x8b9a72))): box(w, w * .72, .024, 0, 0, .026 * k, 'matte', c, r=.004, rot=('Z', a))
     lathe([(.03, 0), (.032, .003), (.032, .05), (.026, .05), (.026, .042)], .02, 0, .078, 'gloss', 0xf3ead9, 16); lathe([(.026, 0), (.02, .001)], .02, 0, .12, 'glow', 0xffe6bd, 12)
-def bowl():
-    lathe([(.05, 0), (.055, .006), (.11, .035), (.15, .07), (.145, .072), (.1, .035), (.05, .015)], 0, 0, 0, 'gloss', 0xf3ead9, 28)
-    for k, (x, y, z, c) in enumerate(((-.05, .02, .06, 0xa9bf5a), (.045, .04, .06, 0xbccb6a), (.01, -.055, .06, 0xe0a050), (.0, .015, .1, 0xa9bf5a))): ball(.037, x, y, z, 'gloss', c, 2, (1, 1, .92)); tube([(x, y, z + .03), (x + .004, y, z + .045)], .002, 'matte', 0x6b5138, 4)
 # ---------- 작은 소품 (주방·식탁·거실·책상·침실·욕실) ----------
 # 앞면은 -y, 벽은 +y 쪽. 여러 개가 한꺼번에 나오니 면 수를 아껴요
 WHT, CRM, SAGE, TERRA, WOOD2, BRASS = 0xf6f2ea, 0xeadfcb, 0x8fa07a, 0xc98a6b, 0xb98a5a, 0xc9a25c
@@ -494,8 +491,6 @@ def d_tea():
 # 거실·서랍장
 def l_tray():
     lathe([(.13, 0), (.14, .004), (.142, .018), (.136, .018), (.13, .008), (.004, .007)], 0, 0, 0, 'matte', SAGE, 36); cupp(-.045, .03, .008, WHT, a=2.2, tea=0x7a4a2a); lathe([(.034, 0), (.036, .004), (.036, .06), (.031, .06), (.031, .046), (.004, .046)], .055, .035, .008, 'gloss', CRM, 18); ball(.007, .055, .035, .064, 'glow', 0xffd9a0, 1, (.8, .8, 1.7)); [ball(.017, .02 + .032 * k, -.06 + .006 * (k % 2), .022, 'matte', (0xc9a070, 0xe0c49a, 0xb98a5a)[k], 1, (1, 1, .55)) for k in range(3)]
-def l_mag():   # 펼친 잡지 + 안경
-    for a in (-1, 1): sbox(.155, .22, .006, a * .078, 0, 0, 'matte', 0xf7f3ea, r=.002, rot=None); sbox(.12, .085, .0006, a * .078, .045, .006, 'matte', (0x9aab82, 0xd3a486)[a > 0], r=0); [sbox(.12, .006, .0006, a * .078, -.025 - .018 * k, .006, 'matte', 0xb9b2a4, r=0) for k in range(4)]
 def l_vase(): twigs(0, 0, 0, .34, .048, .15, 5, 0xf3ead9, (0x8fa58a, 0xa3b59a), 5)
 def l_dry(): twigs(0, 0, 0, .3, .042, .13, 5, TERRA, (0xe3c9a0, 0xd2b184), 9, .05, .009)
 def l_frame():
@@ -545,7 +540,7 @@ def t_towel(): [box(.24 - .008 * k, .17, .042, 0, 0, .043 * k, 'fab', c, r=.018,
 def t_bath(): pump(-.075, 0, 0, .03, .16, WHT, 0x9aab82); bottle(0, .004, 0, .029, .19, 0x8a4f24, 0x2f2d2a, 0xf4ecdc, .2); pump(.07, 0, 0, .027, .135, 0xd9c7a8)
 def t_roll(): [(lathe([(.05, 0), (.054, .004), (.054, .096), (.05, .1)], x, 0, 0, 'matte', 0xfbf9f4, 22), lathe([(.02, 0), (.018, .0008)], x, 0, .1, 'matte', 0x9a7f5e, 14)) for x in (-.06, .06)]
 PROPS = dict(kSink=k_sink, kHob=k_hob, kPot=k_pot, kPan=k_pan, kBoard=k_board, kOils=k_oils, kKettle=k_kettle, kMugs=k_mugs, kJars=k_jars, kTools=k_tools, kCoffee=k_coffee, kRice=k_rice, kRack=k_rack,
- dPlace=d_place, dApples=d_apples, dVase=d_vase, dCandle=d_candle, dTea=d_tea, lTray=l_tray, lMag=l_mag, lVase=l_vase, lDry=l_dry, lFrame=l_frame, lClock=l_clock, lPlant=l_plant, lTrail=l_trail, lDiff=l_diff, lArch=l_arch, lLamp=l_lamp, lRow=l_row,
+ dPlace=d_place, dApples=d_apples, dVase=d_vase, dCandle=d_candle, dTea=d_tea, lTray=l_tray, lVase=l_vase, lDry=l_dry, lFrame=l_frame, lClock=l_clock, lPlant=l_plant, lTrail=l_trail, lDiff=l_diff, lArch=l_arch, lLamp=l_lamp, lRow=l_row,
  wPens=w_pens, wNote=w_note, wLap=w_lap, bBook=b_book, bCup=b_cup, bJewel=b_jewel, bTissue=b_tissue, bMirror=b_mirror, bBunny=b_bunny, tAmber=t_amber, tCup=t_cup, tTowel=t_towel, tBath=t_bath, tRoll=t_roll)
 KIT = {   # 이름: (가로, 깊이, 높이 m, 만들기)
  'bed': (1.6, 2.1, .9, lambda w, d, h: bed(w, d, h)), 'bedS': (1.0, 2.05, .85, lambda w, d, h: bed(w, d, h, True, 0xf6f2ea, 0xb9c4a5, 0x9aab82)),
@@ -557,7 +552,7 @@ KIT = {   # 이름: (가로, 깊이, 높이 m, 만들기)
  'plant': (.55, .55, 1.15, ficus), 'xtree': (.75, .75, 1.4, xtree), 'stroller': (.55, .85, 1.02, stroller), 'tvset': (1.25, .24, .78, tvset),
  'fridge1': (.7, .75, 1.8, lambda w, d, h: fridge(w, d, h, 1)), 'fridge2': (.91, .93, 1.8, lambda w, d, h: fridge(w, d, h, 2)), 'fridge4': (.91, .93, 1.85, lambda w, d, h: fridge(w, d, h, 4)), 'washer': (.7, .8, 1.0, washer),
  'rug': (2.0, 1.4, .012, rug), 'artL': (.9, .04, .6, lambda w, d, h: art(w, d, h, 0)), 'artP': (.5, .04, .7, lambda w, d, h: art(w, d, h, 1)),
- 'flowers': (0, 0, 0, lambda *a: flowers(0, 0, 0)), 'books': (0, 0, 0, lambda *a: bookstack()), 'bowl': (0, 0, 0, lambda *a: bowl()) }
+ 'flowers': (0, 0, 0, lambda *a: flowers(0, 0, 0)), 'books': (0, 0, 0, lambda *a: bookstack()) }
 KIT.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in PROPS.items()})
 # ---------- 구석 그늘(AO)을 꼭짓점 색에 구워 내보내기 ----------
 def finish(name, w, d, h):

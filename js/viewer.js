@@ -1557,7 +1557,7 @@ function kitParse(ab) {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), b = 8 + n, out = {};
   const F = (src, k, sq) => { const a = new Float32Array(src.length); for (let i = 0; i < a.length; i++) { const v = src[i] * k; a[i] = sq ? v * v : v; } return a; };
   for (const name in head) out[name] = { n: name, d: head[name].d, parts: head[name].p.map(([role, nv, ni, s, oP, oN, oU, oC, oI]) => { const g = new THREE.BufferGeometry(), at = (k, a, c) => g.setAttribute(k, new THREE.BufferAttribute(a, c));
-    at('position', F(new Int16Array(ab, b + oP, nv * 3), s / 32767), 3); at('normal', F(new Int8Array(ab, b + oN, nv * 3), 1 / 127), 3); at('uv', F(new Int16Array(ab, b + oU, nv * 2), 1 / 4095), 2); at('color', F(new Uint8Array(ab, b + oC, nv * 3), 1 / 255, true), 3);
+    at('position', F(new Int16Array(ab, b + oP, nv * 3), s / 32767), 3); at('normal', F(new Int8Array(ab, b + oN, nv * 3), 1 / 127), 3); at('uv', oU < 0 ? new Float32Array(nv * 2) : F(new Int16Array(ab, b + oU, nv * 2), 1 / 4095), 2); at('color', F(new Uint8Array(ab, b + oC, nv * 3), 1 / 255, true), 3);
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(ab, b + oI, ni), 1)); return { role, g }; }) };
   return out;
 }
@@ -2237,7 +2237,7 @@ function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
 // 가구 위 소품은 가구에 붙어 있어 옮기거나 돌리거나 지우면 함께 움직여요. 위에 다른 물건(TV·스탠드)이 있으면 그 자리는 비워요.
 const propG = new THREE.Group(), decorG = new THREE.Group(); scene.add(propG); propG.add(decorG);   // propG: 싱크볼·인덕션, decorG: 주방·욕실 소품
 let propsOn = true; try { propsOn = localStorage.getItem('mj_props') !== '0'; } catch (e) { }
-const PROP_KIT = /^(books|bowl)$/, propSize = new Map();   // 사진용 정밀 모델이 있는 소품은 따로 두고, 나머지는 재질별로 한 덩어리로 합쳐요
+const PROP_KIT = /^books$/, propSize = new Map();   // 사진용 정밀 모델이 있는 소품은 따로 두고, 나머지는 재질별로 한 덩어리로 합쳐요
 const PROP_BASE = { dPlace: [.21, .15], dVase: .07, flowers: .062, lVase: .05, lDry: .045, kTools: .06, lDiff: .037, lTrail: .064, lPlant: .06, wPens: .04, tCup: .036 };   // 위가 퍼진 모양은 바닥 크기로 자리를 봐요
 function propHalf(n) {
   if (propSize.has(n)) return propSize.get(n); let [x, z] = [].concat(PROP_BASE[n] || 0, PROP_BASE[n] || 0).slice(0, 2);
@@ -2634,7 +2634,7 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  fetch('models/kit.bin?v=2').then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(ab => { KIT = kitParse(ab); furn.forEach(rebuildF); refreshF(); })
+  fetch('models/kit.bin?v=3').then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(ab => { KIT = kitParse(ab); furn.forEach(rebuildF); refreshF(); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
   if (doll && mode === 'ov') setTimeout(() => { syncDollVisual(); if (!touched) fitOverview(); }, 0);
