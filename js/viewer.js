@@ -970,13 +970,13 @@ function sizeLabels() {
 makeLabels();
 if (document.fonts) document.fonts.ready.then(makeLabels);
 
-// ---------- 3인칭 캐릭터: 키 161cm 한국인 성인 여성 (js/person.js, models/person.bin) ----------
+// ---------- 3인칭 캐릭터: 키 161cm 성인 여성 (js/person.js, models/person.bin) ----------
 const avatar = new THREE.Group(); let person = null, personAsk = false; const gait = {};
 avatar.visible = false; scene.add(avatar);
 function loadPerson() {   // 3인칭을 처음 켤 때 받아요. 못 받으면 같은 키의 단순한 모양으로 보여줘요
   if (personAsk) return; personAsk = true;
   const put = m => { person = m; avatar.add(m.group); };
-  fetch('models/person.bin?v=5').then(r => { if (!r.ok) throw new Error('person ' + r.status); return r.arrayBuffer(); }).then(ab => MirijipPerson.parse(THREE, ab)).then(put)
+  fetch('models/person.bin?v=1').then(r => { if (!r.ok) throw new Error('person ' + r.status); return r.arrayBuffer(); }).then(ab => put(MirijipPerson.parse(THREE, ab)))
     .catch(e => { console.warn('캐릭터 모델을 못 받아 단순한 모양으로 그려요', e); put(MirijipPerson.simple(THREE)); });
 }
 
