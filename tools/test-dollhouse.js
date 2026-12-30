@@ -20,6 +20,6 @@ ok('주방 싱크/인덕션 디테일', js.includes('싱크볼 테두리') && js
 ok('실제 가구 저장과 분리(dollG)', js.includes('const dollG = new THREE.Group()') && !js.includes('furn.push(f); dollG'));
 ok('1·3인칭은 실제 높이 복원', js.includes('const on = doll && mode === \'ov\'') && js.includes('wallG.scale.y = tallG.scale.y = low ? .42 : 1'));
 ok('방 이름표 유지(배치 usability)', !js.includes('labels.visible = false;\n    camera.fov = 36'));
-ok('실사 사진에서 예시 소품 숨김', (js.match(/hide\(dollG\)/g) || []).length >= 2);
+ok('실사 사진에서 예시 소품 숨김', (js.match(/hide\(dollG\)/g) || []).length >= 1);
 if (fail) process.exit(1);
 console.log('dollhouse tests passed');

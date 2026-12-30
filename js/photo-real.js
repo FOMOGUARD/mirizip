@@ -67,10 +67,8 @@
       T = { boucle, linen, knit, leaf, leafN, oak, white: T.white || new THREE.CanvasTexture(c) }; this.got = {}; for (const n of names) this.got[n] = await kits[n]; return true;
     },
     // 바꿔 끼우기. 돌려주는 함수를 부르면 원래대로 돌아가요. glow(v)는 커튼·전등이 빛나는 정도예요
-    swap(roots, panels, eye) {
+    swap(roots, panels) {
       const core = new THREE.CylinderGeometry(.5, .5, 1, 40), coreM = new THREE.MeshStandardMaterial({ side: THREE.BackSide }), undo = [], glow = { phGlow: { value: 0 } }, lit = new Set();
-      // 사진작가처럼 렌즈 코앞의 꽃병·그릇·책은 잠시 치워요
-      if (eye) groupsOf(roots).forEach(g => { if (g.userData.kits.every(q => /^(flowers|bowl|books)$/.test(q.n)) && g.getWorldPosition(new THREE.Vector3()).distanceTo(eye) < 1.9) { g.visible = false; undo.push(() => { g.visible = true; }); } });
       groupsOf(roots).forEach(g => g.userData.kits.forEach(q => { const k = this.got && this.got[q.n]; if (!k) return; const h = new THREE.Group();
         k.parts.forEach(({ role, g: geo }) => { const tr = /^T/.test(role), m = new THREE.Mesh(geo, material(role, tr ? (role === 'Trug' ? q.tint.rug : /^Tw|^Tfr/.test(role) ? q.tint.wood : q.tint.main) : null)); m.scale.set(q.sx, q.sy, q.sz); m.position.y = q.y; m.castShadow = role !== 'glow' && role !== 'Trug'; m.receiveShadow = true; if (m.material.userData.glow) lit.add(m.material); h.add(m); });
         // 속이 빈 탁자 다리 안에 그림자용 심을 넣어, 다리 끝과 바닥 사이로 빛이 새지 않게 해요 (사진에는 안 보여요)
