@@ -19,10 +19,57 @@ const MirijipStore = (() => {
     });
   }
   return {
-    save: rec => tx('readwrite', s => { s.put(rec); return rec.id; }),
+    // 자리가 모자랄 때 브라우저가 알아서 비우지 않게 부탁해요 (파이어폭스는 허락을 묻는 창이 떠서 빼요)
+    save: rec => { try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => { }); } catch (e) { } return tx('readwrite', s => { s.put(rec); return rec.id; }); },
     get: id => tx('readonly', s => s.get(id)),
     list: () => tx('readonly', s => s.getAll()),
     remove: id => tx('readwrite', s => s.delete(id)),
     newId: () => 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   };
+})();
+
+// ---------- 내 집 파일 (.mirijip.json): 가입 없이 보관하고 다른 기기에서 이어서 꾸미기 ----------
+// 집 구조, 바닥 그림, 지금 배치, 저장한 배치를 파일 하나에 담아요. 파일은 이용자 기기에만 만들어지고 서버로 보내지 않아요.
+const MirijipFile = (() => {
+  const KEYS = { furn: 'mirijip-furn:', layouts: 'mirijip-layouts:', fx: 'mirijip-fxoff:' };
+  const read = (k, id) => { try { return localStorage.getItem(KEYS[k] + id); } catch (e) { return null; } };
+  const list = t => { try { const a = JSON.parse(t || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const dataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+  // key: 배치가 저장된 이름(집 번호나 예시 집 주소). current를 주면 저장된 값 대신 써요
+  async function make({ house, image, key, current, fxOff }) {
+    if (!/^image\//.test(image.type)) image = new Blob([image], { type: 'image/jpeg' });
+    const p = { mirijip: 1, saved: Date.now(), house, image: await dataUrl(image), layouts: list(read('layouts', key)), fxOff: fxOff || list(read('fx', key)) };
+    const cur = current != null ? current : read('furn', key); if (cur != null) p.current = cur;
+    return new Blob([JSON.stringify(p)], { type: 'application/json' });
+  }
+  // 파일 이름: 어느 기기에서도 깨지지 않게 영문·숫자만 써요 (예: mirissok-55A-1230-1500.mirijip.json)
+  function name(t) { const d = new Date(), z = n => String(n).padStart(2, '0'); return 'mirissok-' + (String(t || '').replace(/[^A-Za-z0-9]+/g, '').slice(0, 20) || 'house') + '-' + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.mirijip.json'; }
+  // 휴대폰은 보내기 창(파일에 저장·카카오톡 등), 안 되면 내려받기. 취소하면 빈 글을 돌려줘요
+  async function send(blob, fname) {
+    const f = new File([blob], fname, { type: blob.type });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); return '파일을 보냈어요.'; } catch (e) { if (e.name === 'AbortError') return ''; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000); return `'${fname}' 파일을 내려받았어요.`;
+  }
+  // 파일을 읽어 이 브라우저에 새 집으로 저장하고 집 번호를 돌려줘요 (이미 있는 집은 건드리지 않아요)
+  async function open(file) {
+    if (file.size > 60e6) throw new Error('bad');
+    let p; try { p = JSON.parse(await file.text()); } catch (e) { throw new Error('bad'); }
+    if (!p || p.mirijip !== 1 || !p.house || !Array.isArray(p.house.walls) || !p.house.floor || !/^data:image\//.test(p.image || '')) throw new Error('bad');
+    const image = await (await fetch(p.image)).blob(), id = MirijipStore.newId(), house = p.house;
+    house.name = String(house.name || '받은 집').slice(0, 60);
+    const layouts = (Array.isArray(p.layouts) ? p.layouts : []).filter(L => L && typeof L.items === 'string').map((L, i) => ({ id: String(L.id || Date.now() + i), name: String(L.name || '배치').slice(0, 30), at: +L.at || Date.now(), items: L.items }));
+    try {
+      await MirijipStore.save({ id, created: Date.now(), house, image, received: true });
+      localStorage.setItem(KEYS.layouts + id, JSON.stringify(layouts));
+      if (typeof p.current === 'string') localStorage.setItem(KEYS.furn + id, p.current);
+      if (Array.isArray(p.fxOff)) localStorage.setItem(KEYS.fx + id, JSON.stringify(p.fxOff.filter(n => Number.isInteger(n))));
+    } catch (e) { await forget(id).catch(() => { }); throw new Error('full'); }
+    return id;
+  }
+  // 집을 지울 때 그 집의 배치도 함께 지워요
+  async function forget(id) { await MirijipStore.remove(id); [...Object.values(KEYS), 'mirijip-dimok:'].forEach(k => { try { localStorage.removeItem(k + id); } catch (e) { } }); }
+  return { make, name, send, open, forget };
 })();

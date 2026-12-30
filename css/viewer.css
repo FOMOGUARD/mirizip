@@ -68,7 +68,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .sheet.drag{transition:none}
 .sheet>*{flex:none}
 .grip{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 -14px;padding:7px 0 3px;border:0;background:var(--bg);color:var(--mute);font:inherit;font-size:12px;cursor:pointer;touch-action:none;min-height:18px}
-.grip i{width:40px;height:5px;border-radius:3px;background:var(--line)}
+.grip i{width:40px;height:5px;border-radius:3px;background:var(--mute)}
 .grip span:empty{display:none}
 .shead{display:flex;align-items:baseline;gap:8px;padding:0 0 6px}
 .sheet h1{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
@@ -110,7 +110,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 #rooms td.n:empty::after{content:'–';color:var(--mute)}
 .sheet.open[data-tab=info] .pkarea{display:none}
 /* 처음 한 번 보여주는 3D 조작 안내(한 줄) */
-.mhint{position:absolute;left:50%;top:62px;transform:translateX(-50%);max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgb(20 24 32/.82);color:#fff;font-size:12.5px;padding:7px 12px;border-radius:999px;z-index:4;pointer-events:none;transition:opacity .4s}
+.mhint{position:absolute;left:50%;top:62px;transform:translateX(-50%);max-width:calc(100% - 24px);box-sizing:border-box;width:max-content;white-space:pre-line;text-align:center;line-height:1.5;word-break:keep-all;background:rgb(20 24 32/.82);color:#fff;font-size:12.5px;padding:7px 12px;border-radius:14px;z-index:4;pointer-events:none;transition:opacity .4s}
 .mhint.off{opacity:0}
 }
 @media(max-width:760px) and (min-height:501px){
@@ -337,6 +337,12 @@ details.fold[open]>summary{margin-bottom:4px}
 .fhead .go{white-space:nowrap}
 .vtoast{position:absolute;left:50%;bottom:104px;width:max-content;transform:translateX(-50%);z-index:4;max-width:calc(100% - 24px);box-sizing:border-box;padding:10px 16px;border-radius:14px;background:rgb(27 30 36/.92);color:#fff;font-size:14px;font-weight:600;text-align:center;word-break:keep-all;pointer-events:none}
 .vtoast[hidden]{display:none}
+.vtoast.act{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;text-align:left}
+.vtoast.act[hidden]{display:none}
+.vtoast button{flex-shrink:0;font:inherit;font-weight:700;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#1b1e24;cursor:pointer}
+/* 가구를 고르면 도구 상자와 겹치지 않게 치수 안내를 잠깐 숨겨요 */
+.view:has(.ftool:not([hidden])) .dimbar{display:none}
+.lay h3.keeph{margin-top:22px}
 @media(max-width:760px),(max-height:500px){.vtoast{bottom:20px}}
 /* '!' 확인할 곳 (js/check.js) */
 .chkpins{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}

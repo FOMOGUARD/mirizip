@@ -172,6 +172,7 @@ const MirijipMeasure = (() => {
       mem.forEach(f => { f.group = g.id; }); groups.push(g);
     });
     out.forEach(f => {
+      if (f.inside != null) f.measured = null;   // 표 한 줄에 '포함'된 방은 따로 잰 값이 없어요 (이어진 전체를 이 방 넓이로 보지 않게)
       f.areaM2 = f.table != null ? f.table : f.group == null ? f.measured : null;
       f.areaSrc = f.table != null ? 'table' : f.areaM2 != null ? 'measured' : null;
       // 넓이를 못 냈을 때 이유 (쉬운 말)
@@ -279,6 +280,27 @@ const MirijipMeasure = (() => {
     const v = sums.find(x => x > 0 && x < exclusiveM2 && Math.abs(x - exclusiveM2) > .1);
     return v || 0;
   }
-  return { measure, cleanWalls, solids, spanAt, roomSpan, facts, roomIssues, ROOM_RULES, areaScaleMmPerPx, serviceFromSums };
+  // 표 한 줄에 묶인 공간(예: '거실/주방/식당/복도 22.48')을 3D의 이어진 공간에 이어 붙여요.
+  // 이어진 방 이름이 모두 그 줄에 들어 있을 때만 해요(현관·침실 등이 섞여 이어지면 넓이를 나눌 수 없으니 넓이는 건드리지 않고 점선 값만 써요).
+  // 확장으로 늘어난 넓이 = 3D 벽으로 잰 넓이(공고 규칙) − 표의 확장 전 면적. 점선이 하나도 안 잡힌 집은 더하지 않아요.
+  function joinTableRow(house, table, ms) {
+    const rooms = house.rooms || [], tok = n => String(n).split(/[\/·,\s]+/).filter(Boolean);
+    const lead = i => ms[i] && ms[i].sharedWith != null ? ms[i].sharedWith : i;
+    for (const [k, v] of Object.entries(table || {})) {
+      const T = tok(k); if (T.length < 2 || !T.includes('거실') || rooms.some(r => r.areaM2 === v && r.src === 'pdf')) continue;
+      const mem = rooms.map((r, i) => i).filter(i => ms[i] && rooms[i].src !== 'pdf' && tok(rooms[i].name).every(w => T.includes(w)));
+      const L = mem.find(i => tok(rooms[i].name).includes('거실')); if (L == null) continue;
+      if (mem.some(i => lead(i) !== lead(L))) continue;   // 주방이 벽으로 나뉜 집은 한 줄로 합칠 수 없어요
+      const drawn = mem.reduce((a, i) => a + (rooms[i].extM2 || 0), 0), pure = rooms.every((r, i) => !ms[i] || lead(i) !== lead(L) || mem.includes(i));
+      const e = pure ? (ms[lead(L)].legalM2 || 0) - v : 0;
+      if (pure && e < -v * .1) continue;   // 표보다 뚜렷이 작으면 다른 공간이에요
+      const ext = !drawn ? 0 : e > .2 && e < v * .7 ? e : drawn, r = rooms[L];
+      mem.forEach(i => { rooms[i].areaM2 = null; rooms[i].extM2 = null; });
+      r.areaM2 = v; r.src = 'pdf'; r.areaName = T.join('·'); r.extM2 = ext > .3 ? Math.round(ext * 100) / 100 : null;
+      return r;
+    }
+    return null;
+  }
+  return { measure, joinTableRow, cleanWalls, solids, spanAt, roomSpan, facts, roomIssues, ROOM_RULES, areaScaleMmPerPx, serviceFromSums };
 })();
 if (typeof module !== 'undefined') module.exports = MirijipMeasure;

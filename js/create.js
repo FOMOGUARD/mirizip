@@ -45,8 +45,16 @@ const drop = $('drop'), msg1 = $('s1msg');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); });
-$('file').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
-$('file2').addEventListener('change', e => { if (e.target.files[0]) load(e.target.files[0]); });
+for (const id of ['file', 'file2']) $(id).addEventListener('change', e => { const f = e.target.files[0]; if (f) load(f); e.target.value = ''; });   // 비워 둬야 같은 파일을 다시 골라도 읽어요
+// 읽기 도구가 내는 영어 오류를 이용자가 할 일로 바꿔요
+function fileError(e, isPdf, size) {
+  const t = (e && e.message) || '';
+  if (/[가-힣]/.test(t)) return t;
+  if (!size) return '빈 파일이에요. 파일을 다시 받아서 올려 주세요.';
+  if (e && e.name === 'PasswordException') return '비밀번호가 걸린 PDF예요. 비밀번호를 풀어서 다시 저장하거나, 평면도 화면을 캡처해서 올려 주세요.';
+  if (isPdf) return 'PDF를 열지 못했어요. 파일이 망가졌을 수 있으니 다시 받거나, 평면도 화면을 캡처해서 올려 주세요.';
+  return '이 이미지를 열지 못했어요. JPG나 PNG로 저장하거나, 평면도 화면을 캡처해서 올려 주세요.';
+}
 
 async function load(file) {
   if (typeof mjT === 'function') mjT('upload_plan', { kind: /pdf/i.test(file.type) ? 'pdf' : 'image' });
@@ -116,7 +124,7 @@ async function load(file) {
       S.typeHint = '';
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
-  } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.';
+  } catch (e) { console.warn(e); msg1.className = 'msg bad'; msg1.textContent = fileError(e, isPdf, file.size);
     if (/불러오지 못했어요/.test(msg1.textContent)) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin-top:10px;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid currentColor;background:none;color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); msg1.appendChild(b); } }
 }
 // 썸네일 아래 쪽 번호 옆에 주택형 표시(읽은 게 확실할 때만)
@@ -652,6 +660,7 @@ function buildHouse(meta) {
   // 점선만 보고 깊이를 짐작하는 것보다 정확해서, 둘이 크게 다르지 않으면 이 값을 써요.
   try {
     ms = MirijipMeasure.measure(house);
+    if (S.table) MirijipMeasure.joinTableRow(house, S.table.rooms, ms);
     house.rooms.forEach((r, i) => {
       const m = ms[i]; if (!m || !m.legalM2 || r.src !== 'pdf' || !r.areaM2 || !r.extM2 || m.shared || m.sharedWith != null) return;
       const e = m.legalM2 - r.areaM2;

@@ -64,7 +64,7 @@ if (house.exclusiveAreaM2) {
   $('pkArea').textContent = house.exclusiveAreaM2.toFixed(2) + '㎡ · 약 ' + (house.exclusiveAreaM2 * 0.3025).toFixed(1) + '평';
 }
 { const c = params.get('c'); if (c && /^[\w-]+$/.test(c)) document.querySelector('.home').href = './?c=' + c + '#find'; }   // 단지에서 왔으면 처음으로 = 그 단지 목록
-$('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요.' : '');
+$('note').textContent = (house.note || '') + ' 천장 높이는 ' + house.ceilingM + 'm로 잡았어요.' + (localId ? ' 이 집은 지금 쓰는 브라우저에만 저장돼 있어요. 저장 메뉴의 [내 집 파일로 보관]으로 파일을 남겨 두면 다른 기기에서도 열 수 있어요.' : '');
 const rooms = house.rooms || [];
 // 실별면적 표는 발코니 확장 전 면적이라, 점선 바깥 확장 부분(extM2)을 더해 지금 3D와 같은 '확장 후' 면적을 보여줘요
 const extSum = Math.round(rooms.reduce((a, r) => a + (r.areaM2 && r.extM2 ? r.extM2 : 0), 0) * 100) / 100;
@@ -1215,7 +1215,7 @@ $('sTabs').addEventListener('click', e => {
   if (sheet.classList.contains('open') && sTab === b.dataset.t) sheetSet(false); else { sheetTab(b.dataset.t); sheetSet(true); if (typeof mjT === 'function') mjT('sheet_tab', { tab: b.dataset.t }); }
 });
 function sheetSet(open) {
-  sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open);
+  sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open); grip.setAttribute('aria-label', open ? '3D 크게 보기' : '메뉴 펼치기');
   $('gripTxt').textContent = open ? '▼ 3D 크게 보기' : ''; if (!open) sBody.scrollTop = 0;
   viewShift();
 }
@@ -1254,7 +1254,7 @@ if (MOB.matches) try {
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
       const mh = document.createElement('div'); mh.className = 'mhint'; mh.setAttribute('role', 'status');
-      mh.textContent = '한 손가락 밀어 이동 · 가구는 탭해 고르고 천천히 끌거나 길게 눌러 옮기기 · 두 손가락 비틀어 돌리기';
+      mh.textContent = '한 손가락으로 밀어 이동, 두 손가락으로 돌리기\n가구는 톡 눌러 고르고, 길게 눌러 옮기기';
       view.appendChild(mh);
       const off = () => { mh.classList.add('off'); setTimeout(() => mh.remove(), 500); view.removeEventListener('pointerdown', off); };
       setTimeout(off, 7000); view.addEventListener('pointerdown', off);
@@ -2152,7 +2152,12 @@ $('fForm').addEventListener('submit', e => {
   if (editing && editing.lock) { endEdit(); return; }
   if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
   const [x, y] = spawnPoint(), tmp = Object.assign({ ang: 0 }, data, { x: Math.round(x), y: Math.round(y) });
-  freeSpot(tmp, x, y); addF(Object.assign(data, { x: tmp.x, y: tmp.y }));
+  const ex = hasStage() && stageAll.items.length ? stageAll : null;   // 첫 가구를 놓으면 예시 가구가 치워져요. 같이 두고 싶으면 한 번에 되살려요
+  freeSpot(tmp, x, y); const put = addF(Object.assign(data, { x: tmp.x, y: tmp.y }));
+  if (ex) toast('예시 가구는 치웠어요', { label: '예시도 같이 두기', go: () => {
+    if (!furn.includes(put) || bare) return;   // 그사이 지웠거나 전체를 비웠으면 그만둬요
+    adoptStage(null, ex, put); saveF(); toast('겹치는 것만 빼고 예시 가구를 함께 놓았어요');
+  } });
   sheetClose();   // 휴대폰: 놓은 가구가 바로 보이게 시트를 내려요
   fName.value = '';
   // 입력칸에 글자 커서가 남아 있으면 W·A·S·D·방향키가 칸으로 들어가 사람이 안 움직여요 → 놓은 뒤 커서를 빼요
@@ -2170,9 +2175,11 @@ $('fClear').onclick = () => {
   if (typeof mjT === 'function') mjT(clear ? 'furniture_clear' : 'stage_restore');
 };
 let toastT = 0;
-function toast(t) {   // 3D 화면 아래쪽에 잠깐 뜨는 한 줄
+function toast(t, act) {   // 3D 화면 아래쪽에 잠깐 뜨는 한 줄
   let el = $('vToast'); if (!el) { el = document.createElement('div'); el.id = 'vToast'; el.className = 'vtoast'; el.setAttribute('role', 'status'); view.appendChild(el); }
-  el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4500);
+  el.textContent = t; el.classList.toggle('act', !!act);
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act.label; b.onclick = () => { el.hidden = true; act.go(); }; el.appendChild(b); }
+  el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, act ? 9000 : 4500);
 }
 $('fDel').onclick = () => { if (selF) delF(selF); };
 // 복사: 원본 옆(오른쪽·왼쪽·앞·뒤 순서)에 원본과 떨어뜨려 놓아요. 맞닿아 하나처럼 보이지 않게
@@ -2210,7 +2217,8 @@ function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; 
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
-try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
+try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; bare = saved.some(d => d && d.bare);   // 먼저 정해야 놓는 동안 저장될 때 빠지지 않아요
+  (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
 // ---------- 미니어처 집 보기 (프로토타입) ----------
@@ -2256,8 +2264,9 @@ function addDeco(g, f) {
 }
 // 예시 가구를 내 가구로 바꿔요: 보이는 모습 그대로 옮기고, 시점을 돌리다 눌리지 않게 모두 고정해 둬요. 고른 예시(src)에 해당하는 가구를 돌려줘요
 let stageAll = { items: [], deco: [] }; const stageG = new WeakMap();   // stageG: 예시 가구 → 화면에 그린 모양
-function adoptStage(src) {
-  const { items, deco } = stageAll, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lock: true, lift: f.lift, ex: 1 }));
+// all: 옮길 예시 묶음, mine: 이미 놓은 내 가구(이것과 겹치는 예시는 빼요)
+function adoptStage(src, all = stageAll, mine = null) {
+  const { items, deco } = all, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lock: true, lift: f.lift, ex: 1 }));
   const under = (x, y, y0) => out.find(o => !o.lift && !art(o) && Math.abs(o.h / 100 - y0) < .1 && insideF(o, x, y));   // 이 높이에서 밑을 받치는 가구
   let n = 0; const tie = (o, p) => { p.key = p.key || 'k' + ++n; o.on = p.key; };
   out.forEach(o => {
@@ -2268,6 +2277,8 @@ function adoptStage(src) {
     (p.deco = p.deco || []).push([k, Math.round(dx * Math.cos(t) - dy * Math.sin(t)), Math.round(dx * Math.sin(t) + dy * Math.cos(t)), y0, +((ry || 0) - t).toFixed(3)]); });
   bare = true;   // 이제 내 가구라서, 하나씩 다 지워도 예시가 다시 나타나지 않아요
   // 하나씩 addF로 넣으면 그때마다 다시 그리고 저장하니 한 번에 넣어요
+  if (mine) { const hit = out.filter(o => clash(o, mine) && (samples(o).some(([x, y]) => insideF(mine, x, y)) || samples(mine).some(([x, y]) => insideF(o, x, y))));
+    const gone = new Set(hit); out.forEach(o => { if (o.on && hit.some(h => h.key === o.on)) gone.add(o); }); for (let i = out.length; i--;) if (gone.has(out[i])) out.splice(i, 1); }
   out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
   out.filter(o => o.type === 'rug').forEach(o => { let n = 0; while (conflicts(o).length && n++ < 12) { if (o.w >= o.d) o.w -= 10; else o.d -= 10; } if (n) rebuildF(o); });
@@ -3098,7 +3109,7 @@ $('lForm').addEventListener('submit', e => {
   if (typeof mjT === 'function') mjT('layout_save', { n: furn.length });
   const a = getL(), name = $('lName').value.trim() || ('배치 ' + (a.length + 1));
   a.push({ id: Date.now().toString(36), name, at: Date.now(), items: serF() });
-  if (putL(a)) { lMsg(`'${name}'(으)로 저장했어요.`); $('lName').value = ''; }
+  if (putL(a)) { lMsg(`'${name}'(으)로 저장했어요. 기기를 바꿔도 남기려면 '내 집 파일로 보관'도 눌러 두세요.`); $('lName').value = ''; }
   refreshL();
 });
 refreshL();
@@ -3795,6 +3806,18 @@ async function openPathtrace() {
 }
 $('shotBtn').onclick = openPhoto;
 
+// 내 집 파일로 보관: 집·바닥 그림·지금 배치·저장한 배치를 파일 하나로 (js/store.js MirijipFile). 첫 화면 '보관한 파일 열기'로 다시 열어요
+$('keepBtn').onclick = async () => {
+  const btn = $('keepBtn'), msg = $('keepMsg'); btn.disabled = true; msg.textContent = '파일을 만드는 중이에요…';
+  if (typeof mjT === 'function') mjT('house_keep', { n: furn.length });
+  try {
+    const image = await (await fetch(floorUrl)).blob(), h = JSON.parse(JSON.stringify(house0));
+    const t = await MirijipFile.send(await MirijipFile.make({ house: h, image, key: KEY, current: serF(), fxOff }), MirijipFile.name(house.name));
+    msg.textContent = t && t + ' 드라이브나 카카오톡 나에게 보내기에 넣어 두면 다른 기기에서도 열 수 있어요.';
+  } catch (e) { console.warn(e); msg.textContent = '파일을 만들지 못했어요. 크롬이나 사파리에서 다시 해 주세요.'; }
+  btn.disabled = false;
+};
+
 $('sendBtn').onclick = async () => {
   if (typeof mjT === 'function') mjT('share_link', { n: furn.length });
   // 링크 하나에 집 구조와 지금 가구 배치를 담아요. 받은 사람은 링크만 누르면 바로 3D로 봐요
@@ -3806,14 +3829,19 @@ $('sendBtn').onclick = async () => {
     if (fxOff.length) payload.fx = fxOff;
     const mine = localId || (shared && shared.h);
     if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; delete h.check; delete h.guessArea; h.rooms.forEach(r => delete r.check); payload.h = h; }
-    const code = MirissokLink.pack(payload), reg = /^samples\/([\w/-]+)$/.exec(base);
+    // 소수점이 긴 숫자(0.7400000000000001 같은 높이)는 링크에 담을 수 없어서 셋째 자리까지만 남겨요
+    const code = MirissokLink.pack(JSON.parse(JSON.stringify(payload), (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)), reg = /^samples\/([\w/-]+)$/.exec(base);
     // ?s=는 링크마다 다른 짧은 표시예요(집 정보 아님). 주소가 달라야 저장된 예전 화면이나 보던 집이 남지 않고 새로 열려요
     const url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
+    const out = $('linkOut'); out.value = url; out.hidden = false;   // 복사가 막혀도 링크는 늘 보여줘요
     let done = false;
     if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
-    if (!done) { await navigator.clipboard.writeText(url); }
+    if (!done) {
+      // 카카오톡 안 브라우저처럼 복사가 막힌 곳: 예전 방식으로 한 번 더 해보고, 그래도 안 되면 직접 복사하게 안내해요
+      let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { out.focus(); out.select(); out.setSelectionRange(0, url.length); try { ok = document.execCommand('copy'); } catch (e2) { } }
+      if (!ok) { lMsg('이 브라우저에서는 자동 복사가 막혀 있어요. 위 칸의 링크를 길게 눌러 (컴퓨터는 Ctrl+C) 복사한 뒤 붙여넣어 보내세요.'); btn.disabled = false; return; }
+    }
     lMsg((done ? '보내기 창을 열었어요.' : kakaoOn ? '링크를 복사했어요. 카카오톡 대화방이나 문자에 붙여넣어 보내세요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
-    $('linkOut').value = url; $('linkOut').hidden = false;
   } catch (e) { lMsg('링크를 만들지 못했어요. 최신 크롬·사파리에서 다시 해 주세요.'); }
   btn.disabled = false;
 };
@@ -3934,6 +3962,6 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } } else step(dt);
   if (!renderOverlay) { sizeLabels(); placeTool(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
-})();
 
 addEventListener('pagehide', () => { const f = photoFlag(); if (f.run) photoFlag({ step: f.step || 0 }); });   // 스스로 나간 건 고장으로 세지 않아요
+})();
