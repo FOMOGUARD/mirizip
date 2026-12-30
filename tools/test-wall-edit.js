@@ -1,5 +1,6 @@
 // 벽·창문 바로 고치기 시험 (js/wall-edit.js)
 // 계산: node tools/test-wall-edit.js [집 데이터.json ...]
+// 화면 시험은 PC·휴대폰 각각 2분쯤 걸려요. 다른 화면 시험과 같이 돌리지 마세요
 // 화면(ONLY=phone 또는 pc로 하나만): NODE_PATH=$(npm root -g) THREE_DIR=<three@0.147.0> node tools/test-wall-edit.js  (SHOT=폴더면 그림)
 const fs = require('fs'), path = require('path'), W = require('../js/wall-edit.js'), M = require('../js/measure.js');
 const ROOT = path.join(__dirname, '..'), cp = o => JSON.parse(JSON.stringify(o)); let bad = 0, n = 0;
@@ -42,7 +43,7 @@ async function screen() {
   for (const phone of [true, false].filter(v => !process.env.ONLY || (process.env.ONLY === 'phone') === v)) {
     const tag = phone ? '휴대폰 ' : 'PC ', ctx = await b.newContext(phone ? { viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 800 } }), p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.route(/^https:/, r => { const m = r.request().url().match(/three@0\.147\.0\/([^?]*)/); return m ? r.fulfill({ path: path.join(T3, m[1]), contentType: 'text/javascript' }) : r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); });
-    await p.route(/js\/viewer\.js/, r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(ROOT + '/js/viewer.js', 'utf8').replace('(function tick() {', `window.__d={ready:()=>dollReady,house:()=>house0,facts:()=>FACTS,furn:()=>furn.length,cam:()=>camera.position.toArray().concat(orbit.target.toArray()),scr:(X,Y)=>{const v=new THREE.Vector3(wx(X),H*wallG.scale.y,wz(Y)).project(camera),r=cv.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]},top:(X,Y)=>{const q=__d.scr(X,Y),h=wallHit({clientX:q[0],clientY:q[1]}),l=h&&MirijipWalls.lineAt(house0,h.point.x*1000+CX,h.point.z*1000+CY,h.hz);return document.elementFromPoint(...q)===cv&&l&&l.sel}};\n(function tick() {`) }));
+    await p.route(/js\/viewer\.js/, r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(ROOT + '/js/viewer.js', 'utf8').replace('(function tick() {', `window.__d={mode:()=>mode,eye:() => { const r = cv.getBoundingClientRect(); for (let y = .35; y < .7; y += .05) for (let x = .2; x < .85; x += .05) { const e = { clientX: r.left + r.width * x, clientY: r.top + r.height * y }, h = wallHit(e), l = h && MirijipWalls.lineAt(house0, h.point.x * 1000 + CX, h.point.z * 1000 + CY, h.hz); if (l && l.sel[1] - l.sel[0] > 900 && document.elementFromPoint(e.clientX, e.clientY) === cv && !(furn.length || fxHit(e))) return [e.clientX, e.clientY]; } return null; },ready:()=>dollReady,house:()=>house0,facts:()=>FACTS,furn:()=>furn.length,cam:()=>camera.position.toArray().concat(orbit.target.toArray()),scr:(X,Y)=>{const v=new THREE.Vector3(wx(X),H*wallG.scale.y,wz(Y)).project(camera),r=cv.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]},top:(X,Y)=>{const q=__d.scr(X,Y),h=wallHit({clientX:q[0],clientY:q[1]}),l=h&&MirijipWalls.lineAt(house0,h.point.x*1000+CX,h.point.z*1000+CY,h.hz);return document.elementFromPoint(...q)===cv&&l&&l.sel}};\n(function tick() {`) }));
     const ready = async () => { await p.waitForFunction(() => window.__d && __d.ready(), null, { timeout: 60000 }); await p.waitForTimeout(900); }, E = (f, a) => p.evaluate(f, a), tapS = s => phone ? p.locator(s).tap() : p.locator(s).click(), shot = k => SHOT && p.screenshot({ path: `${SHOT}/wall-${phone ? 'phone' : 'pc'}-${k}.png` });
     const nav = async f => { await Promise.all([p.waitForNavigation({ timeout: 30000 }), f()]); await ready(); };
     await p.goto(`http://localhost:${srv.address().port}/viewer.html?house=samples/goyang-55a`); await ready();
@@ -69,6 +70,10 @@ async function screen() {
       await nav(() => tapS('#vUndo')); ok(tag + '한 번 되돌리면 통창만 없어짐', JSON.stringify((await E(() => __d.house())).windows) === JSON.stringify(h1.windows) && covered(await E(() => __d.house()), A.L, ...A.L.sel) === 0);
     }
     await nav(() => tapS('#vUndo')); ok(tag + '더 되돌리면 처음 벽', JSON.stringify((await E(() => __d.house())).walls) === JSON.stringify(h0.walls)); await nav(() => tapS('#vRedo')); ok(tag + '다시하기', covered(await E(() => __d.house()), A.L, ...A.L.sel) === 0);
+    // 1인칭에서 고쳐도 다시 1인칭으로 열려요
+    await tapS('#m-fp'); await p.waitForTimeout(900); const eye = await E(() => __d.eye());
+    ok(tag + '1인칭에서 누를 벽이 보임', eye); if (eye) { if (phone) await p.touchscreen.tap(...eye); else await p.mouse.click(...eye); await p.waitForTimeout(450); await tapS('#wallTap button >> nth=0'); await p.waitForTimeout(300); await tapS('#wallCard [data-k=window]'); await shot(6);
+      await Promise.all([p.waitForNavigation({ timeout: 30000 }), tapS('#wallCard .go')]); await p.waitForTimeout(3500); ok(tag + '1인칭에서 고치면 1인칭으로 다시 열림', await E(() => __d.mode() === 'fp') && /창문/.test(await p.locator('#vToast').textContent())); await shot(7); }
     ok(tag + '오류 없음', !errs.length, errs.join('|')); await ctx.close();
   }
   await b.close(); srv.close();

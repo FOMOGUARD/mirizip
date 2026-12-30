@@ -1381,7 +1381,7 @@ tMeas.onclick = () => setMeas(!measuring); tLow.onclick = () => { if (doll && mo
 hintEl.innerHTML = HINTS.ov;
 if (params.get('low') === '1') setLow(true);
 // 확인용: ?pose=x,y(mm),방향(도),fp|tp
-{ const ps = (params.get('pose') || '').split(','); if (ps.length >= 3 && ps.slice(0, 3).every(v => isFinite(+v))) { P.x = wx(+ps[0]); P.z = wz(+ps[1]); P.yaw = +ps[2] * Math.PI / 180; setMode(ps[3] === 'tp' ? 'tp' : 'fp'); } }
+// 1·3인칭에서 고친 뒤 보던 자리로 다시 여는 것(pose)은 맨 아래에서 해요: 여기서는 아직 준비되지 않은 것이 있어 화면이 비었어요
 
 // 가장 가까운 빈자리로. 되도록 벽 너머가 아닌 같은 방 안에서 찾아요
 function placeNear(x, z) {
@@ -4234,6 +4234,7 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   // 다시 열지 않고 확인만 끝낸 것: 집 데이터에서 표시만 지워 저장해요
   save: async () => { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: house0 }); }
 }) : null;
+{ const ps = (params.get('pose') || '').split(','); if (ps.length >= 3 && ps.slice(0, 3).every(v => isFinite(+v))) { P.x = wx(+ps[0]); P.z = wz(+ps[1]); P.yaw = +ps[2] * Math.PI / 180; setMode(ps[3] === 'tp' ? 'tp' : 'fp'); } }
 (function tick() {
   if (photoBusy) { clock.getDelta(); requestAnimationFrame(tick); return; }   // 사진을 찍는 동안 시점이 움직이지 않게
   const dt = Math.min(clock.getDelta(), .05);
