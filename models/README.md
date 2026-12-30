@@ -12,3 +12,9 @@
   - 잎(모델, `leaf.webp`, `leaf-n.webp`): https://polyhaven.com/a/potted_plant_01 (Rico Cilliers)
   - `linen-n`: https://polyhaven.com/a/rough_linen, `boucle-n`: https://polyhaven.com/a/wool_boucle, `velvet-n`: https://polyhaven.com/a/velour_velvet, `knit-n`: https://polyhaven.com/a/poly_wool_herringbone (colormass, Rico Cilliers)
   - 모두 CC0이고, CC0 표시가 있는 npm 묶음 `fitout-assets` 1.2.0에서 받아 크기를 줄였어요.
+
+## 3인칭 캐릭터 `person.bin`
+
+- 만드는 코드: `tools/models/person.py` (맨 위에 실행 방법이 있어요). 키 161cm, 약 4만 6천 삼각형, 그림 포함 약 1.3MB, 3인칭을 켤 때만 받아요.
+- 인체 뼈대 모양·피부 바탕·눈·속눈썹·단발 머리·청바지: MakeHuman 자료 (Data Collection AB, Joel Palmius, Jonas Hauquier), 머리 모양은 Margaret Toigo. 모두 **CC0 1.0** (상업 이용 가능, 출처 표시 의무 없음). npm `ara3d-data@1.4.0`에 든 것을 썼어요.
+- 얼굴형·눈매·체형 조합과 눈썹·입술·홍채·니트·양말은 직접 만들었어요. 특정 인물이나 게임 캐릭터를 본뜨지 않았어요.
