@@ -18,6 +18,7 @@ const S = {
 };
 const SECTIONS = ['1', '2', 'A', '3', '4', '5'];
 S.cmp = 'mix'; S.cmpA = .8; S.problems=[]; S.confirmed=new Set(); S.editI=null; S.facts=null;
+const Q = new URLSearchParams(location.search), REVIEW = Q.get('review') === '1', PICK = Q.get('pick') === '1';   // review: 예전 확인 화면(시험용), pick: 집 부분부터 고르기
 const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
 const fmt = v => Math.round(v).toLocaleString('ko-KR');
 const m1 = v => (v / 1000).toFixed(1);
@@ -55,7 +56,7 @@ async function load(file) {
   kind.hidden = false;
   kind.className = 'kind' + (isPdf ? '' : ' img');
   kind.textContent = isPdf ? '📄 PDF 파일이에요. 도면의 치수까지 자동으로 읽어서 가장 정확해요.'
-    : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(시험 중). 이미지는 치수 확인이 필요할 수 있어요. 숫자를 못 읽으면 숫자 하나만 직접 알려 주시면 돼요.' : '';
+    : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(시험 중). 도면 숫자를 못 읽으면 크기를 짐작해서 만들고, 3D에서 바로 고칠 수 있어요.' : '';
   if (!kind.textContent) kind.hidden = true;
   S.fileName = file.name.replace(/\.[^.]+$/, '');
   try {
@@ -67,6 +68,7 @@ async function load(file) {
       // 쪽마다 주택형(44A 등)·평면도 여부를 글자층에서 먼저 읽어요(빠름). 평면도로 보이는 쪽은 앞에 모아 보여줘요.
       const info = [];
       // 쪽마다 글자층 읽기는 서로 기다릴 필요가 없어 한꺼번에 해요(쪽이 많을수록 썸네일이 빨리 떠요)
+      if (N === 1) { try { info[1] = await MirijipPages.textInfo(await pdf.getPage(1)); } catch (e) { } }
       if (N > 1) { msg1.textContent = 'PDF 쪽을 살펴보는 중이에요…'; await Promise.all(Array.from({ length: N }, (_, k) => k + 1).map(async i => { try { info[i] = await MirijipPages.textInfo(await pdf.getPage(i)); } catch (e) { info[i] = null; } })); }
       const all = Array.from({ length: N }, (_, k) => k + 1), plans = all.filter(i => info[i] && info[i].plan);
       const front = plans.length && plans.length < N;
@@ -91,6 +93,7 @@ async function load(file) {
           const s2 = Math.min(2400 / Math.max(vp.width, vp.height), 4);
           const big = await renderPage(page, s2, 0, 0, Math.round(vp.width * s2), Math.round(vp.height * s2));
           msg1.textContent = '';
+          S.typeHint = /^\d{2,3}[A-F]$/.test(b.dataset.ty || '') ? b.dataset.ty : '';
           setSource(big, page, s2);
         };
         $('thumbs').appendChild(b);
@@ -108,8 +111,9 @@ async function load(file) {
       levels(c);
       msg1.className = 'msg';
       msg1.textContent = Math.max(img.width, img.height) < 1800
-        ? `그림이 작아요(${img.width}×${img.height}). 치수 숫자를 못 읽으면 숫자 하나만 알려주시면 돼요. 가장 정확한 건 PDF예요.`
+        ? `그림이 작아요(${img.width}×${img.height}). 치수 숫자를 못 읽으면 크기를 짐작해서 만들고, 3D에서 고칠 수 있어요. 가장 정확한 건 PDF예요.`
         : '';
+      S.typeHint = '';
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
   } catch (e) { msg1.className = 'msg bad'; msg1.textContent = e.message || '파일을 읽지 못했어요.';
@@ -118,6 +122,7 @@ async function load(file) {
 // 썸네일 아래 쪽 번호 옆에 주택형 표시(읽은 게 확실할 때만)
 function thumbTag(b, label) {
   if (!label) return;
+  b.dataset.ty = label;
   const t = document.createElement('b'); t.className = 'ty'; t.textContent = label;
   b.querySelector('.cap').appendChild(t); b.classList.add('typed'); b.setAttribute('aria-label', b.querySelector('.cap').textContent.replace(/쪽/, '쪽 ') + ' 주택형');
 }
@@ -207,7 +212,7 @@ function setSource(c, page, scale) {
   // 결과가 이상할 때만 '집 부분 직접 고르기'로 영역을 좁혀요.
   Object.assign(S, { src: c, page, srcScale: scale, crop: { x: 0, y: 0, w: c.width, h: c.height }, plan: null, hi: null, A: null, mmPerPx: 0 });
   $('s2next').disabled = false; $('s2msg').className = 'msg'; $('s2msg').textContent = '지금은 페이지 전체를 쓰고 있어요. 집 부분을 드래그로 감싸면 그 부분만 읽어요.';
-  $('empty').hidden = true; runAuto();
+  $('empty').hidden = true; S.choices = null; if (PICK) show(2); else runAuto();
 }
 
 // ---------- 2. 부분 고르기 ----------
@@ -247,16 +252,19 @@ async function makeImages(hiMax = HI_MAX) {
   const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
   const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
   Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null, planP: null, hb: null });
+  cleanAround(); eraseMarks();
 }
 
 let slowTimer = null;
 $('slowCrop').onclick = () => { S.runId = (S.runId || 0) + 1; S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; askCrop('평면도 부분만 드래그로 감싸 주세요. 도면 숫자(치수)까지 포함하면 자동으로 크기를 맞춰요.'); };
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
+  const chosen = userCrop && userCrop.box;   // 여러 평면도 중에 눌러서 고른 것
+  if (!chosen) S.choices = null;
   const runId = S.runId = (S.runId || 0) + 1, alive = () => S.runId === runId;
   clearTimeout(slowTimer); $('slowNote').hidden = true;
   slowTimer = setTimeout(() => { if (alive() && S.busy) $('slowNote').hidden = false; }, 45000);
-  Object.assign(S, { A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFromArea: false, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
+  Object.assign(S, { core: null, A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFrom: '', names: null, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -264,15 +272,16 @@ async function runAuto(userCrop) {
     let wide = S.crop.w * S.crop.h > S.src.width * S.src.height * .3;
     const wideCrop = { ...S.crop };
     await makeImages(wide ? WIDE_MAX : HI_MAX);
-    if (!userCrop && wide) {
+    if (chosen) { const k = S.W / S.crop.w; if (cropTo(houseCore(chosen.map(v => Math.round(v * k))), S.page ? .2 : .25)) { wide = false; await makeImages(HI_MAX); if (!alive()) return; } }
+    else if (!userCrop && wide) {
       // 페이지 전체(펼침면 PDF·캡처 이미지): 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요.
       // 펼침면은 조감도·옆 쪽·표까지 한 장이라 전체를 읽으면 과대 결과·시간 초과가 나요(팸플릿 검증 2026-12-16).
       // 평면도가 여러 개거나 확실하지 않으면 이용자에게 영역을 골라 달라고 해요.
       const pk = planPick();
-      if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; clearTimeout(slowTimer); askCrop(pk.why); return; }
-      if (cropTo(pk.box, S.page ? .12 : .25)) { wide = false; await makeImages(HI_MAX); if (!alive()) return; }
+      if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; clearTimeout(slowTimer); askCrop(pk.why, pk.many); return; }
+      if (cropTo(pk.box, S.page ? .2 : .25)) { wide = false; await makeImages(HI_MAX); if (!alive()) return; }
     }
-    const planCropped = !!S.page && !userCrop && !wide;
+    const planCropped = !!S.page && (!userCrop || !!chosen) && !wide;
     prog(0, 'ok'); draw();
     prog(1, 'run'); await tick();
     let sc = { ok: false };
@@ -281,8 +290,8 @@ async function runAuto(userCrop) {
     if (!sc.ok && !S.page && !userCrop && !wide && wideCrop.w * wideCrop.h > S.src.width * S.src.height * .3) {
       // 이미지 여백 25%는 치수 숫자를 넣기 위한 것이지만, 옆 표·큰 제목까지 들어오면 숫자 읽기가 통째로 실패해요
       // (의정부고산 전체 페이지 이미지 실측: 숫자 0개). 여백을 4%로 좁혀 한 번 더 읽고, 그래도 안 되면 원래 여백으로 돌아가요.
-      const keepCrop = { ...S.crop };
-      S.crop = { ...wideCrop }; await makeImages(WIDE_MAX);
+      const keepCrop = { ...S.crop }, keepCore = S.core;
+      S.core = null; S.crop = { ...wideCrop }; await makeImages(WIDE_MAX);
       const pk2 = planPick();
       if (pk2.box && cropTo(pk2.box, .04)) {
         await makeImages(HI_MAX); if (!alive()) return;
@@ -290,8 +299,8 @@ async function runAuto(userCrop) {
         try { sc2 = await scaleRead(); } catch (e) { console.warn(e); }
         if (!alive()) return;
         if (sc2.ok) { sc = sc2; draw(); }
-        else { S.crop = keepCrop; await makeImages(HI_MAX); if (!alive()) return; draw(); }
-      } else { S.crop = keepCrop; await makeImages(HI_MAX); if (!alive()) return; draw(); }
+        else { S.crop = keepCrop; S.core = keepCore; await makeImages(HI_MAX); if (!alive()) return; draw(); }
+      } else { S.crop = keepCrop; S.core = keepCore; await makeImages(HI_MAX); if (!alive()) return; draw(); }
     }
     if (sc.ok && sc.region && !planCropped) {
       // 치수선이 있는 곳만 평면도로 다시 잘라요 (페이지의 다른 그림은 빼요)
@@ -317,16 +326,18 @@ async function runAuto(userCrop) {
         sc = sc2.ok ? sc2 : { ...sc, mmPerPx: sc.mmPerPx * (S.crop.w / S.hi.width) / k };
       }
     }
-    if (!sc.ok && S.page) {
-      // 치수선이 아예 없는 분양 팸플릿(실별면적표만 있음): 면적 표로 축척을 역산해요.
-      // 안 되면 아래 수동 입력으로 그대로 떨어져요.
-      try { const a = await scaleFromAreaTable(); if (a) sc = a; } catch (e) { console.warn(e); }
+    if (sc.ok) {   // 읽은 숫자로 잰 집이 말이 안 되는 크기면(다른 그림의 숫자를 읽은 경우) 믿지 않아요
+      const d = houseSizeMm(sc.mmPerPx * S.hi.width / S.W); if (!d || !sizeOk(d)) sc = { ok: false, nums: sc.nums };
+    }
+    if (!sc.ok) {
+      // 치수가 없거나 못 읽은 도면: 멈추지 않고 전용면적으로 크기를 맞춰 3D부터 보여줘요
+      try { const a = await scaleFromArea(true); if (a) sc = a; } catch (e) { console.warn(e); }
       if (!alive()) return;
     }
     if (sc.ok) {
-      S.scaleAuto = true;
+      S.scaleAuto = !sc.fromArea;
       S.mmPerPx = sc.mmPerPx * S.hi.width / S.W;
-      prog(1, 'ok', sc.fromArea ? '면적 표로 크기 맞춤' : `숫자 ${sc.used}개 확인`);
+      prog(1, 'ok', sc.fromArea ? '전용면적으로 맞춤' : `숫자 ${sc.used}개 확인`);
     } else {
       prog(1, 'bad', '숫자를 못 읽었어요');
       // 페이지 전체라면 집 그림(가장 큰 검은 벽 덩어리)이 있는 곳으로 좁혀서 크게 보여줘요: 누르기도 쉽고 벽도 더 잘 읽혀요
@@ -375,10 +386,65 @@ function planPick() {
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.planPick = all.map(c => ({ box: c.box, n: c.n, ax: +c.ax.toFixed(2) }));
   const ASK = ' 그림에서 <b>집 평면도를 치수 숫자까지 포함해서</b> 드래그로 감싸 주세요.';
   if (!all.length) return { box: null, why: '그림에서 평면도의 검은 벽을 찾지 못했어요.' + ASK };
-  const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .6);
+  const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .45);   // 평면도 .58 이상, 입체 그림 .25 이하(가진 팸플릿 19쪽 실측)
   if (!plans.length) return { box: null, why: '그림에서 위에서 내려다본 평면도를 찾지 못했어요. 입체 그림(조감도)이나 사진만 있는 것 같아요. 평면도가 있는 그림을 올려 주시거나, 이 그림 안에 평면도가 있다면' + ASK.replace(' 그림에서', '') };
-  if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, why: '그림에 평면도로 보이는 그림이 여러 개 있어서, 어느 것이 우리 집인지 확실하지 않아요.' + ASK };
-  return { box: plans[0].box };
+  if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, many: plans.filter(c => c.n > plans[0].n * .5).map(c => c.box).sort((a, b) => a[0] - b[0]), why: '평면도가 여러 개 있어요. 그림에서 <b>우리 집 평면도를 눌러 주세요.</b>' };
+  return { box: houseCore(plans[0].box) };
+}
+// 평면도 묶음 안에서 '집'만 골라요. 집은 벽과 바닥색이 한 덩어리로 이어져 있고, 치수선·면적 표·욕실 확대 동그라미는
+// 하얀 종이로 떨어져 있어요. 종이가 아닌 곳을 이어(가는 안내선은 끊고) 검은 벽이 가장 많은 덩어리를 집으로 봐요.
+// (성남금토: 표와 확대 동그라미가 집과 한 묶음으로 잡혀 크게 틀렸어요)
+function houseCore(box) {
+  const A = MirijipAuto, P = A.pixels(S.plan), W = P.W, H = P.H, L = Math.max(box[2] - box[0], box[3] - box[1]);
+  let m = new Uint8Array(W * H);
+  for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) { const i = y * W + x; m[i] = P.mn[i] < 243 || P.sat[i] > 8 ? 1 : 0; }
+  m = A.open(m, W, H, 7);
+  const { lab, comps } = A.components(m, W, H); if (!comps.length) return box;
+  const dark = new Uint32Array(comps.length + 1); for (let i = 0; i < m.length; i++) if (lab[i] && P.gray[i] < 60 && P.sat[i] < 40) dark[lab[i]]++;
+  // 색칠한 이름 상자(거의 다 검은 네모)는 집이 아니에요
+  const cs = comps.filter(c => dark[c.id] && dark[c.id] < (c.x1 - c.x0) * (c.y1 - c.y0) * .7); if (!cs.length) return box;
+  const big = cs.reduce((a, b) => dark[a.id] >= dark[b.id] ? a : b), gap = L * .012;
+  let [X0, Y0, X1, Y1] = [big.x0, big.y0, big.x1, big.y1]; const used = new Set([big.id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const c of cs) if (!used.has(c.id) && c.x0 < X1 + gap && c.x1 > X0 - gap && c.y0 < Y1 + gap && c.y1 > Y0 - gap) {
+      used.add(c.id); grew = true; X0 = Math.min(X0, c.x0); Y0 = Math.min(Y0, c.y0); X1 = Math.max(X1, c.x1); Y1 = Math.max(Y1, c.y1);
+    }
+  }
+  return Math.max(X1 - X0, Y1 - Y0) > L * .3 && Math.min(X1 - X0, Y1 - Y0) > L * .12 ? [X0, Y0, X1, Y1] : box;
+}
+// 집 둘레에서 집이 아닌 큰 검은 그림(욕실 확대 동그라미, 표 줄, 색칠한 상자)을 지워요. 치수 숫자와 눈금은 작아서 그대로 남아요.
+function cleanAround() {
+  if (!S.core) return;
+  const k = S.hi.width / S.crop.w, q = S.core, b = [(q[0] - S.crop.x) * k, (q[1] - S.crop.y) * k, (q[2] - S.crop.x) * k, (q[3] - S.crop.y) * k], L = Math.max(b[2] - b[0], b[3] - b[1]), pad = L * .012;
+  const P = MirijipAuto.pixels(S.hi), m = new Uint8Array(P.W * P.H); for (let i = 0; i < m.length; i++) m[i] = P.gray[i] < 110 ? 1 : 0;
+  const g = S.hi.getContext('2d'), g2 = S.plan.getContext('2d'), s = S.plan.width / S.hi.width; g.fillStyle = g2.fillStyle = '#fff';
+  for (const c of MirijipAuto.components(m, P.W, P.H).comps) {
+    if (Math.max(c.x1 - c.x0, c.y1 - c.y0) < L * .06 || !(c.x1 <= b[0] - pad || c.x0 >= b[2] + pad || c.y1 <= b[1] - pad || c.y0 >= b[3] + pad)) continue;
+    const r = [c.x0 - 3, c.y0 - 3, c.x1 - c.x0 + 6, c.y1 - c.y0 + 6];
+    g.fillRect(...r); g2.fillRect(...r.map(v => v * s));
+  }
+}
+// 평면도 위에 덧그린 색 동그라미·안내선(주거약자용 욕실 표시 등)은 벽을 끊어 놓아요. 분석용 그림에서만 지우고 바로 옆 색으로 메워요.
+// 색이 진하고(채도 45 이상) 가늘고 길게 이어진 것만이라, 색 있는 바닥이나 상자는 그대로예요.
+function eraseMarks() {
+  const A = MirijipAuto, g = S.plan.getContext('2d'), P = A.pixels(S.plan), { W, H } = P, m = new Uint8Array(W * H), L = Math.max(W, H);
+  for (let i = 0; i < m.length; i++) m[i] = P.sat[i] > 45 ? 1 : 0;
+  const fat = A.open(m, W, H, 11), { lab, comps } = A.components(m, W, H), n = new Uint32Array(comps.length + 1);
+  for (let i = 0; i < m.length; i++) if (fat[i] && lab[i]) n[lab[i]]++;
+  const bad = new Set(comps.filter(c => Math.max(c.x1 - c.x0, c.y1 - c.y0) > L * .06 && c.n < (c.x1 - c.x0) * (c.y1 - c.y0) * .2 && n[c.id] < c.n * .05 && c.n > 150).map(c => c.id)); if (!bad.size) return;
+  // 가장자리의 흐린 색까지 2픽셀 넓혀서, 바깥에서 안으로 한 겹씩 가까운 색으로 채워요
+  const im = g.getImageData(0, 0, W, H), d = im.data, hole = new Uint8Array(W * H); let q = [];
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (bad.has(lab[y * W + x])) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) hole[(y + b) * W + x + a] = 1;
+  const N = [-1, 1, -W, W]; for (let i = 0; i < hole.length; i++) if (hole[i] && N.some(k => i + k >= 0 && i + k < hole.length && !hole[i + k])) q.push(i);
+  while (q.length) {
+    const nx = [], done = [];
+    for (const i of q) { if (!hole[i]) continue; const s = N.find(k => i + k >= 0 && i + k < hole.length && !hole[i + k]); if (s == null) continue; for (let c = 0; c < 3; c++) d[i * 4 + c] = d[(i + s) * 4 + c]; done.push(i); }
+    for (const i of done) hole[i] = 0;
+    for (const i of done) for (const k of N) if (hole[i + k]) nx.push(i + k);
+    if (!done.length) break; q = [...new Set(nx)];
+  }
+  g.putImageData(im, 0, 0);
 }
 // S.plan 좌표의 상자로 S.crop을 좁혀요 (mgF: 상자 큰 변에 대한 여유 비율, 치수 숫자까지 들어오게)
 function cropTo(b, mgF) {
@@ -387,17 +453,30 @@ function cropTo(b, mgF) {
   const k = S.crop.w / S.W, mg = mgF * Math.max(w, h);
   const nx0 = Math.max(0, S.crop.x + (x0 - mg) * k), ny0 = Math.max(0, S.crop.y + (y0 - mg) * k);
   const nx1 = Math.min(S.src.width, S.crop.x + (x1 + mg) * k), ny1 = Math.min(S.src.height, S.crop.y + (y1 + mg) * k);
+  S.core = [S.crop.x + x0 * k, S.crop.y + y0 * k, S.crop.x + x1 * k, S.crop.y + y1 * k];
   S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
   return true;
 }
-function askCrop(why) {
+function askCrop(why, many) {
+  const k = S.crop && S.W ? S.crop.w / S.W : 1;
+  S.choices = many && many.length > 1 ? many.map(b => [S.crop.x + b[0] * k, S.crop.y + b[1] * k, S.crop.x + b[2] * k, S.crop.y + b[3] * k]) : null;
   S.crop = null; show(2);
   $('s2next').disabled = true; $('s2msg').className = 'msg bad'; $('s2msg').innerHTML = why;
+  $('s2').classList.toggle('many', !!S.choices); if (S.choices) setTimeout(() => stage.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60);
 }
 // 숫자 읽기. PDF는 그대로예요. 이미지는 늘린 그림이 흐려서 가는 눈금을 놓칠 수 있어,
 // 원래 크기로도 한 번 더 읽어 보고 숫자가 더 많이 맞는 쪽을 써요.
 const IMG_TICK = { dark: 160, tick: .9 };   // 이미지의 치수 눈금은 흐리고 짧아요(숫자 키와 비슷): 회색 선까지, 짧은 눈금도 눈금으로 봐요. 실측: 기준 JPG 전체 페이지에서 눈금 길이 기준 1.4면 구간 눈금을 놓쳐 전체 폭으로 잡혔고 .9에서 자동 축척이 됐어요
 async function scaleRead() {
+  const r = await scaleReadH(); if (r.ok) return r;
+  // 가로로 적힌 치수로 안 되면, 그림을 돌려 세로로 적힌 치수(집 양옆)를 읽어요
+  const c = document.createElement('canvas'); c.width = S.hi.height; c.height = S.hi.width;
+  const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(S.hi, 0, 0);
+  const v = await MirijipAuto.readScale(c, null, S.page ? {} : IMG_TICK); if (!v.ok) return r;
+  const H = S.hi.height, q = v.region;
+  return { ...v, region: [q[1], H - q[2], q[3], H - q[0]] };
+}
+async function scaleReadH() {
   if (S.page) return MirijipAuto.readScale(S.hi);
   const a = await MirijipAuto.readScale(S.hi, null, IMG_TICK);
   const c = S.crop, kk = S.hi.width / c.w;
@@ -458,28 +537,58 @@ async function zoomToHouse() {
   S.crop = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
   await makeImages(HI_MAX);
 }
-// 면적 표(주거전용+서비스면적)와 평면 외곽 픽셀 넓이로 축척을 역산해요. 반환 mmPerPx는 S.hi 픽셀 기준.
-async function scaleFromAreaTable() {
-  const tbl = await readAreaTable(S.page);
-  if (!tbl) return null;
-  const ex = tbl.house.find(([k]) => k === '주거전용'), svc = tbl.house.find(([k]) => k === '서비스면적');
-  if (!ex || !svc) return null;
-  const hb = houseBox(); if (!hb) return null;
-  const guess = Math.sqrt((ex[1] + svc[1]) * 1e6 / ((hb[2] - hb[0]) * (hb[3] - hb[1]) * .85));
-  const A = MirijipAuto.analyze(S.plan, guess), bb = A.bb;
+// 치수 숫자가 없는 도면: 전용면적으로 크기를 맞춰요. 반환 mmPerPx는 S.hi 픽셀 기준.
+// 1) 면적 표에 서비스면적까지 있으면 전용+서비스 2) 전용만 있으면 '벽 바깥까지 잰 넓이 ÷ 전용' 비율
+// 3) 표가 없으면 고른 쪽의 주택형 숫자(44A → 약 44.9㎡) 4) 그것도 없으면 침실 수로 짐작해요.
+// 비율은 치수로 맞춘 집 13곳에서 쟀어요: 발코니를 넓힌 55㎡형 1.61~1.90(평균 1.76), 안 넓힌 26~44㎡형 1.42~1.51.
+// 비율의 흔들림(±8%)은 길이로 ±4%라서, 이렇게 맞춘 집은 3D에서 '집 크기 확인' 표시를 띄워요.
+const FOOT_EXT = 1.76, FOOT_PLAIN = 1.46;
+async function scaleFromArea(allowGuess) {
+  const tbl = await readAreaTable(S.page), get = k => { const v = tbl && tbl.house.find(([n]) => n === k); return v ? v[1] : 0; };
+  let ex = get('주거전용'), svc = get('서비스면적'), how = svc ? 'table' : 'area';
+  if (!ex && S.typeHint) { ex = parseInt(S.typeHint, 10) + .9; svc = 0; how = 'type'; }
+  if (!ex && allowGuess) {
+    const names = new Set((await roomNames()).map(r => r.name)), beds = [...names].filter(n => /^침실\d/.test(n)).length || (names.has('침실') && !names.has('거실/침실') ? 2 : 0);
+    ex = [26.9, 36.9, 46.9, 59.9, 84.9][Math.min(4, beds)]; svc = 0; how = 'rooms';
+  }
+  if (!(ex >= 12 && ex <= 200)) return null;
+  const k = S.W / S.crop.w, hb = S.core ? [(S.core[0] - S.crop.x) * k, (S.core[1] - S.crop.y) * k, (S.core[2] - S.crop.x) * k, (S.core[3] - S.crop.y) * k] : houseBox(); if (!hb) return null;
+  const foot = svc ? 0 : ex * (ex < 45 ? FOOT_PLAIN : FOOT_EXT);
+  const guess = Math.sqrt((svc ? (ex + svc) : foot) * 1e6 / ((hb[2] - hb[0]) * (hb[3] - hb[1]) * .88));
+  const A = MirijipAuto.analyze(S.plan, guess), bb = A.bb; if (!bb) return null;
   let inside = 0;
   for (let y = bb[1]; y < bb[3]; y++) for (let x = bb[0]; x < bb[2]; x++) if (!A.out[y * S.W + x]) inside++;
-  const mmPlan = MirijipMeasure.areaScaleMmPerPx(ex[1], svc[1], inside, bb[2] - bb[0], bb[3] - bb[1]);
+  let mmPlan = svc ? MirijipMeasure.areaScaleMmPerPx(ex, svc, inside, bb[2] - bb[0], bb[3] - bb[1]) : 0;
+  if (!mmPlan && !svc && inside) { mmPlan = Math.sqrt(foot * 1e6 / inside); if (!sizeOk([(bb[2] - bb[0]) * mmPlan, (bb[3] - bb[1]) * mmPlan])) mmPlan = 0; }
   if (!mmPlan) return null;
-  S.scaleFromArea = true;
+  S.scaleFrom = how; S.guessArea = ex;
   return { ok: true, fromArea: true, used: 0, mmPerPx: mmPlan * S.W / S.hi.width };
+}
+// 방 이름: PDF 글자층에 도면 이름이 있으면 그걸 써요(그림을 읽는 것보다 정확하고 빨라요). 없으면 그림에서 읽어요.
+async function roomNames() {
+  if (S.names) return S.names;
+  let t = [];
+  try { t = await textNames(); } catch (e) { console.warn(e); }
+  if (new Set(t.map(r => r.name)).size >= 5 && t.some(r => /거실|침실/.test(r.name))) return S.names = t;
+  let o = []; try { o = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
+  return S.names = t.concat(o.filter(r => !t.some(q => Math.hypot(q.x - r.x, q.y - r.y) < S.W * .04)));
+}
+async function textNames() {
+  if (!S.page) return [];
+  const vp = S.page.getViewport({ scale: S.srcScale }), k = S.W / S.crop.w, q = S.core || [S.crop.x, S.crop.y, S.crop.x + S.crop.w, S.crop.y + S.crop.h], out = [];
+  for (const it of (await S.page.getTextContent()).items) {
+    const name = MirijipAuto.exactRoom(it.str); if (!name) continue;
+    const [x, y] = vp.convertToViewportPoint(it.transform[4] + it.width / 2, it.transform[5] + (it.height || 0) * .35);
+    if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) out.push({ name, x: (x - S.crop.x) * k, y: (y - S.crop.y) * k, conf: 100, pass: '글자층' });
+  }
+  return out;
 }
 async function finishAuto() {
   S.busy = true; show('A');
   prog(2, 'run'); await tick();
   const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
   // 이미지에서 직접 맞춘 축척으로 찾은 벽이 말이 안 되는 크기면(예: 0.8m × 0.9m) 결과를 만들지 않고 숫자 화면으로 돌아가요
-  if (!S.page && !S.scaleAuto) {
+  if (!S.page && !S.scaleAuto && !S.scaleFrom) {
     const d = wallSizeMm(A.wall, S.mmPerPx);
     if (!d || !sizeOk(d)) {
       prog(2, 'bad', '크기가 이상해요');
@@ -495,8 +604,7 @@ async function finishAuto() {
   prog(3, 'ok', A.fx.length ? `${A.fx.length}개` : '못 찾았어요');
   overlayDirty = true; draw();
   prog(4, 'run'); await tick();
-  let ocr = [];
-  try { ocr = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
+  const ocr = await roomNames();
   S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r })); S.confirmed=new Set(); S.editI=null;
   // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
   { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
@@ -507,9 +615,25 @@ async function finishAuto() {
   if (S.table) matchTable(S.rooms, S.table);
   if (S.table && !$('hArea').value) { const ex = S.table.house.find(([k]) => k === '주거전용'); if (ex) $('hArea').value = ex[1]; }
   prog(4, 'ok', S.rooms.length ? `${S.rooms.length}곳` : '못 읽었어요');
-  if (!$('hName').value) $('hName').value = S.fileName ? S.fileName.slice(0, 40) : '우리 집';
-  S.busy = false; $('sum').hidden = false;
+  if (!$('hName').value) $('hName').value = autoName();
+  S.busy = false;
+  // 벽 밖이나 틈새를 발코니로 짐작한 것: 바닥이 재어지지 않으면 방이 아니에요
+  try { const F = MirijipMeasure.facts(buildHouse(formMeta()).house); S.rooms = S.rooms.filter((r, i) => !(r.guessed && /발코니/.test(r.name) && F.rooms[i] && F.rooms[i].areaM2 == null && F.rooms[i].group == null)); const bal = S.rooms.filter(r => /^발코니\d$/.test(r.name)); if (bal.length === 1) bal[0].name = '발코니'; } catch (e) { console.warn(e); }
+  // 확인 단계 없이 바로 3D로 넘어가요. 확실하지 않은 곳은 3D 화면에 '!'로 떠서 거기서 고쳐요(js/check.js).
+  if (!REVIEW && wallSizeMm(S.wall, S.mmPerPx)) {
+    const li = document.createElement('li'); li.className = 'run'; li.textContent = '3D로 여는 중이에요'; $('prog').appendChild(li);
+    if (await saveHouse()) return;
+    li.remove();
+  }
+  $('sum').hidden = false; $('saveMsg').className === 'msg bad' && $('saveMsg').scrollIntoView();
   summarize(); overlayDirty = true; draw();
+}
+
+// 집 이름: 파일 이름에서 앱이 붙인 말과 날짜 숫자를 떼고, 주택형을 알면 붙여요
+function autoName() {
+  const f = (S.fileName || '').replace(/^(TalkFile|KakaoTalk|Screenshot|IMG|image|photo|scan|document)[\s_-]*/i, '').replace(/_+/g, ' ').replace(/\.(pdf|jpe?g|png)$/i, '').trim();
+  const n = /[가-힣A-Za-z]{2}/.test(f) && f.replace(/[^\d]/g, '').length < 9 ? f.slice(0, 34) : '우리 집';
+  return S.typeHint && !n.includes(S.typeHint) ? n + ' ' + S.typeHint : n;
 }
 
 // 벽 덩어리의 바깥 가로·세로(mm)
@@ -534,6 +658,13 @@ function buildHouse(meta) {
       if (e > .2 && e < r.extM2 * 1.6 + .5 && e > r.extM2 * .35) { r.extEst = r.extM2; r.extM2 = Math.round(e * 100) / 100; }
     });
   } catch (e) { console.warn(e); }
+  // 3D 화면에 '!'로 띄울 곳을 집 데이터에 함께 적어 둬요
+  try {
+    const F = MirijipMeasure.facts(house, ms.length ? ms : undefined), C = MirijipConfirm.checks(house.rooms.map((r, i) => ({ name: r.name, guessed: !!(S.rooms[i] && S.rooms[i].guessed) })), F, MirijipMeasure.roomIssues(house, F), S.scaleFrom);
+    house.rooms.forEach((r, i) => { if (C.rooms[i].length) r.check = C.rooms[i]; });
+    if (C.whole.length) house.check = C.whole;
+    if (S.scaleFrom) house.guessArea = S.guessArea;   // 집 크기를 맞출 때 쓴 전용면적: 3D에서 면적을 고치면 이 값과 견줘 다시 맞춰요
+  } catch (e) { console.warn(e); }
   return { house, ms };
 }
 const formMeta = () => ({ name: $('hName').value.trim(), complex: $('hComplex').value.trim(), ceilingM: +$('hCeil').value || 2.3, areaM2: parseFloat($('hArea').value) || null });
@@ -542,8 +673,7 @@ const formMeta = () => ({ name: $('hName').value.trim(), complex: $('hComplex').
 // 틀린 결과로 가구를 놓지 않게, 의심스러운 점을 모아 보여줘요. 하나라도 있으면 '불안' 판정이에요.
 function assess(house, ms) {
   const out = [], rooms = house.rooms || [];
-  if (S.scaleFromArea) out.push('이 팸플릿에는 치수선이 없어서, 면적 표(주거전용+서비스면적)로 크기를 맞췄어요. 실제 치수와 몇 % 차이가 날 수 있어요.');
-  else if (!S.scaleAuto) out.push('도면 치수를 자동으로 읽지 못해서, 직접 알려 주신 숫자로 크기를 맞췄어요. 누른 치수선과 숫자가 맞는지 확인해 주세요.');
+  if (!S.scaleAuto && !S.scaleFrom) out.push('도면 치수를 자동으로 읽지 못해서, 직접 알려 주신 숫자로 크기를 맞췄어요. 누른 치수선과 숫자가 맞는지 확인해 주세요.');
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   (house.walls || []).forEach(w => { x0 = Math.min(x0, w[0]); y0 = Math.min(y0, w[1]); x1 = Math.max(x1, w[2]); y1 = Math.max(y1, w[3]); });
   const W = (x1 - x0) / 1000, H = (y1 - y0) / 1000;
@@ -877,8 +1007,8 @@ function applyAreaTable(house, tbl) {
 
 // ---------- 저장하고 3D로 보기 ----------
 $('toEdit').onclick = () => show(4);
-$('saveForm').onsubmit = async e => {
-  e.preventDefault();
+$('saveForm').onsubmit = e => { e.preventDefault(); saveHouse(); };
+async function saveHouse() {
   const m = $('saveMsg');
   try {
     m.className = 'msg'; m.textContent = '저장하는 중이에요…';
@@ -890,12 +1020,12 @@ $('saveForm').onsubmit = async e => {
     const id = MirijipStore.newId();
     await MirijipStore.save({ id, created: Date.now(), house, image: blob });
     if (typeof mjT === 'function') mjT('create_done');
-    location.href = 'viewer.html?local=' + id + '&fresh=1';   // 처음 열 때는 전체 치수를 보여줘서 도면과 맞는지 확인하게 해요
+    location.href = 'viewer.html?local=' + id + '&fresh=1'; return true;
   } catch (err) {
     console.error(err); m.className = 'msg bad';
-    m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.';
+    m.textContent = '이 브라우저에 저장하지 못했어요. 사생활 보호 모드라면 일반 창에서 다시 해보세요.'; return false;
   }
-};
+}
 
 // ---------- 결과 확인: 원본과 겹쳐 보기 · 불안할 때 고르는 길 ----------
 let flipT = null;
@@ -988,7 +1118,11 @@ function draw() {
       ctx.fillStyle = 'rgba(20,30,60,.45)';
       ctx.beginPath(); ctx.rect(0, 0, img.width, img.height); ctx.rect(c.x, c.y + c.h, c.w, -c.h); ctx.fill('evenodd');
       ctx.strokeStyle = '#2346c8'; ctx.strokeRect(c.x, c.y, c.w, c.h);
-    }
+    } else if (v === '2' && S.choices) S.choices.forEach((b, i) => {
+      const R = Math.max(18, img.width / 45), x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
+      ctx.fillStyle = 'rgba(35,70,200,.12)'; ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); ctx.strokeStyle = '#2346c8'; ctx.lineWidth = lw * 1.5; ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = '#2346c8'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = `800 ${R * 1.1}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(i + 1, x, y);
+    });
     return;
   }
   if (v === '3') {
@@ -1043,7 +1177,11 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointerup', e => {
   if (!drag) return; const d = drag; drag = null; const b = pt(e), v = S.view;
-  if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
+  const ch = v === '2' && (!d.rect || Math.max(d.rect.w, d.rect.h) < cv.width * .03) && S.choices && S.choices.find(q => b[0] >= q[0] && b[0] <= q[2] && b[1] >= q[1] && b[1] <= q[3]);
+  if (ch) {   // 평면도 여러 개 중 하나를 눌렀어요: 화면 전체 좌표로 돌려놓고 그 상자로 좁혀요
+    S.crop = { x: 0, y: 0, w: S.src.width, h: S.src.height }; runAuto({ box: ch });
+  }
+  else if (v === '2' && d.rect) { S.crop = d.rect; cropChanged(); }
   else if (v === '3' && S.s3whole) { s3Whole(false); }   // 전체 보기에서 누르면 집 부분 화면으로 돌아가요
   else if (v === '3' && !S.page) s3TapImg(b);
   else if (v === '3') {

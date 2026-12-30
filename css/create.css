@@ -129,3 +129,5 @@ html,body{overscroll-behavior-y:none}
 .roomedit{background:var(--bg);border-radius:10px;padding:12px;margin-top:8px}
 .dims{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .confirm .whole{width:100%}
+/* 평면도가 여러 개일 때: 긴 설명 대신 그림을 누르게 해요 */
+#s2.many>p:first-child,#s2.many .row{display:none}#s2.many #s2msg{color:inherit;font-size:16px}
