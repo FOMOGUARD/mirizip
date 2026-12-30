@@ -3342,7 +3342,7 @@ async function screenPhoto(onStep, real) {
     const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift(); photoBusy = false;
   }
 }
-let photoPose = null;   // '사진 저장'을 누른 순간의 시점. 고화질로 다시 찍을 때도 같은 자리에서 찍어요
+let photoPose = null;   // '사진 저장'을 누른 순간의 시점. 고화질 변환도 같은 자리에서 찍어요
 async function makeRasterPhoto(onStep, real) {
   while (photoBusy) await new Promise(r => setTimeout(r, 50));   // 앞서 그만둔 사진이 정리될 때까지
   photoStop = false;
@@ -3521,7 +3521,7 @@ async function shootPhoto() {
     + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">보고 있던 화면 그대로 찍어요. 이 기기 안에서만 만들어요.</p>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
     + '<button type="button" id="photoSave" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">이 사진 저장하기</button>'
-    + '<button type="button" id="photoPath" disabled style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">고화질로 다시 찍기 (최대 4분)</button>'
+    + '<button type="button" id="photoPath" disabled style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">고화질 변환</button>'
     + '<button type="button" id="photoClose" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
     + '</div></div>';
   document.body.appendChild(o); photoOverlay = o;
@@ -3530,22 +3530,22 @@ async function shootPhoto() {
   const show = photo => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     shown = photo; photoUrl = URL.createObjectURL(photo.blob); const img = el('#photoImg'); img.src = photoUrl; img.hidden = false; el('#photoWait').hidden = true;
-    save.disabled = false; status.textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? ` ${photo.passes}장을 합쳤어요.` : ''}`;
+    save.disabled = false; status.textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? ` ${photo.passes}장을 합쳤어요.` : ' 더 선명한 사진은 고화질 변환을 눌러 주세요 (최대 4분).'}`;
   };
   save.onclick = async () => { save.disabled = true; lMsg(await shareOrDownload(shown.blob, safeName(house.name) + (/jpeg/.test(shown.blob.type) ? '.jpg' : '.png'), house.name)); save.disabled = false; };
   // 오래 걸리는 사진: 먼저 찍은 사진은 그대로 보여 주고, 다 되면 바꿔 보여요. 다시 누르면 그만둬요
-  const MORE = '고화질로 다시 찍기 (최대 4분)';
+  const MORE = '고화질 변환';
   more.onclick = async () => {
     if (busy) { photoStop = true; more.disabled = true; return; }
     if (typeof mjT === 'function') mjT('save_photo_real');
     busy = true; more.textContent = '그만두기'; save.disabled = true; save.style.opacity = .45; let lock = null, stopped = false;
     try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }   // 찍는 동안 화면이 꺼지지 않게
-    status.textContent = '같은 구도로 더 크고 선명하게 찍어요. 이 화면을 켜 둔 채 기다려 주세요.';
+    status.textContent = '같은 구도로 더 크고 선명하게 바꿔요. 최대 4분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.';
     try {
-      const photo = await makeRasterPhoto(k => { if (photoOverlay === o) status.textContent = `고화질 사진을 찍는 중이에요… ${Math.round(k * 100)}% · 이 화면을 켜 둔 채 기다려 주세요.`; }, true);
+      const photo = await makeRasterPhoto(k => { if (photoOverlay === o) status.textContent = `고화질로 바꾸는 중이에요… ${Math.round(k * 100)}% · 이 화면을 켜 둔 채 기다려 주세요.`; }, true);
       if (photoOverlay !== o) return;
       if (photo.real) { show(photo); more.textContent = MORE; }
-      else { status.textContent = '이 기기에서는 고화질 사진을 끝까지 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
+      else { status.textContent = '이 기기에서는 고화질 변환을 끝까지 하지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
     } catch (e) {
       stopped = photoStop; if (!stopped) console.warn(e);
       if (photoOverlay === o) { status.textContent = stopped ? '그만뒀어요. 지금 보이는 사진은 저장할 수 있어요.' : '사진을 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }

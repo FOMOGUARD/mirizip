@@ -28,7 +28,7 @@ t('같은 장면 재질을 써서 색 변환 없이 찍고 윤곽선은 숨긴�
   assert.doesNotMatch(viewer.slice(viewer.indexOf('async function makeRasterPhoto'), viewer.indexOf('async function saveRasterPhoto')), /toJSON|ObjectLoader|convertLinearToSRGB/);
 });
 t('오래 걸리는 사진: 알기 쉬운 이름, 진행률, 그만두기, 실패해도 먼저 찍은 사진은 남는다', () => {
-  assert.match(viewer, /고화질로 다시 찍기 \(최대 4분\)/);
+  assert.match(viewer, />고화질 변환<\/button>/);
   assert.doesNotMatch(viewer, /빛 반사 렌더로 다시/);
   assert.match(viewer, /async function photonLights/);
   assert.match(viewer, /more\.textContent = '그만두기'/);
