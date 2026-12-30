@@ -2545,12 +2545,14 @@ function dollStage(full) {
   const at1 = (type, k, opt, x, y, ang, o) => { const f = mk(type, opt, x, y, ang); return fits(f, k, o) ? add(f) : null; };
   const run = (x, y, dx, dy, k, max) => { let n = 0; while (n < max && at(x + dx * n, y + dy * n) === k) n += 50; return n; };
   const sides = f => { let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(f.x + a * (f.w * 5 + 150), f.y + b * (f.d * 5 + 150)) === -1) n++; return n; };   // 구석일수록 커요
-  const find = re => rooms.findIndex(r => re.test(r.name));
-  const L = find(/거실/), K = find(/주방|식당/), B1 = Math.max(find(/침실\s*1|안방/), -1), B2 = find(/침실\s*2/), B3 = find(/침실\s*3/), A = find(/알파|서재/), E = find(/현관$/), ST = find(/현관\s*창고|창고/);
+  const pre = full && Array.isArray(house.stage) ? house.stage : null;   // 집 파일에 손으로 짠 예시 배치(stage)가 있으면 그대로 써요
+  const find = (re, always) => pre && !always ? -1 : rooms.findIndex(r => re.test(r.name));
+  const L = find(/거실/), K = find(/주방|식당/), B1 = Math.max(find(/침실\s*1|안방/), -1), B2 = find(/침실\s*2/), B3 = find(/침실\s*3/), A = find(/알파|서재/), E = find(/현관$/, true), ST = find(/현관\s*창고|창고/, true);
   const plant = (k, s) => onWall('plant', k, { w: 42 * s, d: 42 * s, h: 105 * s }, {}, (f, w) => sides(f) * 10 + (w ? 4 : 0));
   // 가구 뒤 벽에 액자 걸기 (창·빈 곳에는 안 걸어요)
   const frame = (f, w, h) => { const v = FRONT[f.ang], x = f.x - v[0] * (f.d * 5 - 25), y = f.y - v[1] * (f.d * 5 - 25);
     if ([-w * 5, 0, w * 5].every(s => { const bx = x - v[0] * 120 + v[1] * s, by = y - v[1] * 120 + v[0] * s; return at(bx, by) === -1 && !winAt(bx, by, 60) && !fixtures.some(q => inR(q.rectMm, bx, by)); })) dollPlace('art', x, y, f.ang, { w, d: 4, h, y: .7 }); };
+  if (pre) pre.forEach(q => { if (!FTYPES[q.type]) return; const { type, x, y, ang, ...opt } = q, f = mk(type, opt, x, y, ang); if (f.lift || f.h < 5 || type === 'art') show(f); else add(f); });
   if (!full) {   // 이미 가구를 놓은 집: 빈 구석에 소품만 조금
     if (L >= 0) { plant(L, 1); onWall('lamp', L, { w: 36, d: 36, h: 150 }, {}, f => sides(f)); } plant(B1, .85); return;
   }
@@ -2617,7 +2619,7 @@ function dollStage(full) {
   bedroom(B1, true); if (A >= 0) kids(B2); else bedroom(B2, false); bedroom(B3, false);
   if (B1 >= 0) onWall('mirror', B1, { w: 50, d: 34, h: 155 }, { gap: 400 }, (f, w) => (w ? -40 : 0) + sides(f) * 3);
   // 드레스룸 옷걸이, 발코니 라탄 의자와 화단
-  rooms.forEach((rm, k) => { const c = rm.posMm;
+  if (!pre) rooms.forEach((rm, k) => { const c = rm.posMm;
     if (/드레스/.test(rm.name)) { for (const w of [150, 120, 90]) if (onWall('hanger', k, { w, d: 45, h: 170 }, { tight: true }, (f, q) => (q ? -10 : 0) + sides(f) * 3)) break; onWall('laundry', k, { w: 38, d: 32, h: 48 }, {}, f => sides(f)); }
     if (/발코니|베란다|테라스/.test(rm.name)) { for (const [w, d] of [[110, 26], [80, 24], [55, 22]]) if (onWall('planter', k, { w, d, h: 46 }, {}, (f, q) => (q ? 8 : 0) + sides(f) * 3)) break; for (const ang of [0, 90, 270, 180]) if (near('rattan', k, { w: 58, d: 56, h: 74 }, c[0], c[1], ang, 1800, { tight: true })) break; near('side', k, { w: 34, d: 34, h: 44, color: '#b98f62' }, c[0], c[1], 0, 1800); } });
   if (A >= 0) { const d = onWall('desk', A, { w: 110, d: 58, h: 73, color: '#c9a77c' }, { gap: 700 }, (f, w) => (w ? -10 : 0) + sides(f) * 4);

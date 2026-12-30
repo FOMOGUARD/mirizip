@@ -38,9 +38,9 @@ const near = (a, b, t = .02) => Math.abs(a - b) < t;
     }
     await E(() => localStorage.clear()); await open();
     // 예시 가구
-    let s = await E(() => __d.at('coffee') || __d.at('sofa') || __d.at('bed')); ok(tag + '예시 가구가 눌림', !!s); if (!s) { await ctx.close(); return; }
+    let s = await E(() => __d.at('coffee') || __d.at('lounge') || __d.at('sofa') || __d.at('bed')); ok(tag + '예시 가구가 눌림', !!s); if (!s) { await ctx.close(); return; }
     const c0 = await E(() => __d.cam()); await drag(s[0], s[1], 60, 30); let c = await E(() => __d.cam()); ok(tag + '예시 가구 위에서 바로 끌면 시점만 바뀜', !(await E(() => __d.furn().length)) && (!near(c.az, c0.az, .02) || Math.hypot(c.tx - c0.tx, c.tz - c0.tz) > .05), JSON.stringify([c0, c]));
-    await open(); s = await E(() => __d.at('coffee') || __d.at('sofa') || __d.at('bed'));
+    await open(); s = await E(() => __d.at('coffee') || __d.at('lounge') || __d.at('sofa') || __d.at('bed'));
     await down(s[0], s[1]); await p.waitForTimeout(60); await up(); await p.waitForTimeout(200); ok(tag + '예시 가구를 톡 누르면 안내만', /꾹/.test(await E(() => __d.tip())) && !(await E(() => __d.furn().length))); await shot('0-tip');
     await p.waitForTimeout(400); const n = await E(() => __d.stage()); await shot('1-before');
     const cb = await E(() => __d.cam()); await down(s[0], s[1]); await p.waitForTimeout(650); let f0 = await E(() => __d.furn()); await shot('2-held');
@@ -59,7 +59,7 @@ const near = (a, b, t = .02) => Math.abs(a - b) < t;
       ok(tag + type + ' 옮기면 짝 ' + kids.length + '개도 같이', kids.length > 0 && Math.hypot(dx, dy) > 20 && kids.every(i => near(f1[i].x - f0[i].x, dx, 2) && near(f1[i].y - f0[i].y, dy, 2)), JSON.stringify([kids, dx, dy, kids.map(i => [f1[i].x - f0[i].x, f1[i].y - f0[i].y])])); }
     // 다시 열어도 그대로, 고정을 풀면 바로 끌림, 전체보기에서도
     f0 = await E(() => __d.furn()); await open(); f1 = await E(() => __d.furn()); ok(tag + '다시 열어도 배치 그대로', f1.length === f0.length && f1.every((f, i) => near(f.x, f0[i].x, 1) && f.gy === f0[i].gy && f.deco === f0[i].deco), '');
-    await E(() => __d.doll(false)); await p.waitForTimeout(900); s = await E(() => __d.at('coffee', true) || __d.at('sofa', true) || __d.at('sofa2', true));
+    await E(() => __d.doll(false)); await p.waitForTimeout(900); s = await E(() => __d.at('coffee', true) || __d.at('lounge', true) || __d.at('sofa', true) || __d.at('sofa2', true));
     if (s) { f0 = await E(() => __d.furn()); await drag(s[0], s[1], -40, 30, 650); f1 = await E(() => __d.furn()); ok(tag + '전체보기에서도 고정 가구를 꾹 눌러 옮김', Math.hypot(f1[s[2]].x - f0[s[2]].x, f1[s[2]].y - f0[s[2]].y) > 40, JSON.stringify([s, f0[s[2]], f1[s[2]]]));  await shot('4-plain');
       await E(i => { __d.unlock(i); __d.sel(i); }, s[2]); const t = await E(t => __d.at(t, true), f1[s[2]].type); if (t) { f0 = f1; for (const [dx, dy] of [[-30, -10], [30, 10], [0, -30]]) { await drag(t[0], t[1], dx, dy, phone ? 350 : 0); f1 = await E(() => __d.furn()); if (Math.hypot(f1[t[2]].x - f0[t[2]].x, f1[t[2]].y - f0[t[2]].y) > 40) break; }   // 벽·가구에 맞닿은 쪽으로는 안 밀리니 다른 쪽으로도 끌어 봐요
         ok(tag + '고정을 풀면 ' + (phone ? '짧게 눌러도' : '바로 끌어') + ' 옮겨짐', Math.hypot(f1[t[2]].x - f0[t[2]].x, f1[t[2]].y - f0[t[2]].y) > 40); } }
