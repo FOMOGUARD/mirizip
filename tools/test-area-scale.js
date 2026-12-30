@@ -2,11 +2,11 @@
 const M = require('../js/measure.js'); let bad = 0;
 const eq = (name, got, want) => { const ok = Math.abs(got - want) < 1e-9; if (!ok) bad++; console.log((ok ? 'OK ' : 'XX ') + name, got, ok ? '' : '기대 ' + want); };
 const near = (name, got, want, tol) => { const ok = Math.abs(got - want) <= tol; if (!ok) bad++; console.log((ok ? 'OK ' : 'XX ') + name, got && +got.toFixed(2), ok ? '' : '기대 약 ' + want); };
-// 인천가정2 실측(2026-12-17): 외곽 안쪽 픽셀·상자·표 값
-near('74A mm/px', M.areaScaleMmPerPx(74.95, 35.71, 530137, 998, 607), 14.45, .05);
-near('84A mm/px', M.areaScaleMmPerPx(84.53, 37.33, 558915, 969, 669), 14.77, .05);
-near('84B mm/px', M.areaScaleMmPerPx(84.59, 31.18, 724461, 970, 922), 12.64, .05);
-near('84C mm/px', M.areaScaleMmPerPx(84.98, 31.29, 556241, 985, 626), 14.46, .05);
+// 인천가정2 실측(2026-12-17): 외곽 안쪽 픽셀·상자·표 값. 벽 두께 몫 1.19배(12/30, 치수를 아는 집 8곳)
+near('74A mm/px', M.areaScaleMmPerPx(74.95, 35.71, 530137, 998, 607), 15.76, .05);
+near('84A mm/px', M.areaScaleMmPerPx(84.53, 37.33, 558915, 969, 669), 16.11, .05);
+near('84B mm/px', M.areaScaleMmPerPx(84.59, 31.18, 724461, 970, 922), 13.79, .05);
+near('84C mm/px', M.areaScaleMmPerPx(84.98, 31.29, 556241, 985, 626), 15.77, .05);
 eq('서비스 없으면 0', M.areaScaleMmPerPx(74.95, 0, 530137, 998, 607), 0);
 eq('전용보다 큰 서비스는 0', M.areaScaleMmPerPx(74.95, 80, 530137, 998, 607), 0);
 eq('외곽이 비면(fill 낮음) 0', M.areaScaleMmPerPx(74.95, 35.71, 100000, 998, 607), 0);

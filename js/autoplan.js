@@ -6,12 +6,12 @@ const MirijipAuto = (() => {
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
     langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/'
   };
-  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실', '복도', '반침', '현관팬트리'];
+  const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실', '복도', '반침', '현관팬트리', '대피공간'];
 
   // PDF 글자층의 글자가 정확히 방 이름이면 그 이름을, 아니면 null (짐작하지 않아요)
   function exactRoom(str) {
     const t = String(str || '').replace(/\s+/g, '').replace(/[·∙ㆍ]/g, '/').replace(/\(.*$/, ''), m = t.match(/^([가-힣/]+)([1-4]?)$/); if (!m) return null;
-    if (/^(주방|거실)\/(식당|침실|주방)$/.test(m[1])) return m[1];
+    if (/^(주방|거실|안방)\/(식당|침실|주방|거실)$/.test(m[1])) return m[1];
     return ROOM_WORDS.includes(m[1]) ? m[1] + (/^(침실|욕실|발코니)$/.test(m[1]) ? m[2] : '') : null;
   }
 
@@ -328,6 +328,7 @@ const MirijipAuto = (() => {
     await w.setParameters({ tessedit_char_whitelist: '0123456789,()', tessedit_pageseg_mode: '11' });
     const { data } = await w.recognize(hi);
     const P = pixels(hi), fats = []; let cands = [];
+    if (window.MIRIJIP_DEBUG) (MIRIJIP_DEBUG.dimWords = MIRIJIP_DEBUG.dimWords || []).push([hi.width, hi.height, (data.words || []).map(q => q.text + ':' + Math.round(q.confidence) + '@' + q.bbox.x0 + ',' + q.bbox.y0 + ',' + (q.bbox.y1 - q.bbox.y0)).join(' ')]);
     let nums = 0;   // 읽은 치수 숫자 개수 (눈금을 찾았든 못 찾았든) — 실패 이유 안내에 써요
     for (const wd of data.words || []) {
       const t = wd.text.replace(/[()]/g, ''); if (!/^\d{1,2},\d{3}$|^\d{3,5}$/.test(t)) continue;
@@ -386,6 +387,16 @@ const MirijipAuto = (() => {
       for (const c of comps) keep[c.id] = (c.n >= big.n * .002 && (Math.max(c.x1 - c.x0, c.y1 - c.y0) >= minLen || Math.min(c.x0 - X0, c.y0 - Y0, X1 - c.x1, Y1 - c.y1) < minLen) && c.x0 > X0 - pad && c.x1 < X1 + pad && c.y0 > Y0 - pad && c.y1 < Y1 + pad) ? 1 : 0;
       for (let i = 0; i < m.length; i++) if (m[i] && !keep[lab[i]]) m[i] = 0;
     }
+    // 큰 방 이름의 굵은 획('실'의 세로 획, 숫자 1)이 벽으로 남기도 해요: 홀로 선 짧고 가는 조각인데 둘레에 하얀 글자 테두리가 있으면 지워요
+    if (minLen) {
+      const q = components(m, W, H);
+      for (const c of q.comps) {
+        const w = c.x1 - c.x0, h = c.y1 - c.y0; if (Math.max(w, h) > minLen * 1.7 || Math.min(w, h) > minLen * .4) continue;
+        const around = g => { const l = [], add = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H) l.push(P.mn[y * W + x]); }; for (let x = c.x0; x < c.x1; x++) { add(x, c.y0 - g); add(x, c.y1 - 1 + g); } for (let y = c.y0; y < c.y1; y++) { add(c.x0 - g, y); add(c.x1 - 1 + g, y); } return l.sort((a, b) => a - b); }, at = (l, q) => l[(l.length * q) | 0] || 0;
+        const ring = Math.max(...[3, 5, 7].map(g => at(around(g), .2))), far = at(around(Math.round(minLen * .3)), .5);   // 한쪽만 하얀 것(흰 장·흰 문 옆의 벽)은 글자가 아니에요
+        if (ring > 228 && ring > far + 8) for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (q.lab[y * W + x] === c.id) m[y * W + x] = 0;
+      }
+    }
     return m;
   }
   function bbox(m, W, H) {
@@ -432,7 +443,7 @@ const MirijipAuto = (() => {
     for (const r of rs) {
       const w = r[2] - r[0], h = r[3] - r[1];
       if (Math.max(w, h) * mmPerPx < 150) continue;
-      const ors = Math.max(w, h) < Math.min(w, h) * 2 || Math.max(w, h) * mmPerPx < 300 ? [true, false] : [w >= h];
+      const ors = Math.max(w, h) < Math.min(w, h) * 2 || Math.max(w, h) * mmPerPx < 600 ? [true, false] : [w >= h];
       for (const horiz of ors) for (const dir of [1, -1]) {
         // 벽 끝 단면에서 실제 벽 두께(띠)를 다시 재요 (잘게 쪼개진 조각이어도 괜찮게)
         const e = dir > 0 ? (horiz ? r[2] - 1 : r[3] - 1) : (horiz ? r[0] : r[1]);
@@ -451,17 +462,19 @@ const MirijipAuto = (() => {
         const t = a1 - a0;
         // 바깥벽은 도면에서 45cm 넘게 두껍게 그려지기도 해요(의정부고산 외벽 453mm 실측: 상한 450에 3mm 걸려
         // 거실·침실 창 틈을 못 찾아 벽 닫힘 경고가 떴어요). 56cm까지는 벽 끝으로 봐요.
-        if (t * mmPerPx < 100 || t * mmPerPx > 560) { if (dbg) dbg.push([r, horiz, dir, 'thick', Math.round(t * mmPerPx)]); continue; }
+        if (t * mmPerPx < 75 || t * mmPerPx > 560) { if (dbg) dbg.push([r, horiz, dir, 'thick', Math.round(t * mmPerPx)]); continue; }
         let s = e + dir, g = 0, hit = false;
         const maxG = 4600 / mmPerPx, inner0 = a0 + 1, inner1 = a1 - 1;
         // 벽 조각이 잘게 나뉘어 끝에 작은 부스러기가 남았으면, 그 부스러기까지 벽으로 보고 넘어가요
         // (옆으로 꺾이는 벽에 닿은 거면 넘지 않아요: 그건 틈이 아니라 모서리예요)
         const AX = horiz ? H : W, side = (s2, a) => a >= 0 && a < AX && at(s2, a);
-        let corner = false;
+        // 창 바로 옆에서 벽이 꺾여 집 안으로 들어가는 모서리(수원당수 55B 알파룸 창): 꺾인 벽 두께만 지나면 바로 창이에요. 창틀 선이 뚜렷할 때만 써요
+        const ends = (s2) => { let k = 0; while (k * mmPerPx < 320 && s2 + dir * k >= 0 && s2 + dir * k < (horiz ? W : H)) { let c = 0; for (let a = inner0; a < inner1; a++) c += at(s2 + dir * k, a); if (c < (inner1 - inner0) * .3) return true; k++; } return false; };
+        let corner = false, turned = false;
         for (let k = 0; k < 300 / mmPerPx && s >= 0 && s < (horiz ? W : H); k++, s += dir) {
           let c = 0; for (let a = inner0; a < inner1; a++) c += at(s, a);
           if (c < (inner1 - inner0) * .6 && !(c > 0 && k < 3)) break;   // 가장자리 1~2px 흐린 벽 끝도 벽으로 봐요
-          if (side(s, a0 - 3) || side(s, a1 + 2)) { corner = true; break; }
+          if (side(s, a0 - 3) || side(s, a1 + 2)) { if (k > 0 && !turned && !(side(s, a0 - 3) && side(s, a1 + 2)) && ends(s, a0, a1)) turned = true; if (!turned) { corner = true; break; } }
         }
         if (corner) continue;
         for (; g < maxG; g++, s += dir) {
@@ -481,6 +494,7 @@ const MirijipAuto = (() => {
           if (horiz ? isOut(px, cy - off) : isOut(cx - off, py)) sideA++;
           if (horiz ? isOut(px, cy + off) : isOut(cx + off, py)) sideB++;
         }
+        if (t * mmPerPx < 100 && (sideA >= 2 || sideB >= 2)) continue;   // 10cm도 안 되는 줄은 집 안 칸막이일 때만 벽 끝으로 봐요
         if (sideA >= 2 && sideB >= 2) { if (dbg) dbg.push([r, horiz, dir, 'bothout']); continue; }          // 양쪽 다 바깥이면 틈이 아니라 그냥 바깥이에요
         // 틈 안에 창틀 선이 있는지, 바깥 하늘인지 봐요
         let dk = 0, of = 0, nn = 0, fr = 0;
@@ -493,12 +507,20 @@ const MirijipAuto = (() => {
         let pm = 0; for (let k = 0; k < prof.length; k++) { prof[k] /= pc[k] || 1; pm += prof[k] / prof.length; }
         let pv = 0; for (let k = 0; k < prof.length; k++) pv += (prof[k] - pm) ** 2 / prof.length;
         const darkFrac = dk / nn, outFrac = of / nn, frameFrac = fr / nn, stripes = Math.sqrt(pv);
+        // 하얀 창틀은 옆 바닥과 밝기가 비슷해서 위 두 값으로는 안 보여요. 틈을 따라 끝까지 곧게 그은 선이 몇 줄인지 세요(이어진 바닥에는 없어요)
+        let lines = 0; {
+          const T = horiz ? rect[3] - rect[1] : rect[2] - rect[0], L = horiz ? rect[2] - rect[0] : rect[3] - rect[1], G = (a, k) => P.gray[horiz ? (rect[1] + k) * W + rect[0] + a : (rect[1] + a) * W + rect[0] + k];
+          let last = -9; for (let k = 0; k + 2 < T; k++) { let up = 0, dn = 0; for (let a = 0; a < L; a++) { const d = G(a, k + 2) - G(a, k); if (d > 3) up++; else if (d < -3) dn++; } const s = up > L * .62 ? 1 : dn > L * .62 ? -1 : 0; if (s && (s !== last)) lines++; last = s; }
+        }
+        if (turned && !(lines >= 3 && stripes >= 12 && (sideA >= 2 || sideB >= 2))) continue;
         if (outFrac > .5 && darkFrac < .02) { if (dbg) dbg.push([rect, 'sky', outFrac, darkFrac]); continue; }
         const len = mm(g), ext = sideA >= 2 || sideB >= 2;
         // 집 안쪽 틈이라도 창틀(회색 선)로 꽉 차 있으면 방과 발코니 사이 창문이에요.
         // 1.3m 넘는 긴 틈이 창틀로 거의 다 차 있으면(고산 침실1 창·침실3 발코니 창 실측 frame .89/.97,
         // 줄무늬는 9.5/11.4로 기준 미달) 문일 수 없으니 창으로 봐요. 안 그러면 문 길이 초과로 버려져 벽이 뚫려요.
-        const kind = !ext ? ((frameFrac >= .28 && stripes >= 12 && len >= 1100) || (len > 1300 && frameFrac >= .75) ? 'window' : 'door') : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
+        // 하얀 창틀(홍보 이미지, 서울양원)은 곧은 선 수로 봐요. 이어진 바닥은 선이 없거나 밝기가 고르고(줄무늬 2 이하), 넓게 트인 주방은 2.6m가 넘어요
+        const framed = lines >= 2 && stripes >= 5 && len > 1300 && (len < 2600 || lines >= 4) && frameFrac < .95;   // 짙은 마루는 나뭇결이 선처럼 보여요
+        const kind = !ext ? ((frameFrac >= .28 && stripes >= 12 && len >= 1100) || (len > 1300 && frameFrac >= .75) || framed ? 'window' : 'door') : (darkFrac >= .03 ? 'window' : (len >= 750 && len <= 1300 ? 'entry' : 'window'));
         // 집 안쪽 '창문'은 틈 안이 옆 바닥과 달라야 해요. 어두운 마루는 바닥 자체가 회색이라 창틀로 꽉 찬 것처럼 보여서,
         // 방 한가운데에 가짜 창문이 생겼어요(부천대장 55A·55B 실측). 틈 안과 양옆 색이 같으면 그냥 이어진 바닥이에요.
         if (kind === 'window' && !ext) {
@@ -506,20 +528,22 @@ const MirijipAuto = (() => {
           const m0 = mean(0), sd = [mean(-t - 2), mean(t + 2)].filter(Boolean), same = q => Math.abs(q[0] - m0[0]) < 14 && Math.abs(q[1] - m0[1]) < 8;
           // 현관 디딤턱처럼 진한 띠로만 칠한 곳(창틀 줄무늬 없음)은 창이 아니라 트인 통로예요
           if (m0 && m0[0] < 95 && stripes < 12) { if (dbg) dbg.push([rect, 'sill', m0]); continue; }
-          if (m0 && sd.some(same)) { if (dbg) dbg.push([rect, 'floor', m0, sd]); continue; }
+          if (m0 && sd.some(same) && !(lines >= 4 && stripes >= 12) && !(framed && lines >= 3)) { if (dbg) dbg.push([rect, 'floor', m0, sd, stripes, lines]); continue; }
         }
         if (kind === 'door' && len > 850) {   // 방문 자리로 잡힌 현관 디딤턱(진한 띠)도 트인 통로예요
           let s = 0, n = 0, dk = 0; for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) { const i = y * W + x; if (wall[i]) continue; s += P.gray[i]; n++; if (P.gray[i] < 120) dk++; }
           if (n && s / n < 100 && dk > n * .8) { if (dbg) dbg.push([rect, 'sill', s / n]); continue; }
         }
-        if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1), sideA, sideB, +darkFrac.toFixed(3), +outFrac.toFixed(2)]);
+        if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1), sideA, sideB, +darkFrac.toFixed(3), +outFrac.toFixed(2), lines]);
         if (kind === 'door' && len > 1300 && len < 2600) {
           // 문 옆에 얇게 그린 벽 조각이 벽으로 안 잡혀 틈이 넓어진 경우: 틈을 따라 어두운 정도를 보고
           // 가장 길게 트인 곳만 문으로, 나머지 어두운 곳은 벽으로 채워요
           const n = horiz ? rect[2] - rect[0] : rect[3] - rect[1], th = horiz ? rect[3] - rect[1] : rect[2] - rect[0], dark = new Uint8Array(n);
           for (let k = 0; k < n; k++) { let c = 0; for (let j = 0; j < th; j++) { const x = horiz ? rect[0] + k : rect[0] + j, y = horiz ? rect[1] + j : rect[1] + k; if (P.gray[y * W + x] < 120) c++; } dark[k] = c / th >= .35 ? 1 : 0; }
           let bs = -1, bl = 0; for (let k = 0; k < n;) { if (dark[k]) { k++; continue; } let e = k; while (e < n && !dark[e]) e++; if (e - k > bl) { bl = e - k; bs = k; } k = e; }
-          if (bs >= 0 && mm(bl) >= 600 && mm(bl) <= 1200) {
+          // 벽으로 채울 곳은 거의 다 어두워야 해요. 틈 위에 적힌 방 이름 글자('주방/식당')를 벽으로 채우면 트인 부엌이 막혀요
+          let fd = 0, fn = 0; for (let k = 0; k < n; k++) if (k < bs || k >= bs + bl) { fn++; fd += dark[k]; }
+          if (bs >= 0 && mm(bl) >= 600 && mm(bl) <= 1200 && fd >= fn * .8) {
             for (let k = 0; k < n; k++) if (k < bs || k >= bs + bl) for (let j = 0; j < th; j++) { const x = horiz ? rect[0] + k : rect[0] + j, y = horiz ? rect[1] + j : rect[1] + k; wall[y * W + x] = 1; }
             const nr = horiz ? [rect[0] + bs, rect[1], rect[0] + bs + bl, rect[3]] : [rect[0], rect[1] + bs, rect[2], rect[1] + bs + bl];
             if (dbg) dbg.push([nr, 'split', Math.round(mm(bl))]);
@@ -1007,6 +1031,21 @@ const MirijipAuto = (() => {
     if (window.MIRIJIP_DEBUG) { window.MIRIJIP_DEBUG.ocrNames = fin; window.MIRIJIP_DEBUG.ocrDropped = out.filter(r => !fin.includes(r)); }
     return fin;
   }
+  // 그림의 글자를 자리와 함께 그대로 읽기(면적 표 찾기에 써요)
+  async function readWords(cv) {
+    const w = await worker('kor'); await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
+    return ((await w.recognize(cv)).data.words || []).map(q => ({ t: q.text, c: q.confidence, x0: q.bbox.x0, y0: q.bbox.y0, x1: q.bbox.x1, y1: q.bbox.y1 }));
+  }
+  // 이 그림에 방 이름이 몇 가지나 적혀 있는지 빠르게 세요(한 번만 읽기). 다락·부분 확대 그림과 진짜 평면도를 가르는 데 써요
+  async function countNames(c) {
+    const w = await worker('kor'); await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '11' });
+    const got = new Set();
+    for (const cv of [c, binText(c, 1, 120, 70)]) {
+      for (const wd of mergeLine((await w.recognize(cv)).data.words)) { const n = exactRoom(fixKo(wd.text.replace(/\s/g, '').replace(/^[^가-힣0-9]+|[^가-힣0-9]+$/g, ''))); if (n) got.add(n); }
+      if (got.size >= 5) break;
+    }
+    return got.size;
+  }
   // 이 글꼴에서 자주 틀리게 읽히는 글자를 바로잡아요 (슬·술→실, 좁→침, 장고→창고 등)
   function fixKo(t) {
     t = t.replace(/[슬술싈쉴]/g, '실').replace(/^헌관/, '현관').replace(/^[좁짐칩칭]/, '침').replace(/장고$/, '창고').replace(/벌고니|바크니|벌코니|발고니/g, '발코니');
@@ -1175,12 +1214,21 @@ const MirijipAuto = (() => {
       // 한 줄에 나란히 쓴 '거실/침실'(원룸형)이 두 이름으로 읽힌 경우
       else if (a.name === '거실' && /^침실$/.test(b.name) && Math.abs(dy) < 200 && dx < 900 && ocr.some(o => /^침실\d/.test(o.name))) b.gone = true;   // 침실1·2가 따로 있으면 원룸형이 아니라 거실 글자를 두 번 읽은 거예요
       else if (a.name === '거실' && /^침실$/.test(b.name) && Math.abs(dy) < 200 && dx < 900) { a.name = '거실/침실'; a.x = (a.x + b.x) / 2; b.gone = true; }
+      // '주방 / 팬트리'는 주방에 딸린 팬트리, '침실1(안방)'은 침실1이에요
+      else if (a.name === '팬트리' && b.name === '주방' && Math.abs(dy) < 200 && dx < 1500 && b.x < a.x) { a.x = (a.x + b.x) / 2; b.gone = true; }
+      else if (a.name === '현관' && b.name === '팬트리' && Math.abs(dy) < 200 && dx < 1500 && b.x > a.x) { a.pantry = true; a.x = (a.x + b.x) / 2; b.gone = true; }
+      else if (/^침실\d$/.test(a.name) && b.name === '안방' && Math.abs(dy) < 250 && dx < 1500) b.gone = true;
       // '현관창고'와 그 조각 '창고'를 같은 자리에서 두 번 읽은 경우
       else if (a.name !== b.name && a.name.length > b.name.length && a.name.endsWith(b.name) && !a.name.includes('/') && Math.abs(dy) < 500 && dx < 900) b.gone = true;
     }
     // 같은 자리(30cm 안)에서 서로 다른 이름으로 읽혔으면 글자 그대로 맞은 쪽, 그다음 믿음이 높은 쪽만 남겨요('거실' 자리의 '기실→실외기실')
     const sure = r => (r.raw == null || exactRoom(r.raw) ? 1000 : 0) + (r.conf || 0);
     for (const a of ocr) for (const b of ocr) if (a !== b && !a.gone && !b.gone && a.name !== b.name && !/^실\d?$/.test(a.name + b.name) && a.name.replace(/\d/g, '') !== b.name.replace(/\d/g, '') && !a.name.includes(b.name) && !b.name.includes(a.name) && Math.hypot(a.x - b.x, a.y - b.y) * mmPerPx < 300 && sure(a) >= sure(b)) b.gone = true;
+    // 거실·주방처럼 한 집에 하나인 이름: 글자 그대로 읽은 것이 있으면, '거' 한 글자나 옆 글자와 길게 붙어 읽힌 것은 버려요
+    for (const nm of ['거실', '주방/식당', '현관', '거실/침실']) {
+      const l = ocr.filter(o => !o.gone && o.name === nm && o.raw != null), len = o => String(o.raw).replace(/[^가-힣/]/g, '').length, ok = l.filter(o => len(o) >= Math.min(2, nm.length) && len(o) <= nm.length + 1 && String(o.raw).length <= nm.length + 4);
+      if (ok.length) l.forEach(o => { if (!ok.includes(o)) o.gone = true; });
+    }
     // 아주 흐릿하게(믿음 30 아래) 비슷한 글자로 짐작한 이름은 문 그림 같은 것을 글자로 본 거예요
     for (const a of ocr) if (a.raw != null && a.conf < 30 && !exactRoom(a.raw) && !/^(침실|욕실|실)\d?$/.test(a.name)) a.gone = true;
     // 읽은 이름은 줄이지 않고 도면 표기 그대로 써요(예전에는 '실외기실'을 '실외기'로 줄였는데, 3D에서 잘린 이름처럼 보였어요)
@@ -1250,7 +1298,7 @@ const MirijipAuto = (() => {
           // 이름표 없이 X로만 그려진 실외기실(의정부고산 59B 왼쪽 칸, 약 4.9㎡): 집 가장자리에 있고
           // 바닥이 목재색(따뜻함 큼)이 아니라 흰색·회색이면 실외기실로 짐작해요. 이미 읽은 실외기실이 있으면 안 해요.
           const edge = c.y1 > bb[3] - 700 / mmPerPx || c.y0 < bb[1] + 700 / mmPerPx || c.x0 < bb[0] + 700 / mmPerPx || c.x1 > bb[2] - 700 / mmPerPx;
-          if (area < 6.5 && edge && !ocr.some(r => /실외기/.test(r.name))) {
+          if (area < 5 && edge && !ocr.some(r => /실외기/.test(r.name))) {
             let n = 0, warm = 0, sat = 0;
             for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) { const i = y * W + x; if (lab[i] === c.id) { n++; warm += P.warm[i]; sat += P.sat[i]; } }
             if (n && warm / n < 12 && sat / n < 25) name = '실외기실';
@@ -1323,6 +1371,27 @@ const MirijipAuto = (() => {
     // 번호 있는 침실이 없고 번호 없는 침실이 여럿이면 넓은 쪽부터 1·2·3으로 구분해요.
     const bedPlain = res.filter(r => r.name === '침실').sort((a, b) => (b.area || 0) - (a.area || 0));
     if (bedPlain.length > 1 || res.some(q => /^침실\d$/.test(q.name))) for (const r of bedPlain) { for (let k = 1; k < 7; k++) if (!res.some(q => q.name === '침실' + k)) { r.name = '침실' + k; break; } }
+    // '현관 / 팬트리'라고 한 줄에 적은 곳: 바로 옆의 이름 없는 작은 칸이 팬트리예요
+    for (const e of ocr.filter(o => o.pantry)) {
+      const near = r => Math.max(r.box[0] - e.x, e.x - r.box[2], r.box[1] - e.y, e.y - r.box[3]) * mmPerPx, c = res.filter(r => r.guessed && r.area < 5 && near(r) > 0 && near(r) < 1500).sort((a, b) => near(a) - near(b))[0];
+      if (c) { c.name = '팬트리'; c.guessed = false; }
+    }
+    // 이름 없는 칸에 문이 세 곳 넘게 나 있으면 방이 아니라 복도예요. 거실·주방 쪽의 '문'은 문이 아니라 트인 곳이라 이어 줘요
+    for (const r of res.filter(q => q.guessed && /^(방|다용도실|침실|팬트리|드레스룸)/.test(q.name))) {
+      const face = o => { const q = o.rect, hz = q[2] - q[0] > q[3] - q[1], mx = (q[0] + q[2]) >> 1, my = (q[1] + q[3]) >> 1, d = Math.round(Math.min(q[2] - q[0], q[3] - q[1]) / 2 + 250 / mmPerPx); return (hz ? [[mx, my - d], [mx, my + d]] : [[mx - d, my], [mx + d, my]]).map(([x, y]) => x >= 0 && y >= 0 && x < W && y < H ? lab[y * W + x] : 0); };
+      const ds = opens.filter(o => o.kind === 'door' && !o.joins && face(o).includes(r.cid)), live = res.filter(q => /거실|주방|식당/.test(q.name)).map(q => q.cid);
+      if (ds.length < 3 || opens.some(o => o.kind === 'window' && face(o).includes(r.cid) && face(o).includes(0))) continue;
+      const gate = ds.filter(o => face(o).some(v => live.includes(v))).sort((a, b) => b.lenMm - a.lenMm)[0]; if (!gate) continue;
+      gate.joins = true; const id = face(gate).find(v => v !== r.cid);
+      res.forEach(q => { if (q.cid === r.cid && q !== r) q.cid = id; });
+      res.splice(res.indexOf(r), 1);
+    }
+    // 욕실이 한 곳도 없는 집은 없어요. 이름을 못 읽은 작은 칸 가운데 바깥 창이 없는 곳이 욕실이에요(서울양원 14A: 어두운 타일이라 글자도 변기도 놓쳤어요)
+    if (!res.some(r => /욕실|화장실/.test(r.name))) {
+      const face = o => { const q = o.rect, hz = q[2] - q[0] > q[3] - q[1], mx = (q[0] + q[2]) >> 1, my = (q[1] + q[3]) >> 1, d = Math.round(Math.min(q[2] - q[0], q[3] - q[1]) / 2 + 250 / mmPerPx); return (hz ? [[mx, my - d], [mx, my + d]] : [[mx - d, my], [mx + d, my]]).map(([x, y]) => x >= 0 && y >= 0 && x < W && y < H ? lab[y * W + x] : 0); };
+      const c = res.filter(r => r.guessed && r.area > 1.4 && r.area < 7 && opens.some(o => o.kind === 'door' && face(o).includes(r.cid)) && !opens.some(o => o.kind === 'window' && face(o).includes(r.cid))).sort((a, b) => Math.abs(a.area - 3.3) - Math.abs(b.area - 3.3))[0];
+      if (c) c.name = '욕실';
+    }
     // 짐작한 욕실에 번호 붙이기: 읽은 이름에 욕실1이 있으면 욕실2로
     for (const r of res) if (r.guessed && r.name === '욕실') { for (let k = 1; k < 5; k++) if (!res.some(q => q.name === '욕실' + k)) { if (res.some(q => /^욕실\d$/.test(q.name))) r.name = '욕실' + k; break; } }
     // 같은 이름은 번호를 붙여 구분해요
@@ -1414,7 +1483,9 @@ const MirijipAuto = (() => {
     const near = runs(runs(out, W, H, 2, true, false), W, H, 2, false, false), m = new Uint8Array(W * H);
     for (let i = 0; i < m.length; i++) m[i] = near[i] && !out[i] && !bar[i] && P.mn[i] < 243 ? 1 : 0;
     const add = [];
-    for (const c of components(m, W, H).comps) {
+    // 발코니 옆면처럼 트인 곳이 다른 옅은 그림(난간 그림자, 실외기 자리)과 ㄱ자로 이어지면 통째로 버려져서, 가로 줄과 세로 줄을 따로 봐요
+    const q0 = Math.max(3, Math.round(px(140))), line = hz => components(runs(runs(m, W, H, q0, hz, true), W, H, q0, hz, false), W, H).comps.filter(c => hz ? c.x1 - c.x0 > c.y1 - c.y0 : c.y1 - c.y0 > c.x1 - c.x0);
+    for (const c of components(m, W, H).comps.concat(line(false), line(true))) {
       const w = c.x1 - c.x0, h = c.y1 - c.y0, L = Math.max(w, h), D = Math.min(w, h);
       if (L < px(300) || L > px(5000) || D > px(350)) continue;
       const hz = w >= h, cx = (c.x0 + c.x1) >> 1, cy = (c.y0 + c.y1) >> 1;
@@ -1450,9 +1521,29 @@ const MirijipAuto = (() => {
       if (open / all < most) for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (lab[y * W + x] === c.id) out[y * W + x] = 0;
     }
   }
+  // 두꺼운 벽 사이 창에 그은 창틀 선이 가는 벽으로 남기도 해요(고덕강일 계열 창). 앞뒤 두꺼운 벽의 띠 한가운데를 지나는 가는 줄이면 창틀이라 지워요
+  function dropFrames(P, wall, mmPerPx) {
+    const { W, H } = P, out = outside(P, wall), isOut = (x, y) => x < 0 || y < 0 || x >= W || y >= H || out[(y | 0) * W + (x | 0)];
+    const rs = rects(wall, W, H, 12), thin = [];
+    const tone = r => { if (r.tone == null) { let s = 0, n = 0; for (let y = r[1]; y < r[3]; y++) for (let x = r[0]; x < r[2]; x++) { n++; s += P.gray[y * W + x]; } r.tone = s / n; } return r.tone; };
+    for (const horiz of [true, false]) {
+      const A = horiz ? [0, 2] : [1, 3], C = horiz ? [1, 3] : [0, 2], T = r => r[C[1]] - r[C[0]], thick = rs.filter(r => T(r) * mmPerPx >= 150);
+      for (const r of rs) {
+        const t = T(r); if (t > 8 || t * mmPerPx > 125 || r[A[1]] - r[A[0]] < t * 1.4) continue;
+        const near = side => thick.some(q => { const g = side > 0 ? q[A[0]] - r[A[1]] : r[A[0]] - q[A[1]]; return g > -3 && g * mmPerPx < 3500 && T(q) >= t * 2 && q[C[0]] <= r[C[0]] - 2 && q[C[1]] >= r[C[1]] + 2; });
+        if (!near(1) || !near(-1)) continue;
+        // 집 안 칸막이는 두고, 한쪽이 집 바깥인 창만 지워요
+        const mid = (r[A[0]] + r[A[1]]) / 2, c = (r[C[0]] + r[C[1]]) / 2, o = 550 / mmPerPx, a = horiz ? isOut(mid, c - o) : isOut(c - o, mid), b = horiz ? isOut(mid, c + o) : isOut(c + o, mid);
+        if (a !== b && tone(r) > 25 + Math.min(...thick.map(tone))) thin.push(r);   // 진짜 벽이면 두꺼운 벽만큼 까매요
+      }
+    }
+    for (const r of thin) for (let y = r[1]; y < r[3]; y++) wall.fill(0, y * W + r[0], y * W + r[2]);
+  }
   function analyze(plan, mmPerPx) {
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.plan = plan;
-    const P = pixels(plan), wall = walls(P, 60, 7, Math.round(2500 / mmPerPx), Math.round(600 / mmPerPx)), bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
+    const P = pixels(plan), wall = walls(P, 60, mmPerPx > 9.5 ? 5 : 7, Math.round(2500 / mmPerPx), Math.round(600 / mmPerPx));
+    dropFrames(P, wall, mmPerPx);
+    const bb = bbox(wall, P.W, P.H) || [0, 0, P.W, P.H];
     const out = outside(P, wall); reclaim(P, wall, out, mmPerPx); reclaim(P, wall, out, mmPerPx, 750, .2);
     const swing = doorPockets(P, wall, out, mmPerPx), found = openings(P, wall, out, mmPerPx), near = Math.round(200 / mmPerPx);
     if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.swing = swing;
@@ -1658,5 +1749,5 @@ const MirijipAuto = (() => {
     const w = await worker('eng'); await w.setParameters({ tessedit_char_whitelist: '0123456789,.', tessedit_pageseg_mode: '11' });
     return ((await w.recognize(cv)).data.words || []).filter(q => q.confidence >= 50).map(q => ({ t: q.text, c: q.confidence, x0: q.bbox.x0, y0: q.bbox.y0, x1: q.bbox.x1, y1: q.bbox.y1 }));
   }
-  return { newWorker, exactRoom, components, open, close, grow, wallRects, outside, reclaim, readNums, readArea, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, dropFragments, analyze, roomArea, toHouse, rects, pixels, walls };
+  return { newWorker, exactRoom, countNames, readWords, components, open, close, grow, wallRects, outside, reclaim, readNums, readArea, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, dropFragments, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

@@ -109,7 +109,7 @@ async function load(file) {
       // 글자층으로 평면도 쪽·주택형을 못 찾은 PDF(그림 팸플릿 등): 썸네일을 다 보여준 뒤,
       // 뒤에서 쪽마다 색 배지의 주택형 글자를 읽어 표시하고, 찾은 쪽을 앞에 모아요.
       // (글자층이 조금 있어도 주택형이 없으면 배지를 봐야 해요. 예전엔 글자층이 있으면 건너뛰어 표시가 안 됐어요)
-      if (N > 1 && !plans.length && !info.some(x => x && x.label)) scanBadges(pdf, btns, scan);
+      if (N > 1 && !plans.length) scanBadges(pdf, btns, scan);
       if (pdf.numPages === 1) $('thumbs').querySelector('button').click();
     } else if (file.type.startsWith('image/')) {
       const img = await createImageBitmap(file);
@@ -135,9 +135,9 @@ function thumbTag(b, label) {
   b.querySelector('.cap').appendChild(t); b.classList.add('typed'); b.setAttribute('aria-label', b.querySelector('.cap').textContent.replace(/쪽/, '쪽 ') + ' 주택형');
 }
 async function scanBadges(pdf, btns, scan) {
-  const note = document.createElement('p'); note.className = 'tnote'; note.textContent = '주택형 글자를 찾는 중이에요… 그냥 골라도 돼요.';
+  const note = document.createElement('p'); note.className = 'tnote'; note.textContent = '평면도가 있는 쪽을 찾는 중이에요… 그냥 골라도 돼요.';
   $('thumbs').before(note);
-  let w = null; const hits = [];
+  let w = null; const hits = [], shapes = [];
   // 주택형을 읽은 쪽 = 평면도 쪽으로 보고 앞에 모아요(쪽 번호 순서는 그대로). 읽을 때마다 다시 모아요.
   const reorder = () => {
     hits.sort((a, b) => a - b);
@@ -150,6 +150,7 @@ async function scanBadges(pdf, btns, scan) {
     anchor.after(head('다른 쪽'));
     msg1.textContent = `${pdf.numPages}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.`;
   };
+  const add = i => { if (!hits.includes(i) && btns[i]) { hits.push(i); if (hits.length < pdf.numPages) reorder(); } };
   try {
     // 1) 쪽마다 색 배지 후보만 먼저 모아요(그리기만, 빠름). 주택형 배지는 보통 크니 큰 배지가 있는 쪽부터 읽어요.
     //    예전엔 1쪽부터 쪽마다 배지 8개까지 OCR해서 평면도 쪽(뒤쪽) 표시가 한참 늦었어요.
@@ -157,8 +158,11 @@ async function scanBadges(pdf, btns, scan) {
     for (let i = 1; i <= pdf.numPages && S.scanId === scan; i++) {
       const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 }), sc = 1400 / vp.width;
       const c = await renderPage(page, sc, 0, 0, 1400, Math.round(vp.height * sc));
-      const cans = MirijipPages.badges(c, 4); if (!cans.length) continue;
-      jobs.push({ i, cans, area: Math.max(...cans.map(k => k.box.w * k.box.h)), pageArea: 1400 * Math.round(vp.height * sc) });
+      // 검은 벽이 네모나게 모인 그림이 있으면 글자를 못 읽어도 평면도 쪽이에요. 옵션 안내에 작게 넣은 그림(폭의 15% 안쪽)은 앞에 모으지 않아요
+      const shape = MirijipPages.planShape(c), big = shape >= .155; if (big) { shapes.push(i); add(i); }
+      const cans = MirijipPages.badges(c, 4); if (big) cans.push(...MirijipPages.colorTitle(c));
+      if (!cans.length || (shape && !big)) continue;
+      jobs.push({ i, cans, big, area: Math.max(0, ...cans.map(k => k.box ? k.box.w * k.box.h : 0)), pageArea: 1400 * Math.round(vp.height * sc) });
     }
     // 주택형 배지는 그 쪽에서 보통 가장 큰 색 네모예요(기준 팸플릿 평면도 쪽 배지 면적이 다른 쪽 후보보다 훨씬 커요).
     // 큰 배지가 있는 쪽부터 읽어야 평면도 쪽이 스캔 초반에 앞에 모여요. 쪽 순서대로 읽으면 평면도 쪽이 뒤쪽일 때
@@ -166,7 +170,7 @@ async function scanBadges(pdf, btns, scan) {
     // 단, 쪽 넓이의 2%를 넘는 색 덩어리는 배지보다 사진·그림일 때가 많아 순서를 뒤로 미뤄요
     // (기준 팸플릿 11쪽 사진 덩어리가 평면도 배지보다 커서, 그대로면 그 OCR부터 하느라 앞 모음이 늦어져요).
     const score = j => { const cap = j.pageArea * .02; return j.area <= cap ? j.area : cap * cap / j.area; };
-    jobs.sort((a, b) => score(b) - score(a));
+    jobs.sort((a, b) => (b.big ? 1 : 0) - (a.big ? 1 : 0) || score(b) - score(a));
     // 2) 쪽마다 큰 배지 후보 두 개까지만 먼저 읽어요(주택형 배지는 보통 그 쪽에서 가장 크거나 두 번째로 커요.
     //    휴대폰 브라우저는 그림 색이 조금 달라 후보 순서가 바뀔 수 있어 하나만 보면 평면도 쪽을 놓칠 수 있어요).
     //    후보를 전부 읽으면 평면도 쪽 표시·앞 모음이 수십 초 늦어져 안 된 것처럼 보여요(라이브 QA).
@@ -174,6 +178,8 @@ async function scanBadges(pdf, btns, scan) {
     //    작은 후보에서 엉뚱한 주택형이 더 쌓이면 3개 이상이 돼 표시 자체를 버리게 돼요(9쪽 44A 누락 의심 경로).
     for (const pass of [0, 1]) {
       for (const job of jobs) {
+        // 모양으로 평면도 쪽을 찾았으면 다른 쪽(단지 배치도·옵션표)의 배지는 읽지 않아요: 기다리는 시간이 줄고, 엉뚱한 쪽이 앞에 오지 않아요
+        if (shapes.length >= 2 && !job.big) continue;
         if (S.scanId !== scan) break;
         if (btns[job.i] && btns[job.i].classList.contains('typed')) continue;
         const cans = pass ? job.cans.slice(2) : job.cans.slice(0, 2);
@@ -181,17 +187,16 @@ async function scanBadges(pdf, btns, scan) {
         note.textContent = `주택형 글자를 찾는 중이에요(${job.i}쪽)… 그냥 골라도 돼요.`;
         if (!w) { w = await MirijipAuto.newWorker('eng'); try { await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' }); } catch (e) { } }
         const types = [];
-        for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k])) if (!types.includes(t)) types.push(t); if (types.length) break; }
+        for (const k of cans) { if (S.scanId !== scan) break; for (const t of await MirijipPages.readBadges(w, [k], job.big)) if (!types.includes(t)) types.push(t); if (types.length) break; }
         const lb = MirijipPages.label(types);
         if (lb && S.scanId === scan && btns[job.i] && !btns[job.i].classList.contains('typed')) {
-          thumbTag(btns[job.i], lb); hits.push(job.i);
-          if (hits.length < pdf.numPages) reorder();
+          thumbTag(btns[job.i], lb); add(job.i);
         }
       }
     }
     if (S.scanId === scan) {
       if (hits.length && hits.length < pdf.numPages) reorder();
-      note.textContent = hits.length ? '주택형을 읽은 쪽에 표시했어요.' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
+      note.textContent = hits.length ? '' : '그림으로 된 PDF라 주택형 글자를 읽지 못했어요. 그림을 보고 골라주세요.';
     }
   } catch (e) { note.textContent = ''; }
   finally { if (w) w.terminate(); if (S.scanId !== scan) note.remove(); }
@@ -260,6 +265,7 @@ async function makeImages(hiMax = HI_MAX) {
   const p = document.createElement('canvas'); p.width = Math.round(hi.width * s); p.height = Math.round(hi.height * s);
   const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
   Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null, planP: null, hb: null });
+  if (!S.page && S.core) whiten();
   cleanAround(); eraseMarks();
 }
 
@@ -285,7 +291,7 @@ async function runAuto(userCrop) {
       // 페이지 전체(펼침면 PDF·캡처 이미지): 평면도(가로·세로 벽)를 먼저 찾아 그 부분만 써요.
       // 펼침면은 조감도·옆 쪽·표까지 한 장이라 전체를 읽으면 과대 결과·시간 초과가 나요(팸플릿 검증 2026-12-16).
       // 평면도가 여러 개거나 확실하지 않으면 이용자에게 영역을 골라 달라고 해요.
-      const pk = planPick();
+      const pk = await pickPlan(); if (!alive()) return;
       if (!pk.box) { prog(0, 'bad', '평면도를 확실히 못 찾았어요'); S.busy = false; clearTimeout(slowTimer); askCrop(pk.why, pk.many); return; }
       if (cropTo(pk.box, S.page ? .2 : .25)) { wide = false; await makeImages(HI_MAX); if (!alive()) return; }
     }
@@ -302,7 +308,7 @@ async function runAuto(userCrop) {
       // (의정부고산 전체 페이지 이미지 실측: 숫자 0개). 여백을 4%로 좁혀 한 번 더 읽고, 그래도 안 되면 원래 여백으로 돌아가요.
       const keepCrop = { ...S.crop }, keepCore = S.core;
       S.core = null; S.crop = { ...wideCrop }; await makeImages(WIDE_MAX);
-      const pk2 = planPick();
+      const pk2 = await pickPlan(); if (!alive()) return;
       if (pk2.box && cropTo(pk2.box, .04)) {
         await makeImages(HI_MAX); if (!alive()) return;
         let sc2 = { ok: false };
@@ -366,11 +372,13 @@ async function runAuto(userCrop) {
 // ---------- 이미지 전용: 평면도 영역 찾기 · 숫자 두 번 읽기 · 실패 이유 ----------
 // 검은 덩어리들을 가까운 것끼리 묶고, 묶음마다 '가로·세로 벽 비율'을 재요.
 // 평면도는 벽이 거의 다 가로·세로라 비율이 높고(0.8 이상), 비스듬히 본 입체 그림(조감도)은 낮아요(0.3 이하).
-function planPick() {
+function planPick(only) {
+  let rivals = null;
   const A = MirijipAuto, P = A.pixels(S.plan), W = P.W, H = P.H, g = P.gray, m = new Uint8Array(W * H);
   for (let i = 0; i < m.length; i++) m[i] = g[i] < 80 ? 1 : 0;
   for (let y = 0; y < H; y++) { let d = 0; for (let x = 0; x < W; x++) d += m[y * W + x]; if (d > W * .9) m.fill(0, y * W, y * W + W); }
   for (let x = 0; x < W; x++) { let d = 0; for (let y = 0; y < H; y++) d += m[y * W + x]; if (d > H * .9) for (let y = 0; y < H; y++) m[y * W + x] = 0; }
+  dropNonPlan(m, W, H);
   const cs = Math.max(2, Math.round(Math.max(W, H) * .015)), GW = Math.ceil(W / cs), GH = Math.ceil(H / cs);
   const cnt = new Uint16Array(GW * GH), gd = new Uint8Array(GW * GH);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) cnt[((y / cs) | 0) * GW + ((x / cs) | 0)]++;
@@ -399,14 +407,44 @@ function planPick() {
   const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .45);   // 평면도 .58 이상, 입체 그림 .25 이하(가진 팸플릿 19쪽 실측)
   if (!plans.length) return { box: null, why: '그림에서 위에서 내려다본 평면도를 찾지 못했어요. 입체 그림(조감도)이나 사진만 있는 것 같아요. 평면도가 있는 그림을 올려 주시거나, 이 그림 안에 평면도가 있다면' + ASK.replace(' 그림에서', '') };
   { const th = thinPlan(plans, all); if (th) return { box: th }; }
-  if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, many: plans.filter(c => c.n > plans[0].n * .5).map(c => c.box).sort((a, b) => a[0] - b[0]), why: '평면도가 여러 개 있어요. 그림에서 <b>우리 집 평면도를 눌러 주세요.</b>' };
+  // only: 방 이름을 세어 고른 평면도. rivals: 검은 벽이 비슷하게 많아서 이름을 세어 봐야 하는 것들
+  if (only) plans.splice(0, plans.length, only);
+  else if (plans.length > 1 && plans[1].n > plans[0].n * .4) rivals = plans.filter(c => c.n > plans[0].n * .4);
+  if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, rivals, many: plans.filter(c => c.n > plans[0].n * .5).map(c => c.box).sort((a, b) => a[0] - b[0]), why: '평면도가 여러 개 있어요. 그림에서 <b>우리 집 평면도를 눌러 주세요.</b>' };
   // 넓은 창·문 때문에 벽이 둘로 끊겨 한쪽 방이 빠졌는지 봐요: 바닥색이 이어져 있고 바로 옆에 붙은 벽 묶음이면 같은 집이에요 (오산세교2 85A를 잘라 올린 그림)
   let core = houseCore(plans[0].box); const near = (a, b) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) < Math.max(core[2] - core[0], core[3] - core[1]) * .12, rest = all.filter(c => c !== plans[0] && c.ax >= .45 && c.n >= plans[0].n * .04 && near(c.box, core));
   if (rest.length) {
     const u = rest.reduce((q, c) => [Math.min(q[0], c.box[0]), Math.min(q[1], c.box[1]), Math.max(q[2], c.box[2]), Math.max(q[3], c.box[3])], core), w = houseCore(u), area = q => (q[2] - q[0]) * (q[3] - q[1]), e = cs * 2;
     if (area(w) > area(core) * 1.05 && area(w) < area(core) * 2.5 && w[0] <= core[0] + e && w[1] <= core[1] + e && w[2] >= core[2] - e && w[3] >= core[3] - e) core = w;
   }
-  return { box: core };
+  return { box: core, rivals };
+}
+// 평면도 벽이 아닌 검은 그림을 덩어리마다 지워요: 비스듬한 벽(조감도), 글자, 흰 글씨를 넣은 검은 상자(제목·안내 띠).
+// 조감도와 평면도가 바짝 붙어 있으면 한 묶음으로 보여 평면도까지 '입체 그림'으로 버려졌어요(서울공릉 17A~40A).
+// 검은 띠는 가로·세로로 반듯해서 가장 큰 벽으로 잡혔어요(82㎡ 옵션 안내 한 장).
+function dropNonPlan(m, W, H) {
+  const A = MirijipAuto, L = Math.max(W, H), { lab, comps } = A.components(m, W, H), ax = new Uint32Array(comps.length + 1), bad = new Uint8Array(comps.length + 1);
+  for (const r of A.rects(m, W, H, 1)) if (r[2] - r[0] >= 3 && r[3] - r[1] >= 3) ax[lab[((r[1] + r[3]) >> 1) * W + ((r[0] + r[2]) >> 1)]] += (r[2] - r[0]) * (r[3] - r[1]);
+  for (const c of comps) {
+    const w = c.x1 - c.x0, h = c.y1 - c.y0, f = ax[c.id] / c.n, fill = c.n / (w * h);
+    // 흰 글씨: 상자 안쪽(가장자리 15% 빼고)에 있는 밝은 점. 벽 토막은 속이 꽉 차 있어요
+    let hole = 0; if (fill > .66 && Math.min(w, h) >= L * .009) for (let y = c.y0 + Math.ceil(h * .15); y < c.y1 - h * .15; y++) for (let x = c.x0 + Math.ceil(w * .15); x < c.x1 - w * .15; x++) if (!m[y * W + x]) hole++;
+    bad[c.id] = Math.max(w, h) < L * .012 ? f < .5 : f < .45 || (hole > 12 && Math.max(w, h) > L * .04) ? 1 : 0;
+  }
+  for (let i = 0; i < m.length; i++) if (m[i] && bad[lab[i]]) m[i] = 0;
+}
+// 평면도로 보이는 것이 여럿이면 방 이름을 세어 봐요: 이름이 4가지 넘게 적힌 것이 하나뿐이고 나머지는 거의 없으면(다락, 옵션별 부분 확대) 그것이 집이에요
+async function pickPlan() {
+  const pk = planPick(); if (!pk.rivals) return pk;
+  const cnt = [];
+  for (const c of pk.rivals.slice(0, 5)) {
+    const b = c.box, q = S.crop.w / S.W, r = [S.crop.x + b[0] * q, S.crop.y + b[1] * q, (b[2] - b[0]) * q, (b[3] - b[1]) * q], k = Math.min(S.page ? 6 : 3, 1500 / Math.max(r[2], r[3]));
+    let cv; if (S.page) cv = await renderPage(S.page, S.srcScale * k, Math.round(r[0] * k), Math.round(r[1] * k), Math.round(r[2] * k), Math.round(r[3] * k));
+    else { cv = document.createElement('canvas'); cv.width = Math.round(r[2] * k); cv.height = Math.round(r[3] * k); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, r[0], r[1], r[2], r[3], 0, 0, cv.width, cv.height); }
+    try { cnt.push([await MirijipAuto.countNames(cv), c]); } catch (e) { return pk; }
+  }
+  cnt.sort((a, b) => b[0] - a[0]); if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.nameCount = cnt.map(c => c[0]);
+  return cnt[0][0] >= 4 && cnt[1][0] <= 2 && cnt[1][0] <= cnt[0][0] * .5 ? planPick(cnt[0][1]) : pk;
 }
 // 네이버부동산식 도면은 벽이 가는 줄이라, 넓은 창에서 벽이 여러 덩어리로 끊겨 '평면도가 여러 개'로 보여요.
 // 덩어리들을 모두 담은 부분을 크게 그려 그 양식인지 보고, 맞으면 이어진 집 전체를 돌려줘요. 떨어진 곳에 큰 평면도가 또 있으면 고르게 해요
@@ -423,8 +461,8 @@ function thinPlan(plans, all) {
 // (성남금토: 표와 확대 동그라미가 집과 한 묶음으로 잡혀 크게 틀렸어요)
 function houseCore(box) {
   const A = MirijipAuto, P = A.pixels(S.plan), W = P.W, H = P.H, L = Math.max(box[2] - box[0], box[3] - box[1]);
-  let m = new Uint8Array(W * H);
-  for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) { const i = y * W + x; m[i] = P.mn[i] < 243 || P.sat[i] > 8 ? 1 : 0; }
+  let m = new Uint8Array(W * H); const lim = Math.min(243, paperTone(P, box) - 6);
+  for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) { const i = y * W + x; m[i] = P.mn[i] < lim || P.sat[i] > 8 ? 1 : 0; }
   m = A.open(m, W, H, 7);
   const { lab, comps } = A.components(m, W, H); if (!comps.length) return box;
   const dark = new Uint32Array(comps.length + 1); for (let i = 0; i < m.length; i++) if (lab[i] && P.gray[i] < 60 && P.sat[i] < 40) dark[lab[i]]++;
@@ -440,6 +478,18 @@ function houseCore(box) {
   }
   return Math.max(X1 - X0, Y1 - Y0) > L * .3 && Math.min(X1 - X0, Y1 - Y0) > L * .12 ? [X0, Y0, X1, Y1] : box;
 }
+// 상자 테두리에서 가장 흔한 밝은 색(종이 색). 옅은 회색 바탕 위에 그린 도면은 바탕도 '집 안'으로 보여서, 이 색을 기준으로 바깥을 가려요
+function paperTone(P, b) {
+  const h = new Uint32Array(256); let n = 0;
+  const add = (x, y) => { const i = y * P.W + x; if (x >= 0 && y >= 0 && x < P.W && y < P.H) { n++; if (P.sat[i] <= 10) h[P.mn[i]]++; } };
+  for (let x = b[0]; x < b[2]; x += 2) for (const d of [1, 4]) { add(x, b[1] + d); add(x, b[3] - 1 - d); } for (let y = b[1]; y < b[3]; y += 2) for (const d of [1, 4]) { add(b[0] + d, y); add(b[2] - 1 - d, y); }
+  let t = 255, m = 0; for (let v = 2; v < 254; v++) { const s = h[v - 2] + h[v - 1] + h[v] + h[v + 1] + h[v + 2]; if (s > m) { m = s; t = v; } }
+  return m > n * .4 && t >= 215 && t < 248 ? t : 255;
+}
+function whiten() {
+  const t = paperTone(MirijipAuto.pixels(S.plan), [0, 0, S.W, S.H]); if (t > 250) return;
+  for (const c of [S.hi, S.plan]) { const g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data, k = 255 / (t - 3); for (let i = 0; i < d.length; i++) if (i % 4 !== 3) d[i] = Math.min(255, d[i] * k); g.putImageData(im, 0, 0); }
+}
 // 집 둘레에서 집이 아닌 큰 검은 그림(욕실 확대 동그라미, 표 줄, 색칠한 상자)을 지워요. 치수 숫자와 눈금은 작아서 그대로 남아요.
 function cleanAround(all) {   // all: 눈금까지 다 지우기 (크기를 읽은 뒤, 눈금이 벽이 되지 않게)
   if (!S.core) return;
@@ -448,7 +498,7 @@ function cleanAround(all) {   // all: 눈금까지 다 지우기 (크기를 읽�
   const g = S.hi.getContext('2d'), g2 = S.plan.getContext('2d'), s = S.plan.width / S.hi.width; g.fillStyle = g2.fillStyle = '#fff';
   for (const c of MirijipAuto.components(m, P.W, P.H).comps) {
     if (Math.max(c.x1 - c.x0, c.y1 - c.y0) < L * .06 || !(c.x1 <= b[0] - pad || c.x0 >= b[2] + pad || c.y1 <= b[1] - pad || c.y0 >= b[3] + pad)) continue;
-    const w = c.x1 - c.x0, h = c.y1 - c.y0; if (!all && c.n > w * h * .85 && Math.max(w, h) > Math.min(w, h) * 2.5 && Math.max(w, h) < L * .12) continue;   // 벽 두께만큼 굵게 그린 치수 눈금은 남겨요
+    const w = c.x1 - c.x0, h = c.y1 - c.y0; if (!all && c.n > w * h * .3 && Math.max(w, h) > Math.min(w, h) * 2.5 && Math.max(w, h) < L * .2) continue;   // 굵게 그린 치수 눈금(반만 굵은 것도)은 남겨요. 작은 집은 눈금이 집에 견줘 길어요
     const r = [c.x0 - 3, c.y0 - 3, c.x1 - c.x0 + 6, c.y1 - c.y0 + 6];
     g.fillRect(...r); g2.fillRect(...r.map(v => v * s));
   }
@@ -460,10 +510,18 @@ function eraseMarks() {
   for (let i = 0; i < m.length; i++) m[i] = P.sat[i] > 45 ? 1 : 0;
   const fat = A.open(m, W, H, 11), { lab, comps } = A.components(m, W, H), n = new Uint32Array(comps.length + 1);
   for (let i = 0; i < m.length; i++) if (fat[i] && lab[i]) n[lab[i]]++;
-  const bad = new Set(comps.filter(c => Math.max(c.x1 - c.x0, c.y1 - c.y0) > L * .06 && c.n < (c.x1 - c.x0) * (c.y1 - c.y0) * .2 && n[c.id] < c.n * .05 && c.n > 150).map(c => c.id)); if (!bad.size) return;
+  const bad = new Set(comps.filter(c => Math.max(c.x1 - c.x0, c.y1 - c.y0) > L * .06 && c.n < (c.x1 - c.x0) * (c.y1 - c.y0) * .2 && n[c.id] < c.n * .05 && c.n > 150).map(c => c.id));
+  // 옵션 번호를 적은 검은 동그라미(❶❷…): 크기가 같은 것이 셋 넘게 있으면 함께 지워요. 그대로 두면 벽이나 설비로 보여요
+  let dots = []; { const b = new Uint8Array(W * H); for (let i = 0; i < b.length; i++) b[i] = P.gray[i] < 90 && P.sat[i] < 40 ? 1 : 0;
+    const q = A.components(b, W, H), at = (x, y, id) => q.lab[y * W + x] === id;
+    const c = q.comps.filter(c => { const w = c.x1 - c.x0, h = c.y1 - c.y0, e = Math.max(1, Math.round(w * .1)); return w > L * .011 && w < L * .045 && Math.abs(w - h) <= Math.max(2, w * .14) && c.n > w * h * .4 && c.n < w * h * .82 && ![[c.x0 + e, c.y0 + e], [c.x1 - 1 - e, c.y0 + e], [c.x0 + e, c.y1 - 1 - e], [c.x1 - 1 - e, c.y1 - 1 - e]].some(p => at(p[0], p[1], c.id)) && at(c.x0 + 1, (c.y0 + c.y1) >> 1, c.id) && at(c.x1 - 2, (c.y0 + c.y1) >> 1, c.id) && at((c.x0 + c.x1) >> 1, c.y0 + 1, c.id) && at((c.x0 + c.x1) >> 1, c.y1 - 2, c.id); });
+    for (const k of c) { const w = k.x1 - k.x0, g = c.filter(o => Math.abs(o.x1 - o.x0 - w) <= 3); if (g.length >= 3 && g.length > dots.length) dots = g; } }
+  if (window.MIRIJIP_DEBUG) MIRIJIP_DEBUG.dots = dots.length;
+  if (!bad.size && !dots.length) return;
   // 가장자리의 흐린 색까지 2픽셀 넓혀서, 바깥에서 안으로 한 겹씩 가까운 색으로 채워요
   const im = g.getImageData(0, 0, W, H), d = im.data, hole = new Uint8Array(W * H); let q = [];
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (bad.has(lab[y * W + x])) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) hole[(y + b) * W + x + a] = 1;
+  for (const c of dots) { const r = (c.x1 - c.x0) / 2 + 3, cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; for (let y = Math.max(1, Math.floor(cy - r)); y < Math.min(H - 1, cy + r); y++) for (let x = Math.max(1, Math.floor(cx - r)); x < Math.min(W - 1, cx + r); x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) hole[y * W + x] = 1; }
   const N = [-1, 1, -W, W]; for (let i = 0; i < hole.length; i++) if (hole[i] && N.some(k => i + k >= 0 && i + k < hole.length && !hole[i + k])) q.push(i);
   while (q.length) {
     const nx = [], done = [];
@@ -568,9 +626,9 @@ async function zoomToHouse() {
 // 치수 숫자가 없는 도면: 전용면적으로 크기를 맞춰요. 반환 mmPerPx는 S.hi 픽셀 기준.
 // 1) 면적 표에 서비스면적까지 있으면 전용+서비스 2) 전용만 있으면 '벽 바깥까지 잰 넓이 ÷ 전용' 비율
 // 3) 표가 없으면 고른 쪽의 주택형 숫자(44A → 약 44.9㎡) 4) 그것도 없으면 침실 수로 짐작해요.
-// 비율은 치수로 맞춘 집 13곳에서 쟀어요: 발코니를 넓힌 55㎡형 1.61~1.90(평균 1.76), 안 넓힌 26~44㎡형 1.42~1.51.
+// 비율은 치수로 맞춘 집 13곳에서 쟀어요: 발코니를 넓힌 47~56㎡형 1.72~1.91(평균 1.82, 12/30에 수원당수·창릉·성남금토로 다시 잼), 안 넓힌 26~44㎡형 1.42~1.51.
 // 비율의 흔들림(±8%)은 길이로 ±4%라서, 이렇게 맞춘 집은 3D에서 '집 크기 확인' 표시를 띄워요.
-const FOOT_EXT = 1.76, FOOT_PLAIN = 1.46;
+const FOOT_EXT = 1.8, FOOT_PLAIN = 1.46;
 async function scaleSch() {
   const c = S.crop, k = Math.max(1, Math.min(4, 2400 / Math.max(c.w, c.h))), cv = document.createElement('canvas'); cv.width = Math.round(c.w * k); cv.height = Math.round(c.h * k);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, cv.width, cv.height);
@@ -581,11 +639,56 @@ async function scaleSch() {
   const q = a && b ? (Math.abs(a.mmPerPx / b.mmPerPx - 1) < .03 ? { mmPerPx: (a.mmPerPx * a.used + b.mmPerPx * b.used) / (a.used + b.used), used: a.used + b.used } : a.used >= b.used ? a : b) : a || b;
   return q ? { ok: true, used: q.used, mmPerPx: q.mmPerPx * k * c.w / S.hi.width } : { ok: false };
 }
+// 그림에 적힌 전용면적 읽기(이미지, 글자가 그림으로 된 PDF). 글자가 띄엄띄엄 떨어져 읽혀서 같은 줄끼리 이어 붙이고, 숫자 바로 앞 이름을 봐요.
+// '발코니 계'(확장 전 발코니 넓이 합)나 서비스면적이 함께 있으면 크기를 훨씬 정확하게 맞출 수 있어요.
+async function printedArea() {
+  if (S.printed && S.printed.src === S.src) return S.printed;
+  const s = S.src, k = Math.min(2.2, 3400 / Math.max(s.width, s.height)), c = document.createElement('canvas'); c.width = Math.round(s.width * k); c.height = Math.round(s.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(s, 0, 0, c.width, c.height);
+  const ws = (await MirijipAuto.readWords(c)).filter(w => w.t.trim() && w.y1 - w.y0 < c.height * .06), out = { src: s, ex: 0, svc: 0 };
+  if (window.MIRIJIP_DEBUG) MIRIJIP_DEBUG.areaWords = ws;
+  const mid = w => (w.y0 + w.y1) / 2, hh = w => w.y1 - w.y0;
+  // 숫자 뒤의 ㎡는 0이나 1로 읽히기도 해서, 소수 둘째 자리까지만 써요
+  const num = t => { const m = /(\d{1,3})[.,](\d{2})/.exec(t.replace(/[^\d.,]/g, '')); return m ? parseFloat(m[1] + '.' + m[2]) : 0; };
+  const pick = async (re, not) => {
+    for (const w of ws) {
+      if (!/[가-힣]/.test(w.t)) continue;
+      // 이 글자에서 시작해 오른쪽으로 숫자가 나올 때까지 이어 붙여요
+      const h = Math.max(...ws.filter(q => Math.abs(mid(q) - mid(w)) < hh(w) * .5 && /[가-힣]/.test(q.t) && q.x0 >= w.x0 && q.x0 < w.x1 + hh(w) * 4).map(hh)), row = ws.filter(q => Math.abs(mid(q) - mid(w)) < h * .6 && q.x0 >= w.x0 && q.x0 < w.x0 + h * 26).sort((a, b) => a.x0 - b.x0);
+      let label = '', end = w.x1;
+      for (const q of row) {
+        const v = num(q.t);
+        if (v && /^\D{0,3}\d/.test(q.t)) { if (re.test(label) && !not.test(label) && q.x0 - end < h * 12) return v; break; }
+        const t = q.t.replace(/[^가-힣]/g, ''); if (t) { label += t; end = q.x1; }
+        // 이름은 읽었는데 숫자를 못 읽었으면 그 오른쪽만 오려서 다시 읽어요
+        if (re.test(label) && !not.test(label) && /적$|용$|계$/.test(label) && !row.some(z => z.x0 > q.x0 && num(z.t) && z.x0 - end < h * 12)) {
+          for (const n of await MirijipAuto.readArea(c, end + h * .1, mid(q) - h * .9, h * 7, h * 1.8)) { const u = num(n.t); if (n.c > 40 && u >= 5) return u; }
+        }
+      }
+    }
+    return 0;
+  };
+  const ex = await pick(/^(주?거?)?전용(면?적?)$/, /공용/); if (ex >= 12 && ex <= 200) out.ex = ex;
+  if (out.ex) { const v = await pick(/^(서비스면?적?|발코니(면적)?[계게]|발코니면적)$/, /초과|확장/); if (v > 1 && v < out.ex * .8) out.svc = v; }
+  return S.printed = out;
+}
+// 색 상자 안의 흰 글씨로 크게 적힌 주택형(84A 등). 전용면적이 안 적힌 홍보 이미지에서 크기를 맞출 때 써요
+async function titleType() {
+  let w = null;
+  try {
+    const cans = MirijipPages.badges(S.src, 4, .5); if (!cans.length) return '';
+    w = await MirijipAuto.newWorker('eng'); await w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFS' });
+    const t = []; for (const c of cans) { for (const v of await MirijipPages.readBadges(w, [c])) if (!t.includes(v)) t.push(v); if (t.length) break; }
+    return t.length && new Set(t.map(v => parseInt(v, 10))).size === 1 ? t[0] : '';
+  } catch (e) { console.warn(e); return ''; } finally { if (w) w.terminate(); }
+}
 async function scaleFromArea(allowGuess) {
   const tbl = await readAreaTable(S.page), get = k => { const v = tbl && tbl.house.find(([n]) => n === k); return v ? v[1] : 0; };
-  let ex = get('주거전용'), svc = get('서비스면적');
+  let ex = get('주거전용'), svc = get('서비스면적') || get('발코니계');
+  if (!ex && !S.sch) { const p = await printedArea(); if (p.ex) { ex = p.ex; svc = p.svc; if (!$('hArea').value) $('hArea').value = ex; } }
   if (!ex && S.sch) { await roomNames(); const p = MirijipSchematic.printedAreas((S.words || []).filter(w => w.pass === '어두운글자')); if (p.ex) { ex = p.ex; svc = p.svc; } }
   let how = svc ? 'table' : 'area';
+  if (!ex && !S.typeHint) S.typeHint = await titleType();
   if (!ex && S.typeHint) { ex = parseInt(S.typeHint, 10) + .9; svc = 0; how = 'type'; }
   if (!ex && allowGuess) {
     const names = new Set((await roomNames()).map(r => r.name)), beds = [...names].filter(n => /^침실\d/.test(n)).length || (names.has('침실') && !names.has('거실/침실') ? 2 : 0);
@@ -611,17 +714,26 @@ async function roomNames() {
   try { t = await textNames(); } catch (e) { console.warn(e); }
   if (new Set(t.map(r => r.name)).size >= 5 && t.some(r => /거실|침실/.test(r.name))) return S.names = t;
   let o = []; S.words = []; try { o = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width, null, { words: S.words }); } catch (e) { console.warn(e); }
-  return S.names = t.concat(o.filter(r => !t.some(q => Math.hypot(q.x - r.x, q.y - r.y) < S.W * .04)));
+  const all = t.concat(o.filter(r => !t.some(q => Math.hypot(q.x - r.x, q.y - r.y) < S.W * .04)));
+  // '주방/'과 '식당'을 두 줄로 쓴 이름(서울공릉)은 한쪽만, 또는 따로따로 읽혀요. 식당이 혼자 있는 집은 없으니 '주방/식당'으로 봐요
+  const eat = all.find(r => r.name === '식당'), cook = all.filter(r => /주방/.test(r.name));
+  if (eat && !cook.length) eat.name = '주방/식당';
+  else if (eat && cook.length === 1 && cook[0].name === '주방' && Math.abs(cook[0].x - eat.x) < S.W * .05 && Math.abs(cook[0].y - eat.y) < S.W * .07) { cook[0].name = '주방/식당'; all.splice(all.indexOf(eat), 1); }
+  return S.names = all;
 }
 async function textNames() {
   if (!S.page) return [];
   const vp = S.page.getViewport({ scale: S.srcScale }), k = S.W / S.crop.w, q = S.core || [S.crop.x, S.crop.y, S.crop.x + S.crop.w, S.crop.y + S.crop.h], out = [];
-  for (const it of (await S.page.getTextContent()).items) {
-    const name = MirijipAuto.exactRoom(it.str); if (!name) continue;
+  const its = (await S.page.getTextContent()).items, used = new Set();
+  for (const it of its) {
+    if (used.has(it)) continue;
+    // '주방/'과 '식당'을 두 줄로 나눠 쓴 이름은 이어 읽어요
+    let str = it.str; if (/^\s*[가-힣]+\s*\/\s*$/.test(str)) { const h = it.height || 8, n = its.find(o => o !== it && /^\s*[가-힣]+\s*$/.test(o.str) && Math.abs(o.transform[4] + o.width / 2 - it.transform[4] - it.width / 2) < h * 1.5 && it.transform[5] - o.transform[5] > 0 && it.transform[5] - o.transform[5] < h * 2.2); if (n && MirijipAuto.exactRoom(str.trim() + n.str.trim())) { str = str.trim() + n.str.trim(); used.add(n); const i = out.findIndex(q => q.it === n); if (i >= 0) out.splice(i, 1); } }
+    const name = MirijipAuto.exactRoom(str); if (!name) continue;
     const [x, y] = vp.convertToViewportPoint(it.transform[4] + it.width / 2, it.transform[5] + (it.height || 0) * .35);
-    if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) out.push({ name, x: (x - S.crop.x) * k, y: (y - S.crop.y) * k, conf: 100, pass: '글자층' });
+    if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) out.push({ name, x: (x - S.crop.x) * k, y: (y - S.crop.y) * k, conf: 100, pass: '글자층', it });
   }
-  return out;
+  return out.map(({ it, ...r }) => r);
 }
 async function finishAuto() {
   S.busy = true; show('A');
@@ -996,7 +1108,9 @@ async function readAreaTable(page) {
       const num = /^\d{1,3}(,\d{3})*\.\d{1,4}(㎡|m2)?$/.test(t);
       if (num) {
         if (name && !skip) {
-          const k = normName(name), v = parseFloat(t.replace(/,/g, ''));
+          let k = normName(name); const v = parseFloat(t.replace(/,/g, ''));
+          { const m = /^.{3,}?(욕실\d?|현관|발코니\d?|침실\d?)$/.exec(k); if (m && !/[\/·]/.test(k) && !HOUSE_KEYS.includes(k) && /도어|손잡이|시설/.test(k)) k = m[1]; }   // 옆 설명 글('욕실 포켓도어')이 같은 줄에 붙은 것
+          if (k === '전용면적') k = '주거전용'; else if (/공용면적$/.test(k)) k = k.replace(/면적$/, '');   // 서울공릉은 '전용면적·주거공용면적'으로 적어요
           if (HOUSE_KEYS.includes(k)) house.push([k, v]);
           else if (k === '합계' || k === '계') sums.push(v);
           else if (v > 0 && v < 80 && !(k in rooms)) rooms[k] = v;

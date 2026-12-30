@@ -262,13 +262,16 @@ const MirijipMeasure = (() => {
   // 치수선이 없는 분양 팸플릿(실별면적표만 있는 양식)용 축척 역산.
   // 그려진 평면 외곽 넓이 ≈ 주거전용 + 서비스면적(발코니·실외기실 등)이라 보고,
   // 외곽 안쪽 픽셀 수로 mm/px를 구해요. 값이 그럴듯할 때만 돌려줘요(아니면 0).
+  const WALL_K = 1.19;
   function areaScaleMmPerPx(exclusiveM2, serviceM2, insidePx, bboxW, bboxH) {
     if (!(exclusiveM2 >= 15 && exclusiveM2 <= 200)) return 0;
     if (!(serviceM2 > 0 && serviceM2 < exclusiveM2)) return 0;
     if (!(insidePx > 0 && bboxW > 0 && bboxH > 0)) return 0;
     const fill = insidePx / (bboxW * bboxH);
     if (fill < .4 || fill > 1) return 0;
-    const mm = Math.sqrt((exclusiveM2 + serviceM2) * 1e6 / insidePx);
+    // 전용·발코니 면적은 벽 안쪽으로 재고, 여기서 세는 픽셀은 바깥벽까지예요.
+    // 치수로 크기를 아는 집 8곳(수원당수·부천대장·성남금토)에서 벽까지 넣은 넓이가 1.15~1.27배(평균 1.19)였어요
+    const mm = Math.sqrt((exclusiveM2 + serviceM2) * WALL_K * 1e6 / insidePx);
     const wM = bboxW * mm / 1000, hM = bboxH * mm / 1000;
     if (wM < 3 || wM > 20 || hM < 3 || hM > 20) return 0;
     return mm;
