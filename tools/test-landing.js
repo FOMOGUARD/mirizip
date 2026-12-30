@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), root = path.join(__dirname, '.
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), viewer = fs.readFileSync(path.join(root, 'js/viewer.js'), 'utf8');
 let bad = 0; const ok = (n, c) => { if (!c) bad++; console.log((c ? 'OK ' : 'XX ') + n); };
 const files = [...html.matchAll(/(?:src|srcset|href)="([^"]+)"/g)].flatMap(m => m[1].split(',').map(s => s.trim().split(' ')[0])).filter(u => /^(images|css|js|samples)\//.test(u) && !u.includes('$'));
-ok('첫 화면이 부르는 파일이 모두 있음 (' + files.length + '개)', files.length > 6 && files.every(f => fs.existsSync(path.join(root, f)) || console.log('  없음:', f)));
+ok('첫 화면이 부르는 파일이 모두 있음 (' + files.length + '개)', files.length > 6 && files.every(f => fs.existsSync(path.join(root, f.split('?')[0])) || console.log('  없음:', f)));
 ok("메인 그림에 '실제 화면' 표시", /class="hero-pic"[\s\S]*?class="live"[\s\S]*?실제 화면[\s\S]*?<\/a>/.test(html));
 ok('메인 그림을 누르면 같은 샘플 집이 열림', /class="hero-pic" href="viewer\.html\?house=samples\/goyang-55a"/.test(html));
 const s = /const sofa = onWall\('sofa', L, \{ w: (\d+), d: (\d+)/.exec(viewer);
