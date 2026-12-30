@@ -84,6 +84,7 @@ let meas = [], FACTS = { rooms: [], groups: [], lines: [] };
 try { meas = MirijipMeasure.measure(house); FACTS = MirijipMeasure.facts(house, meas); } catch (e) { console.warn(e); }
 const m2 = v => (v / 1000).toFixed(2);
 const dimTxt = (x, y) => x && y ? m2(x.len) + '×' + m2(y.len) : '';
+const PLAN_AREA = house.areaFrom === 'plan', AREA_NM = PLAN_AREA ? '도면에 적힌 넓이' : '공고 면적';   // 네이버부동산식 도면은 방 이름 아래에 넓이가 적혀 있어요
 let nOk = 0, nWarn = 0; const warns = [], whys = [], doneG = new Set();
 rooms.forEach((r, i) => {
   const F = FACTS.rooms[i] || {}, g = F.group != null ? FACTS.groups[F.group] : null;
@@ -97,7 +98,7 @@ rooms.forEach((r, i) => {
   // 공고 면적(표 값)이 있는 방만 대조해요. 거실+주방처럼 트인 공간은 나눌 수 없어 대조하지 않아요
   if (!g && m && m.legalM2 && now && r.src === 'pdf' && !m.shared && m.sharedWith == null) {
     const d = m.legalM2 / now - 1, sp = document.createElement('span');
-    if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = r.extEst != null ? '확장 전 면적은 PDF 표 값, 늘어난 넓이(' + r.extM2.toFixed(2) + '㎡)는 3D 벽으로 직접 잰 값이에요' : '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, 공고 면적과 ' + (d * 100).toFixed(1) + '% 차이'; nOk++; }
+    if (Math.abs(d) <= .03) { sp.className = 'ok'; sp.textContent = '✓'; sp.title = r.extEst != null ? '확장 전 면적은 PDF 표 값, 늘어난 넓이(' + r.extM2.toFixed(2) + '㎡)는 3D 벽으로 직접 잰 값이에요' : '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + AREA_NM + (PLAN_AREA ? '와 ' : '과 ') + (d * 100).toFixed(1) + '% 차이'; nOk++; }
     else { sp.className = 'warn'; sp.textContent = '⚠'; sp.title = '3D에서 잰 넓이 ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '% 차이'; nWarn++; warns.push(r.name + '(3D ' + m.legalM2.toFixed(2) + '㎡, ' + (d > 0 ? '+' : '') + (d * 100).toFixed(1) + '%)'); }
     tdA.appendChild(sp);
   }
@@ -116,12 +117,12 @@ rooms.forEach((r, i) => {
   $('rooms').appendChild(tr);
 });
 // 숫자 기준 안내: 이용자가 가구 크기를 판단하는 숫자라 무엇을 잰 값인지 분명히 적어요
-const KIJUN = '안쪽 치수는 벽 안쪽 면부터 맞은편 벽 안쪽 면까지 잰 가로×세로(m)예요(벽 두께를 뺀, 가구를 놓을 수 있는 크기). 방 이름 자리에서 재고, 3D 전체 치수 화살표와 같은 숫자예요. 넓이는 PDF 면적 표가 있는 방은 표 값(공고 면적: 방 사이 벽 두께의 절반까지 포함), 표가 없는 방은 3D 벽 안쪽 바닥을 잰 값이에요.'
+const KIJUN = '안쪽 치수는 벽 안쪽 면부터 맞은편 벽 안쪽 면까지 잰 가로×세로(m)예요(벽 두께를 뺀, 가구를 놓을 수 있는 크기). 방 이름 자리에서 재고, 3D 전체 치수 화살표와 같은 숫자예요. 넓이는 ' + (PLAN_AREA ? '도면에 적혀 있는 방은 그 값(방 사이 벽 두께의 절반까지 포함), 적혀 있지 않은 방은' : 'PDF 면적 표가 있는 방은 표 값(공고 면적: 방 사이 벽 두께의 절반까지 포함), 표가 없는 방은') + ' 3D 벽 안쪽 바닥을 잰 값이에요.'
   + (FACTS.groups.length ? ' 벽 없이 이어진 곳(' + FACTS.groups.map(g => g.names.join('·')).join(' / ') + ')은 방마다 나눌 벽이 없어서 한 공간으로 쟀어요. 가로×세로는 그 공간에서 가장 긴 곳이에요.' : '')
   + (whys.length ? ' 재지 못한 곳: ' + whys.join(' / ') : '') + ' 방 이름을 누르면 그 방으로 가요.';
 if (nOk + nWarn) {
   $('chkNote').hidden = false;
-  $('chkNote').textContent = '✓는 3D 벽으로 직접 잰 넓이가 공고 면적과 3% 안에서 맞는 방이에요(' + nOk + '곳). ' + (nWarn ? '⚠ 방은 차이가 커서 확인이 필요해요: ' + warns.join(', ') + '. ' : '') + KIJUN;
+  $('chkNote').textContent = '✓는 3D 벽으로 직접 잰 넓이가 ' + AREA_NM + (PLAN_AREA ? '와' : '과') + ' 3% 안에서 맞는 방이에요(' + nOk + '곳). ' + (nWarn ? '⚠ 방은 차이가 커서 확인이 필요해요: ' + warns.join(', ') + '. ' : '') + KIJUN;
 } else if (FACTS.rooms.some(f => f.x || f.y)) {
   $('chkNote').hidden = false; $('chkNote').textContent = KIJUN;
 }
@@ -422,6 +423,7 @@ function realFloor(im) {
     const mark = (r, arr) => { const x0 = Math.max(0, Math.floor((r[0] - fr[0]) / C)), x1 = Math.min(GW, Math.ceil((r[2] - fr[0]) / C)), y0 = Math.max(0, Math.floor((r[1] - fr[1]) / C)), y1 = Math.min(GH, Math.ceil((r[3] - fr[1]) / C)); for (let y = y0; y < y1; y++) arr.fill(1, y * GW + x0, y * GW + x1); };
     walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm)).forEach(r => mark(r, bar));
     doors.forEach(d => { mark(d.rectMm, bar); mark(d.rectMm, dm); });
+    (house.splits || []).forEach(q => { mark(q, bar); mark(q, dm); });   // 벽 없이 나뉜 현관 바닥: 경계에서 타일과 마루를 나눠요
     const lab = new Int32Array(N), st = new Int32Array(N), edgeL = new Set(); let nc = 0; outE = new Uint8Array(n);   // 그림 가장자리에 닿는 칸 = 집 밖이라 칠하지 않아요
     for (let s0 = 0; s0 < N; s0++) {
       if (bar[s0] || lab[s0]) continue; nc++; let sp = 0; st[sp++] = s0; lab[s0] = nc;
@@ -2415,7 +2417,7 @@ function fixtureProps(baby) {   // baby: 아기용품이 놓인 집이면 젖병
     const pt = (t, z) => { const o = back === 't' ? r[1] : back === 'b' ? r[3] : back === 'l' ? r[0] : r[2]; return hz ? [r[0] + t, o + v[1] * z] : [o + v[0] * z, r[1] + t]; };   // t: 긴 변 자리, z: 벽에서 떨어진 거리
     const n = Math.floor(len / 50), cell = []; for (let i = 0; i < n; i++) { const t = (i + .5) * 50, c = pt(t, dep / 2), own = segs.some(q => inR(q.r, c[0], c[1])), front = [150, 400].some(k => { const p = pt(t, dep + k); return isWall(p[0], p[1]) || solid.some(q => inR(q, p[0], p[1])); }), p = pt(t, -90);
       const win = windows.some(w => inR(w.rectMm, p[0], p[1], 40) || inR(w.rectMm, ...pt(t, -200), 40)), cab = !windows.some(w => overlap(w.rectMm, strip(r, back, Math.min(350, dep)), 200)) && len >= 600; cell.push({ t, own, front, win, cab, busy: own || t < 40 || t > len - 40 }); }
-    segs.push({ r, len, dep, back, pt, cell }); }));
+    segs.push({ r, len, dep, back, pt, cell, at: f.spots || {} }); }));
   const free = (g, t, half, k = 'busy') => { let any = false; for (const c of g.cell) if (Math.abs(c.t - t) < half) { if (c.busy || c[k]) return false; any = true; } return any && t - half >= 25 && t + half <= g.len - 25; };
   const mark = (g, t, half) => g.cell.forEach(c => { if (Math.abs(c.t - t) < half) c.busy = true; }), dist = (g, t, o) => { const a = g.pt(t, 300), b = o.g.pt(o.t, 300); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   const best = (half, score, k) => { let b = null, bs = -1e9; segs.forEach(g => g.cell.forEach(c => { if (!free(g, c.t, half, k)) return; const v = score(g, c.t, c); if (v > bs) { bs = v; b = { g, t: c.t }; } })); return b; };
@@ -2424,9 +2426,9 @@ function fixtureProps(baby) {   // baby: 아기용품이 놓인 집이면 젖병
   let sink = null, hob = null; const was = segs.map(g => g.cell.map(c => c.busy));
   for (const end of [0, 1]) {   // 인덕션 놓을 자리가 안 남으면 싱크볼을 한쪽 끝으로 밀어요
     segs.forEach((g, i) => g.cell.forEach((c, k) => { c.busy = was[i][k]; }));
-    sink = best(380, (g, t) => { const m = mid(g, 'win'); return g.len / 1000 + (m != null ? 6 - Math.abs(t - m) / 400 : -Math.abs(t - g.len * .35) / 1000) - end * Math.min(...g.cell.filter(c => !c.front && !c.busy).map(c => Math.abs(c.t - t)).slice(0, 1), 9e3) / 100; }, 'front');
+    sink = best(380, (g, t) => { const m = mid(g, 'win'); if (g.at.sink != null) return 100 - Math.abs(t - g.at.sink * g.len) / 100; return   /* 도면에 그려진 자리 */ g.len / 1000 + (m != null ? 6 - Math.abs(t - m) / 400 : -Math.abs(t - g.len * .35) / 1000) - end * Math.min(...g.cell.filter(c => !c.front && !c.busy).map(c => Math.abs(c.t - t)).slice(0, 1), 9e3) / 100; }, 'front');
     if (!sink) break; mark(sink.g, sink.t, 375);
-    hob = best(310, (g, t, c) => -Math.abs(dist(g, t, sink) - 1200) / 300 - (c.win ? 1.5 : 0) - (Math.min(t, g.len - t) < 420 ? .8 : 0), 'front'); if (hob) break; }
+    hob = best(310, (g, t, c) => g.at.hob != null ? 100 - Math.abs(t - g.at.hob * g.len) / 100 : -Math.abs(dist(g, t, sink) - 1200) / 300 - (c.win ? 1.5 : 0) - (Math.min(t, g.len - t) < 420 ? .8 : 0), 'front'); if (hob) break; }
   if (sink) { const k = thin(sink.g); add(base, 'kSink', sink, k < 1 ? 10 + 310 * k : Math.max(325, sink.g.dep / 2 + 10), .88, k); }
   if (hob) { mark(hob.g, hob.t, 300); const z = hob.g.dep / 2 + 10; add(base, 'kHob', hob, z, .88, thin(hob.g));
     const side = (n, dx, dz) => add(deco, n, { g: hob.g, t: hob.t + (/[lb]/.test(hob.g.back) ? -dx : dx) }, z + dz * thin(hob.g), .889); const cab = d => (hob.g.cell.find(c => Math.abs(c.t - hob.t - (/[lb]/.test(hob.g.back) ? -d : d)) < 26) || {}).cab; side('kPot', cab(145) && !cab(-145) ? -145 : 145, -105); side('kPan', -145, 100); }

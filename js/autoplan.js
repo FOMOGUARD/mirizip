@@ -952,6 +952,7 @@ const MirijipAuto = (() => {
         window.MIRIJIP_DEBUG.ocrRaw.push({ pass: label, words: r.data.words.map(snap) });
       }
       // 작은 그림은 한 이름이 두 조각(알 + 파름)으로 읽히기도 해서, 조금 더 멀리 떨어진 조각까지 이어 붙인 것도 함께 봐요
+      if (opt.words) opt.words.push(...r.data.words.map(wd => ({ t: wd.text, c: wd.confidence, pass: label, x: (wd.bbox.x0 + wd.bbox.x1) / 2 * s2p, y: (wd.bbox.y0 + wd.bbox.y1) / 2 * s2p })));
       const merged = mergeLine(r.data.words).concat(mergeLine(r.data.words, 1.6)).map(wd => Object.assign(wd, { pass: label }));
       if (window.MIRIJIP_DEBUG) { window.MIRIJIP_DEBUG.kor.push(...merged.map(x => x.text)); window.MIRIJIP_DEBUG.ocrMerged.push(...merged.map(wd => ({ pass: label, ...snap(wd) }))); }
       collect(merged, coreOnly);
@@ -1203,7 +1204,7 @@ const MirijipAuto = (() => {
       // 어느 덩어리에도 안 들어간 이름(orphan): 중심이 벽·장벽·작은 조각 위에 떨어진 경우예요
       window.MIRIJIP_DEBUG.orphans = ocr.filter(r => !regs.some(c => c.id === labAt(r))).map(r => ({ name: r.name, x: Math.round(r.x), y: Math.round(r.y), lab: labAt(r), pass: r.pass, raw: r.raw }));
     }
-    const exts = dashExt(P, wall, out, lab, mmPerPx, fx);
+    const exts = A.sch ? [] : dashExt(P, wall, out, lab, mmPerPx, fx);
     const res = [];
     const kitIds = new Set(fx.filter(f => f.kind === 'counter').map(f => lab[(((f.rect[1] + f.rect[3]) / 2) | 0) * W + (((f.rect[0] + f.rect[2]) / 2) | 0)]).filter(Boolean));
     ocr.filter(r => /주방|식당/.test(r.name)).forEach(r => { const L = lab[(r.y | 0) * W + (r.x | 0)]; if (L) kitIds.add(L); });
@@ -1603,12 +1604,13 @@ const MirijipAuto = (() => {
     return h;
   }
   function toHouse(A, mmPerPx, rooms, meta) {
-    A = Object.assign({}, A); rebath(A, rooms, mmPerPx); findBench(A, rooms, mmPerPx);
-    findBasins(A.P, A.wall, rooms, A.fx, mmPerPx);
+    A = Object.assign({}, A);
+    // 네이버부동산식 도면(js/schematic.js)은 설비를 기호로 정확히 읽어 와서, 색으로 다시 찾거나 거르지 않아요
+    if (!A.sch) { rebath(A, rooms, mmPerPx); findBench(A, rooms, mmPerPx); findBasins(A.P, A.wall, rooms, A.fx, mmPerPx); }
     // 실외기실·발코니·세탁실의 어두운 타일 바닥은 설비 공간(PS)이 아니에요
     const TILE = rooms.filter(r => r.box && !r.shared && /실외기|발코니|세탁|다용도/.test(r.name));
     A.fx = A.fx.filter(f => f.kind !== 'shaft' || !TILE.some(r => { const x = (f.rect[0] + f.rect[2]) / 2, y = (f.rect[1] + f.rect[3]) / 2; return x > r.box[0] && x < r.box[2] && y > r.box[1] && y < r.box[3]; }));
-    A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx) });
+    if (!A.sch) A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx) });
     const { P, wall, bb, opens, fx } = A, R = v => Math.round(v * mmPerPx), rr = r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])];
     const pad = Math.round(400 / mmPerPx);
     const fl = [Math.max(0, bb[0] - pad), Math.max(0, bb[1] - pad), Math.min(P.W, bb[2] + pad), Math.min(P.H, bb[3] + pad)];
@@ -1621,7 +1623,8 @@ const MirijipAuto = (() => {
     // 벽 틈의 가는 선이 창틀인지: 한쪽이 바깥이나 발코니·실외기실일 때만이에요(욕조 테두리·붙박이장 문은 창이 아니에요)
     const airy = (x, y) => { x = Math.round(x / mmPerPx); y = Math.round(y / mmPerPx); return x < 0 || y < 0 || x >= P.W || y >= P.H || A.out[y * P.W + x] || rooms.some(r => r.box && !r.shared && /실외기|발코니|세탁|다용도/.test(r.name) && x >= r.box[0] && x < r.box[2] && y >= r.box[1] && y < r.box[3]); };
     const okWin = q => { const hz = q[2] - q[0] > q[3] - q[1], cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2; return [300, 600].some(d => hz ? airy(cx, q[1] - d) || airy(cx, q[3] + d) : airy(q[0] - d, cy) || airy(q[2] + d, cy)); };
-    return dropPierDoors(fixEntry(frameWindows({
+    const tidy = h => A.sch ? h : dropPierDoors(fixEntry(frameWindows(h, okWin)));
+    return tidy({
       name: meta.name, complex: meta.complex || '', source: '올린 평면도',
       note: '평면도와 도면 치수를 자동으로 읽어 만든 근사 모델이에요.',
       ceilingM: meta.ceilingM || 2.3, doorHeadM: 2.1, exclusiveAreaM2: meta.areaM2 || null, areas: [],
@@ -1631,13 +1634,29 @@ const MirijipAuto = (() => {
       doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       extZones: rooms.flatMap(r => r.ext > .3 ? r.zones || [] : []).map(z => ({ rectMm: rr(z.rect), lines: z.lines.map(rr) })),
-      fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null, back: f.back })),
+      fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null, back: f.back, ...(f.sink != null || f.hob != null ? { spots: { sink: f.sink, hob: f.hob } } : {}) })),
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
       rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: r.widthMm || null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
-      start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }
-    }, okWin)));
+      start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] },
+      ...(A.sch && A.sch.splits.length ? { splits: A.sch.splits.map(rr) } : {})
+    });
   }
   // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.
   const newWorker = lang => Tesseract.createWorker(lang, 1, { ...TESS, langPath: TESS.langPath + lang + '@1.0.0/4.0.0_best_int' });
-  return { newWorker, exactRoom, components, open, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, dropFragments, analyze, roomArea, toHouse, rects, pixels, walls };
+  // 원하는 만큼 넓히기 (js/schematic.js에서 써요)
+  const grow = (m, W, H, r) => runs(runs(m, W, H, r, true, false), W, H, r, false, false);
+  // 숫자 단어만 읽기 (치수선을 따라가 맞추는 양식용)
+  // 작은 칸에 적힌 넓이 숫자(12.96) 하나 읽기: 검은 글자만 남겨 크게 읽어요
+  async function readArea(src, x, y, w, h) {
+    const k = Math.max(1, Math.min(8, 170 / h)), c = document.createElement('canvas'); c.width = Math.round(w * k) + 40; c.height = Math.round(h * k) + 40; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, w, h, 20, 20, w * k, h * k);
+    const base = g.getImageData(0, 0, c.width, c.height), wk = await worker('eng'), out = []; await wk.setParameters({ tessedit_char_whitelist: '0123456789.', tessedit_pageseg_mode: '11' });
+    for (const th of [110, 150]) { const im = new ImageData(new Uint8ClampedArray(base.data), c.width, c.height), d = im.data; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 < th ? 0 : 255; g.putImageData(im, 0, 0);
+      for (const q of (await wk.recognize(c)).data.words || []) out.push({ t: q.text, c: q.confidence, x: x + ((q.bbox.x0 + q.bbox.x1) / 2 - 20) / k, y: y + ((q.bbox.y0 + q.bbox.y1) / 2 - 20) / k }); }
+    return out;
+  }
+  async function readNums(cv) {
+    const w = await worker('eng'); await w.setParameters({ tessedit_char_whitelist: '0123456789,.', tessedit_pageseg_mode: '11' });
+    return ((await w.recognize(cv)).data.words || []).filter(q => q.confidence >= 50).map(q => ({ t: q.text, c: q.confidence, x0: q.bbox.x0, y0: q.bbox.y0, x1: q.bbox.x1, y1: q.bbox.y1 }));
+  }
+  return { newWorker, exactRoom, components, open, close, grow, wallRects, outside, reclaim, readNums, readArea, readScale, readDimNumber, snapDim, snapPick, readRooms, rooms, joinSame, dropFragments, analyze, roomArea, toHouse, rects, pixels, walls };
 })();

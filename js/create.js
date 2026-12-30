@@ -272,7 +272,7 @@ async function runAuto(userCrop) {
   const runId = S.runId = (S.runId || 0) + 1, alive = () => S.runId === runId;
   clearTimeout(slowTimer); $('slowNote').hidden = true;
   slowTimer = setTimeout(() => { if (alive() && S.busy) $('slowNote').hidden = false; }, 45000);
-  Object.assign(S, { core: null, A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFrom: '', names: null, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
+  Object.assign(S, { core: null, A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFrom: '', names: null, words: null, sch: null, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
   $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
   try {
     prog(0, 'run'); await tick();
@@ -293,7 +293,9 @@ async function runAuto(userCrop) {
     prog(0, 'ok'); draw();
     prog(1, 'run'); await tick();
     let sc = { ok: false };
-    try { sc = await scaleRead(); } catch (e) { console.warn(e); }
+    // 네이버부동산식 도면(가는 벽 줄, 색칠한 바닥)은 그리는 규칙이 달라서 따로 읽어요
+    try { S.sch = MirijipSchematic.detect(S.plan); } catch (e) { console.warn(e); }
+    try { sc = S.sch ? await scaleSch() : sc; if (!sc.ok) sc = await scaleRead(); } catch (e) { console.warn(e); }
     if (!alive()) return;
     if (!sc.ok && !S.page && !userCrop && !wide && wideCrop.w * wideCrop.h > S.src.width * S.src.height * .3) {
       // 이미지 여백 25%는 치수 숫자를 넣기 위한 것이지만, 옆 표·큰 제목까지 들어오면 숫자 읽기가 통째로 실패해요
@@ -396,6 +398,7 @@ function planPick() {
   if (!all.length) return { box: null, why: '그림에서 평면도의 검은 벽을 찾지 못했어요.' + ASK };
   const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .45);   // 평면도 .58 이상, 입체 그림 .25 이하(가진 팸플릿 19쪽 실측)
   if (!plans.length) return { box: null, why: '그림에서 위에서 내려다본 평면도를 찾지 못했어요. 입체 그림(조감도)이나 사진만 있는 것 같아요. 평면도가 있는 그림을 올려 주시거나, 이 그림 안에 평면도가 있다면' + ASK.replace(' 그림에서', '') };
+  { const th = thinPlan(plans, all); if (th) return { box: th }; }
   if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, many: plans.filter(c => c.n > plans[0].n * .5).map(c => c.box).sort((a, b) => a[0] - b[0]), why: '평면도가 여러 개 있어요. 그림에서 <b>우리 집 평면도를 눌러 주세요.</b>' };
   // 넓은 창·문 때문에 벽이 둘로 끊겨 한쪽 방이 빠졌는지 봐요: 바닥색이 이어져 있고 바로 옆에 붙은 벽 묶음이면 같은 집이에요 (오산세교2 85A를 잘라 올린 그림)
   let core = houseCore(plans[0].box); const near = (a, b) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) < Math.max(core[2] - core[0], core[3] - core[1]) * .12, rest = all.filter(c => c !== plans[0] && c.ax >= .45 && c.n >= plans[0].n * .04 && near(c.box, core));
@@ -404,6 +407,16 @@ function planPick() {
     if (area(w) > area(core) * 1.05 && area(w) < area(core) * 2.5 && w[0] <= core[0] + e && w[1] <= core[1] + e && w[2] >= core[2] - e && w[3] >= core[3] - e) core = w;
   }
   return { box: core };
+}
+// 네이버부동산식 도면은 벽이 가는 줄이라, 넓은 창에서 벽이 여러 덩어리로 끊겨 '평면도가 여러 개'로 보여요.
+// 덩어리들을 모두 담은 부분을 크게 그려 그 양식인지 보고, 맞으면 이어진 집 전체를 돌려줘요. 떨어진 곳에 큰 평면도가 또 있으면 고르게 해요
+function thinPlan(plans, all) {
+  const u = all.filter(c => c.ax >= .45).reduce((q, c) => [Math.min(q[0], c.box[0]), Math.min(q[1], c.box[1]), Math.max(q[2], c.box[2]), Math.max(q[3], c.box[3])], plans[0].box), m = .05 * Math.max(u[2] - u[0], u[3] - u[1]);
+  const b = [Math.max(0, u[0] - m), Math.max(0, u[1] - m), Math.min(S.W, u[2] + m), Math.min(S.H, u[3] + m)], w = b[2] - b[0], h = b[3] - b[1], k = 1400 / Math.max(w, h), f = S.hi.width / S.W, c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(S.hi, b[0] * f, b[1] * f, w * f, h * f, 0, 0, c.width, c.height);
+  let d = null; try { d = MirijipSchematic.detect(c); } catch (e) { console.warn(e); } if (!d) return null;
+  const q = [b[0] + d.bb[0] / k, b[1] + d.bb[1] / k, b[0] + d.bb[2] / k, b[1] + d.bb[3] / k], inside = c => { const x = (c.box[0] + c.box[2]) / 2, y = (c.box[1] + c.box[3]) / 2; return x > q[0] && x < q[2] && y > q[1] && y < q[3]; }, sum = a => a.reduce((s, c) => s + c.n, 0);
+  return sum(plans.filter(c => !inside(c))) > sum(plans.filter(inside)) * .5 ? null : q.map(Math.round);
 }
 // 평면도 묶음 안에서 '집'만 골라요. 집은 벽과 바닥색이 한 덩어리로 이어져 있고, 치수선·면적 표·욕실 확대 동그라미는
 // 하얀 종이로 떨어져 있어요. 종이가 아닌 곳을 이어(가는 안내선은 끊고) 검은 벽이 가장 많은 덩어리를 집으로 봐요.
@@ -558,9 +571,21 @@ async function zoomToHouse() {
 // 비율은 치수로 맞춘 집 13곳에서 쟀어요: 발코니를 넓힌 55㎡형 1.61~1.90(평균 1.76), 안 넓힌 26~44㎡형 1.42~1.51.
 // 비율의 흔들림(±8%)은 길이로 ±4%라서, 이렇게 맞춘 집은 3D에서 '집 크기 확인' 표시를 띄워요.
 const FOOT_EXT = 1.76, FOOT_PLAIN = 1.46;
+async function scaleSch() {
+  const c = S.crop, k = Math.max(1, Math.min(4, 2400 / Math.max(c.w, c.h))), cv = document.createElement('canvas'); cv.width = Math.round(c.w * k); cv.height = Math.round(c.h * k);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high'; g.drawImage(S.src, c.x, c.y, c.w, c.h, 0, 0, cv.width, cv.height);
+  const a = MirijipSchematic.dims(cv, await MirijipAuto.readNums(cv));
+  // 세로 치수(집 옆)도 돌려서 읽고, 가로와 서로 맞는지 봐요
+  const r = document.createElement('canvas'); r.width = cv.height; r.height = cv.width; const h = r.getContext('2d'); h.translate(r.width, 0); h.rotate(Math.PI / 2); h.drawImage(cv, 0, 0);
+  const b = MirijipSchematic.dims(r, await MirijipAuto.readNums(r));
+  const q = a && b ? (Math.abs(a.mmPerPx / b.mmPerPx - 1) < .03 ? { mmPerPx: (a.mmPerPx * a.used + b.mmPerPx * b.used) / (a.used + b.used), used: a.used + b.used } : a.used >= b.used ? a : b) : a || b;
+  return q ? { ok: true, used: q.used, mmPerPx: q.mmPerPx * k * c.w / S.hi.width } : { ok: false };
+}
 async function scaleFromArea(allowGuess) {
   const tbl = await readAreaTable(S.page), get = k => { const v = tbl && tbl.house.find(([n]) => n === k); return v ? v[1] : 0; };
-  let ex = get('주거전용'), svc = get('서비스면적'), how = svc ? 'table' : 'area';
+  let ex = get('주거전용'), svc = get('서비스면적');
+  if (!ex && S.sch) { await roomNames(); const p = MirijipSchematic.printedAreas((S.words || []).filter(w => w.pass === '어두운글자')); if (p.ex) { ex = p.ex; svc = p.svc; } }
+  let how = svc ? 'table' : 'area';
   if (!ex && S.typeHint) { ex = parseInt(S.typeHint, 10) + .9; svc = 0; how = 'type'; }
   if (!ex && allowGuess) {
     const names = new Set((await roomNames()).map(r => r.name)), beds = [...names].filter(n => /^침실\d/.test(n)).length || (names.has('침실') && !names.has('거실/침실') ? 2 : 0);
@@ -585,7 +610,7 @@ async function roomNames() {
   let t = [];
   try { t = await textNames(); } catch (e) { console.warn(e); }
   if (new Set(t.map(r => r.name)).size >= 5 && t.some(r => /거실|침실/.test(r.name))) return S.names = t;
-  let o = []; try { o = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width); } catch (e) { console.warn(e); }
+  let o = []; S.words = []; try { o = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width, null, { words: S.words }); } catch (e) { console.warn(e); }
   return S.names = t.concat(o.filter(r => !t.some(q => Math.hypot(q.x - r.x, q.y - r.y) < S.W * .04)));
 }
 async function textNames() {
@@ -601,7 +626,9 @@ async function textNames() {
 async function finishAuto() {
   S.busy = true; show('A');
   prog(2, 'run'); await tick();
-  cleanAround(true); const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
+  cleanAround(true);
+  let A = null; if (S.sch) try { A = MirijipSchematic.analyze(S.plan, S.mmPerPx); } catch (e) { console.warn(e); }
+  if (!A) { S.sch = null; A = MirijipAuto.analyze(S.plan, S.mmPerPx); }
   // 이미지에서 직접 맞춘 축척으로 찾은 벽이 말이 안 되는 크기면(예: 0.8m × 0.9m) 결과를 만들지 않고 숫자 화면으로 돌아가요
   if (!S.page && !S.scaleAuto && !S.scaleFrom) {
     const d = wallSizeMm(A.wall, S.mmPerPx);
@@ -619,8 +646,20 @@ async function finishAuto() {
   prog(3, 'ok', A.fx.length ? `${A.fx.length}개` : '못 찾았어요');
   overlayDirty = true; draw();
   prog(4, 'run'); await tick();
-  const ocr = await roomNames();
-  S.rooms = MirijipAuto.rooms(A, ocr, S.mmPerPx).map(r => ({ ...r })); S.confirmed=new Set(); S.editI=null;
+  let ocr = await roomNames();
+  const place = () => { const q = S.sch ? MirijipSchematic.names(A, ocr, S.mmPerPx) : ocr; S.rooms = MirijipAuto.rooms(A, q, S.mmPerPx).map(r => ({ ...r })); if (S.sch) S.rooms.forEach(r => { if (q.some(o => o.color && o.x === r.x && o.y === r.y)) r.guessed = true; }); S.confirmed = new Set(); S.editI = null; };
+  place();
+  if (S.sch) try {
+    // 방 이름 아래에 적힌 넓이 숫자는 그 자리만 오려서 한 번 더 읽어요
+    const q = S.crop.w / S.W, mm = S.mmPerPx;
+    for (const r of S.rooms) { if (r.guessed) continue; try { for (const n of await MirijipAuto.readArea(S.src, S.crop.x + (r.x - 650 / mm) * q, S.crop.y + (r.y + 100 / mm) * q, 1300 / mm * q, 620 / mm * q)) S.words.push({ t: n.t, c: n.c, pass: '넓이자리', x: (n.x - S.crop.x) / q, y: (n.y - S.crop.y) / q }); } catch (e) { console.warn(e); } }
+    MirijipSchematic.areas(A, S.rooms, S.words, mm);
+    // 적힌 넓이끼리 서로 맞는데 지금 크기와 2.5% 넘게 다르면(치수를 못 읽어 짐작한 경우 등) 적힌 넓이에 맞춰요
+    const k = MirijipSchematic.rescale(A, S.rooms, mm), ok = k > .6 && k < 1.6, B = ok && Math.abs(k - 1) > .025 ? MirijipSchematic.analyze(S.plan, mm * k) : null;
+    if (B) { S.mmPerPx = mm * k; A = S.A = B; S.wall = A.wall.slice(); S.opens = A.opens.map(o => ({ ...o, rect: o.rect.slice() })); place(); MirijipSchematic.areas(A, S.rooms, S.words, S.mmPerPx); }
+    if (ok) { S.scaleFrom = ''; S.scaleAuto = true; }
+    const p = MirijipSchematic.printedAreas((S.words || []).filter(w => w.pass === '어두운글자')); if (p.ex && !$('hArea').value) $('hArea').value = p.ex;
+  } catch (e) { console.warn(e); }
   // 같은 방(발코니 등)을 둘로 나누던 '문'은 문이 아니었어요(autoplan joinSame): 3D 문과 넓이 계산에서 빼요
   { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
   // 진행 표시 개수는 최종 S.opens 기준으로 다시 써요(가짜 문을 뺀 뒤 요약과 어긋나지 않게)
@@ -677,6 +716,7 @@ function buildHouse(meta) {
   // 3D 화면에 '!'로 띄울 곳을 집 데이터에 함께 적어 둬요
   try {
     const F = MirijipMeasure.facts(house, ms.length ? ms : undefined), C = MirijipConfirm.checks(house.rooms.map((r, i) => ({ name: r.name, posMm: r.posMm, guessed: !!(S.rooms[i] && S.rooms[i].guessed) })), F, MirijipMeasure.roomIssues(house, F), S.scaleFrom, house.fixtures);
+    if (S.sch && S.rooms.some(r => r.printed && r.fromPdf)) house.areaFrom = 'plan';   // 넓이가 면적 표가 아니라 도면 방 이름 아래에 적힌 값이에요
     house.rooms.forEach((r, i) => { if (C.rooms[i].length) r.check = C.rooms[i]; });
     if (C.whole.length) house.check = C.whole;
     if (S.scaleFrom) house.guessArea = S.guessArea;   // 집 크기를 맞출 때 쓴 전용면적: 3D에서 면적을 고치면 이 값과 견줘 다시 맞춰요
