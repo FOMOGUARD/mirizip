@@ -429,6 +429,7 @@ function cleanAround() {
   const g = S.hi.getContext('2d'), g2 = S.plan.getContext('2d'), s = S.plan.width / S.hi.width; g.fillStyle = g2.fillStyle = '#fff';
   for (const c of MirijipAuto.components(m, P.W, P.H).comps) {
     if (Math.max(c.x1 - c.x0, c.y1 - c.y0) < L * .06 || !(c.x1 <= b[0] - pad || c.x0 >= b[2] + pad || c.y1 <= b[1] - pad || c.y0 >= b[3] + pad)) continue;
+    const w = c.x1 - c.x0, h = c.y1 - c.y0; if (c.n > w * h * .85 && Math.max(w, h) > Math.min(w, h) * 2.5 && Math.max(w, h) < L * .12) continue;   // 벽 두께만큼 굵게 그린 치수 눈금은 남겨요
     const r = [c.x0 - 3, c.y0 - 3, c.x1 - c.x0 + 6, c.y1 - c.y0 + 6];
     g.fillRect(...r); g2.fillRect(...r.map(v => v * s));
   }

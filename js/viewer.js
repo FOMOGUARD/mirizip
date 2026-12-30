@@ -351,6 +351,13 @@ function realFloor(im) {
     let lo = 0, hi = 0; for (let k = 15; k <= 21; k++) lo += hist[k]; for (let k = 24; k < 64; k++) hi += hist[k];
     if (hi && lo > hi * .15) thrW = Math.max(14, Math.min(26, pk - 12));
   }
+  // 회색빛이 도는 옅은 마루(오산세교 85A)는 나무색이 약해서 온 집이 타일로 칠해졌어요.
+  // 이름을 아는 침실과 욕실 바닥 색을 견줘서, 침실이 뚜렷이 더 따뜻하면 그 가운데를 기준으로 삼아요
+  {
+    const warmOf = re => { const v = []; rooms.forEach(q => { if (!re.test(q.name) || !q.rectMm || q.shared) return; const [a, b, c1, e] = q.rectMm.map((t, j) => Math.round((t - fr[j % 2]) / mmpp)); for (let y = Math.max(0, b); y < Math.min(Hh, e); y += 3) for (let xx = Math.max(0, a); xx < Math.min(W, c1); xx += 3) { const i = (y * W + xx) * 4, mn = Math.min(d[i], d[i + 1], d[i + 2]), mx = Math.max(d[i], d[i + 1], d[i + 2]); if (mn > 120 && mx < 245) v.push(d[i] - d[i + 2]); } }); v.sort((p, q) => p - q); return v.length > 50 ? v[v.length >> 1] : null; };
+    const wd = warmOf(/침실|안방/), tl = warmOf(/욕실|화장실/);
+    if (wd != null && wd < thrW + 3 && wd >= 7 && (tl == null || wd - tl >= 3)) thrW = tl == null ? wd * .7 : (wd + Math.max(0, tl)) / 2;
+  }
   for (let i = 0; i < n; i++) {
     const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mn = Math.min(r, g, b), mx = Math.max(r, g, b);
     if (mn > 140 && r - b >= thrW && mx < 250) { cls[i] = 1; wr += r; wg += g; wb += b; wn++; }
@@ -435,6 +442,9 @@ function realFloor(im) {
     rooms.forEach(r => { if (!r.posMm) return; const gx = Math.floor((r.posMm[0] - fr[0]) / C), gy = Math.floor((r.posMm[1] - fr[1]) / C); if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) edgeL.delete(lab[gy * GW + gx]); });   // 방 이름이 있는 칸은 틈으로 밖과 이어져도 집 안이에요
     for (let L = 1; L <= nc; L++) { const w = vote[L * 3 + 1], t = vote[L * 3 + 2]; pick[L] = byName[L] === 1 || byName[L] === 2 ? byName[L] : (w || t ? (w >= t ? 1 : 2) : 0); }
     for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (!L) continue; if (edgeL.has(L)) { cls[i] = 0; outE[i] = 1; continue; } if (pick[L] && byName[L] !== 3) cls[i] = pick[L]; }
+    // 마루와 타일이 함께 있는 칸(현관·거실·주방)에 남은 진한 자국(붙박이장·디딤턱 그림)은 옆 바닥을 이어 칠해요
+    { const mix = new Uint8Array(n); let q = []; for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (L && byName[L] === 3 && !edgeL.has(L)) { mix[i] = 1; if (cls[i]) q.push(i); } }
+      while (q.length) { const nx = []; for (const i of q) { const x = i % W; for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < n && mix[j] && !cls[j]) { cls[j] = cls[i]; nx.push(j); } } q = nx; } }
   } catch (e) { console.warn(e); }
   // 5) 이용자가 비운 붙박이 자리는 바로 옆 바닥 종류로 칠해요
   allFx.forEach((f, k) => {
