@@ -1,6 +1,6 @@
 # 가구·소품 모델
 
-- `kit.bin`: 미리쏙이 직접 만든 가구·소품 34가지. 만드는 코드는 `tools/models/kit.py`(Blender)와 `tools/models/pack.py`예요. 외부 3D 모델은 들어 있지 않아요.
+- `kit.bin`: 미리쏙이 직접 만든 가구 31가지와 소품 47가지(냄비·컵·꽃병·책 등). 만드는 코드는 `tools/models/kit.py`(Blender)와 `tools/models/pack.py`예요. 외부 3D 모델은 들어 있지 않아요.
 - `oak.jpg`, `carpet.jpg`: Poly Haven의 CC0(출처 표시 없이 상업 이용 가능) 질감을 밝은 회색조로 고친 것.
   - oak: https://polyhaven.com/a/white_oak_veneer (Jenelle van Heerden)
   - carpet: https://polyhaven.com/a/poly_wool_herringbone (colormass, Rico Cilliers)
