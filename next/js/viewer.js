@@ -1444,47 +1444,60 @@ measClear.onclick = () => { mGroup.clear(); mA = null; measVal.textContent = '�
 // ---------- 가구 놓아보기 ----------
 // 크기(cm)를 넣으면 종류별 모양을 실제 크기로 만들어요. 앞면은 +z 쪽, 바닥 가운데가 기준점이에요.
 // 종류: m = 모양, cat = 분류, 크기는 cm 기본값(흔한 국내 제품 크기), c = 기본 색
-const FCATS = ['침실', '거실', '주방·가전', '수납', '서재·운동', '반려동물·아이·생활', '직접 만들기 (모양 고르기)'];
+const FCATS = ['침실', '거실', '주방·가전', '수납', '서재·운동', '반려동물·생활', '직접 만들기 (모양 고르기)', '아기·아이'], FCAT_ORDER = [0, 1, 2, 3, 4, 7, 5, 6];   // 6은 늘 '직접 만들기'예요
+// k: 1이면 models/kit2.bin의 모델을 원래 색(c)으로 그려요. 2이면 예전 모양이 따로 없는 새 가구예요
 const FTYPES = {
   bedS: { cat: 0, n: '싱글 침대', m: 'bed', w: 100, d: 205, h: 85, c: 0xd8c8b0 }, bedSS: { cat: 0, n: '슈퍼싱글 침대', m: 'bed', w: 115, d: 210, h: 85, c: 0xd8c8b0 },
   bed: { cat: 0, n: '퀸 침대', m: 'bed', w: 160, d: 210, h: 90, c: 0xd8c8b0 }, bedK: { cat: 0, n: '킹 침대', m: 'bed', w: 190, d: 210, h: 90, c: 0xd8c8b0 },
-  bedLow: { cat: 0, n: '저상형 침대(헤드 없음)', m: 'lowbed', w: 160, d: 205, h: 35, c: 0xcbb79b }, bunk: { cat: 0, n: '2층 침대', m: 'bunk', w: 105, d: 210, h: 160, c: 0xe8e1d6 },
-  crib: { cat: 0, n: '아기 침대', m: 'crib', w: 70, d: 130, h: 90, c: 0xf2ede4 }, vanity: { cat: 0, n: '화장대', m: 'vanity', w: 80, d: 40, h: 140, c: 0xf1ede6 },
+  bedLow: { cat: 0, n: '저상형 침대(헤드 없음)', m: 'lowbed', w: 160, d: 205, h: 35, c: 0xc49c6c, k: 1 }, bunk: { cat: 0, n: '2층 침대', m: 'bunk', w: 105, d: 210, h: 160, c: 0xd3ae7e, k: 1 },
+  crib: { cat: 7, n: '아기 침대', m: 'crib', w: 70, d: 130, h: 90, c: 0xe3cba4, k: 1 }, vanity: { cat: 0, n: '화장대', m: 'vanity', w: 80, d: 40, h: 140, c: 0xe2cba6, k: 1 },
   night: { cat: 0, n: '협탁', m: 'drawer', w: 45, d: 40, h: 50, c: 0xe9e2d6 },
   sofa1: { cat: 1, n: '1인 소파', m: 'sofa', w: 90, d: 85, h: 85, c: 0x8f9aa6 }, sofa2: { cat: 1, n: '2인 소파', m: 'sofa', w: 160, d: 88, h: 85, c: 0x8f9aa6 },
   sofa: { cat: 1, n: '3인 소파', m: 'sofa', w: 210, d: 92, h: 85, c: 0x8f9aa6 }, lsofa: { cat: 1, n: 'L자·카우치 소파', m: 'lsofa', w: 250, d: 160, h: 85, c: 0x8f9aa6 },
   coffee: { cat: 1, n: '거실 테이블', m: 'coffee', w: 100, d: 50, h: 40, c: 0xb98f62 }, tv: { cat: 1, n: 'TV장(거실장)', m: 'drawer', w: 180, d: 40, h: 45, c: 0xd4bfa0 },
   tvset: { cat: 1, n: 'TV (스탠드)', m: 'tvset', w: 145, d: 30, h: 95, c: 0x222326 }, rug: { cat: 1, n: '러그·카펫', m: 'rug', w: 200, d: 140, h: 1, c: 0xd9cfc0 },
-  recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x4b4d52 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b },
+  recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x8c7763, k: 1 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b, k: 1 },
   lamp: { cat: 1, n: '스탠드 조명', m: 'lamp', w: 40, d: 40, h: 160, c: 0xf3efe6 }, plant: { cat: 1, n: '화분', m: 'plant', w: 45, d: 45, h: 120, c: 0x5f8a58 },
   art: { cat: 1, n: '액자·벽그림', m: 'art', w: 80, d: 6, h: 110, c: 0xe8e0d0 },
   xtree: { cat: 1, n: '크리스마스 트리', m: 'xtree', w: 90, d: 90, h: 180, c: 0x1e4d2a },
   fridge1: { cat: 2, n: '일반 냉장고(위아래)', m: 'fridge1', w: 70, d: 75, h: 180, c: 0xdfe2e5 }, fridge: { cat: 2, n: '양문형 냉장고', m: 'fridge', w: 91, d: 93, h: 180, c: 0xdfe2e5 },
   fridge4: { cat: 2, n: '4도어 냉장고', m: 'fridge4', w: 91, d: 93, h: 185, c: 0xdfe2e5 }, kimchi: { cat: 2, n: '김치냉장고(스탠드)', m: 'fridge4', w: 80, d: 80, h: 185, c: 0xe6e2dc },
-  chest: { cat: 2, n: '김치냉장고(뚜껑형)', m: 'chest', w: 95, d: 65, h: 85, c: 0xe6e2dc }, table: { cat: 2, n: '식탁(사각)', m: 'table', w: 140, d: 80, h: 73, c: 0xb98f62 },
+  chest: { cat: 2, n: '김치냉장고(뚜껑형)', m: 'chest', w: 95, d: 65, h: 85, c: 0xf0ece4, k: 1 }, table: { cat: 2, n: '식탁(사각)', m: 'table', w: 140, d: 80, h: 73, c: 0xb98f62 },
   round: { cat: 2, n: '식탁(원형)', m: 'round', w: 100, d: 100, h: 73, c: 0xb98f62 }, chair: { cat: 2, n: '식탁 의자', m: 'chair', w: 45, d: 50, h: 85, c: 0x6d6f73 },
-  washer: { cat: 2, n: '드럼 세탁기', m: 'washer', w: 70, d: 80, h: 100, c: 0xf3f4f5 }, topload: { cat: 2, n: '통돌이 세탁기', m: 'topload', w: 65, d: 70, h: 105, c: 0xf3f4f5 },
-  dryer: { cat: 2, n: '건조기', m: 'washer', w: 70, d: 80, h: 100, c: 0xe9ebee }, styler: { cat: 2, n: '의류관리기(스타일러)', m: 'styler', w: 45, d: 60, h: 185, c: 0x5c5f66 },
-  aircon: { cat: 2, n: '스탠드 에어컨', m: 'aircon', w: 40, d: 35, h: 180, c: 0xf4f4f4 }, island: { cat: 2, n: '아일랜드 식탁', m: 'drawer', w: 150, d: 60, h: 90, c: 0xf1ede6 },
-  wardrobe: { cat: 3, n: '옷장', m: 'wardrobe', w: 120, d: 60, h: 200, c: 0xefebe4 }, hanger: { cat: 3, n: '행거(드레스룸)', m: 'hanger', w: 120, d: 50, h: 180, c: 0x9da2a8 },
+  washer: { cat: 2, n: '드럼 세탁기', m: 'washer', w: 70, d: 80, h: 100, c: 0xf3f4f5 }, topload: { cat: 2, n: '통돌이 세탁기', m: 'topload', w: 65, d: 70, h: 105, c: 0xf3f4f5, k: 1 },
+  dryer: { cat: 2, n: '건조기', m: 'washer', w: 70, d: 80, h: 100, c: 0xe9ebee }, styler: { cat: 2, n: '의류관리기(스타일러)', m: 'styler', w: 45, d: 60, h: 185, c: 0x6a6d72, k: 1 },
+  aircon: { cat: 2, n: '스탠드 에어컨', m: 'aircon', w: 40, d: 35, h: 180, c: 0xf6f3ec, k: 1 }, island: { cat: 2, n: '아일랜드 식탁', m: 'drawer', w: 150, d: 60, h: 90, c: 0xf1ede6 },
+  wardrobe: { cat: 3, n: '옷장', m: 'wardrobe', w: 120, d: 60, h: 200, c: 0xefebe4 }, hanger: { cat: 3, n: '행거(드레스룸)', m: 'hanger', w: 120, d: 50, h: 180, c: 0xc49c6c, k: 1 },
   drawer: { cat: 3, n: '서랍장', m: 'drawer', w: 80, d: 45, h: 80, c: 0xf1ede6 }, shelf: { cat: 3, n: '책장·선반', m: 'shelf', w: 80, d: 30, h: 180, c: 0xe9e2d6 },
   cabinet: { cat: 3, n: '수납장(문 달린)', m: 'wardrobe', w: 80, d: 40, h: 90, c: 0xf1ede6 }, shoes: { cat: 3, n: '신발장', m: 'wardrobe', w: 90, d: 35, h: 110, c: 0xf1ede6 },
-  desk: { cat: 4, n: '책상', m: 'desk', w: 120, d: 60, h: 73, c: 0xc9a77c }, ldesk: { cat: 4, n: 'ㄱ자 책상', m: 'ldesk', w: 160, d: 140, h: 73, c: 0xc9a77c }, office: { cat: 4, n: '사무용 의자', m: 'office', w: 65, d: 65, h: 110, c: 0x3a3c40 },
-  treadmill: { cat: 4, n: '러닝머신', m: 'treadmill', w: 80, d: 180, h: 135, c: 0x34363a }, bike: { cat: 4, n: '실내 자전거', m: 'bike', w: 55, d: 110, h: 120, c: 0x34363a },
-  cattower: { cat: 5, n: '캣타워', m: 'cattower', w: 60, d: 50, h: 150, c: 0xd9c7a8 }, catwheel: { cat: 5, n: '캣휠', m: 'wheel', w: 110, d: 40, h: 120, c: 0xc9a77c },
-  petbed: { cat: 5, n: '반려동물 방석·집', m: 'petbed', w: 70, d: 55, h: 25, c: 0x9aa7b5 }, fence: { cat: 5, n: '반려동물·아기 울타리', m: 'fence', w: 120, d: 120, h: 70, c: 0xf2efe9 },
-  litter: { cat: 5, n: '고양이 화장실', m: 'box', w: 55, d: 45, h: 40, c: 0xe9e6e0 }, playmat: { cat: 5, n: '놀이매트', m: 'rug', w: 200, d: 140, h: 4, c: 0xe8dccb },
-  stroller: { cat: 5, n: '유모차', m: 'stroller', w: 55, d: 85, h: 105, c: 0x3f4248 }, bicycle: { cat: 5, n: '자전거', m: 'bicycle', w: 60, d: 170, h: 100, c: 0x3f4248 },
-  rack: { cat: 5, n: '빨래 건조대', m: 'rack', w: 150, d: 60, h: 100, c: 0xdde1e5 }, cart: { cat: 5, n: '바퀴 달린 수납 카트', m: 'shelf', w: 45, d: 35, h: 80, c: 0xeeeeee },
+  desk: { cat: 4, n: '책상', m: 'desk', w: 120, d: 60, h: 73, c: 0xc9a77c }, ldesk: { cat: 4, n: 'ㄱ자 책상', m: 'ldesk', w: 160, d: 140, h: 73, c: 0xc49c6c, k: 1 }, office: { cat: 4, n: '사무용 의자', m: 'office', w: 65, d: 65, h: 110, c: 0x3a3c40 },
+  treadmill: { cat: 4, n: '러닝머신', m: 'treadmill', w: 80, d: 180, h: 135, c: 0xd9d5cc, k: 1 }, bike: { cat: 4, n: '실내 자전거', m: 'bike', w: 55, d: 110, h: 120, c: 0xe6e1d6, k: 1 },
+  cattower: { cat: 5, n: '캣타워', m: 'cattower', w: 60, d: 50, h: 150, c: 0xe3d6bf, k: 1 }, catwheel: { cat: 5, n: '캣휠', m: 'wheel', w: 110, d: 40, h: 120, c: 0xd3ae7e, k: 1 },
+  petbed: { cat: 5, n: '반려동물 방석·집', m: 'petbed', w: 70, d: 55, h: 25, c: 0xc9b79c, k: 1 }, fence: { cat: 5, n: '반려동물 울타리', m: 'fence', w: 120, d: 120, h: 70, c: 0xe3cba4, k: 1 },
+  litter: { cat: 5, n: '고양이 화장실', m: 'litter', w: 55, d: 45, h: 40, c: 0xd8d2c6, k: 2 }, playmat: { cat: 7, n: '놀이매트', m: 'rug', w: 200, d: 140, h: 4, c: 0xf0e6d4, k: 1 },
+  stroller: { cat: 7, n: '유모차', m: 'stroller', w: 55, d: 85, h: 105, c: 0x3f4248 }, bicycle: { cat: 5, n: '자전거', m: 'bicycle', w: 60, d: 170, h: 100, c: 0x8fa99a, k: 1 },
+  rack: { cat: 5, n: '빨래 건조대', m: 'rack', w: 150, d: 60, h: 100, c: 0xe6e6e2, k: 1 }, cart: { cat: 5, n: '바퀴 달린 수납 카트', m: 'cart', w: 45, d: 35, h: 80, c: 0xf1ece2, k: 2 },
+  mirror: { cat: 0, n: '전신거울', m: 'mirror', w: 60, d: 40, h: 165, c: 0xc49c6c, k: 2 }, lounge: { cat: 1, n: '라운지 의자', m: 'lounge', w: 72, d: 78, h: 82, c: 0xe6d9c2, k: 2 }, rattan: { cat: 1, n: '라탄 의자', m: 'rattan', w: 66, d: 62, h: 80, c: 0xefe6d6, k: 2 },
+  ottoman: { cat: 1, n: '스툴·오토만', m: 'ottoman', w: 50, d: 50, h: 42, c: 0xd9c4a0, k: 2 }, beanbag: { cat: 1, n: '빈백', m: 'beanbag', w: 85, d: 95, h: 75, c: 0xb9c0a4, k: 2 }, side: { cat: 1, n: '사이드 테이블', m: 'side', w: 45, d: 45, h: 50, c: 0xc49c6c, k: 2 },
+  console: { cat: 1, n: '콘솔', m: 'console', w: 110, d: 35, h: 80, c: 0xc49c6c, k: 2 }, bench: { cat: 1, n: '벤치', m: 'bench', w: 110, d: 38, h: 45, c: 0xc49c6c, k: 2 }, movetv: { cat: 1, n: '이동식 TV', m: 'movetv', w: 72, d: 42, h: 125, c: 0xf4f1ea, k: 2 },
+  planter: { cat: 1, n: '화단(긴 화분)', m: 'planter', w: 90, d: 28, h: 50, c: 0xb98a5a, k: 2 }, purifier: { cat: 2, n: '공기청정기', m: 'purifier', w: 38, d: 38, h: 75, c: 0xf6f3ec, k: 2 }, fan: { cat: 2, n: '선풍기·서큘레이터', m: 'fan', w: 36, d: 36, h: 95, c: 0xf6f3ec, k: 2 },
+  robovac: { cat: 2, n: '로봇청소기 (스테이션)', m: 'robovac', w: 42, d: 50, h: 50, c: 0xf6f3ec, k: 2 }, vacuum: { cat: 2, n: '무선청소기 (거치대)', m: 'vacuum', w: 28, d: 28, h: 115, c: 0xc98a6b, k: 2 }, dish: { cat: 2, n: '식기세척기', m: 'dish', w: 60, d: 60, h: 85, c: 0xf4f1ea, k: 2 },
+  range: { cat: 2, n: '렌지대·홈바 (전자레인지·밥솥)', m: 'range', w: 80, d: 45, h: 120, c: 0xd3ae7e, k: 2 }, water: { cat: 2, n: '정수기', m: 'water', w: 26, d: 40, h: 50, c: 0xf6f3ec, k: 2 }, barstool: { cat: 2, n: '바 의자', m: 'barstool', w: 42, d: 42, h: 92, c: 0xe0d0b4, k: 2 },
+  trash: { cat: 2, n: '휴지통', m: 'trash', w: 30, d: 30, h: 55, c: 0xf1ece2, k: 2 }, laundry: { cat: 3, n: '빨래바구니', m: 'laundry', w: 45, d: 38, h: 55, c: 0xd9bd8e, k: 2 }, bowls: { cat: 5, n: '반려동물 밥그릇', m: 'bowls', w: 42, d: 22, h: 16, c: 0xc49c6c, k: 2 },
+  babyroom: { cat: 7, n: '베이비룸 (안전 울타리+매트)', m: 'babyroom', w: 200, d: 150, h: 62, c: 0xf7f2e8, k: 2 }, change: { cat: 7, n: '기저귀 갈이대', m: 'change', w: 80, d: 55, h: 95, c: 0xe3cba4, k: 2 }, highchair: { cat: 7, n: '아기 식탁의자', m: 'highchair', w: 52, d: 56, h: 92, c: 0xf4eee2, k: 2 },
+  bouncer: { cat: 7, n: '바운서', m: 'bouncer', w: 48, d: 80, h: 58, c: 0xd8c7ab, k: 2 }, jumper: { cat: 7, n: '점퍼루', m: 'jumper', w: 80, d: 80, h: 82, c: 0xa9c4ae, k: 2 }, kidshelf: { cat: 7, n: '아이 책장 (전면책장)', m: 'kidshelf', w: 80, d: 35, h: 85, c: 0xe3cba4, k: 2 },
+  toybox: { cat: 7, n: '장난감 정리함', m: 'toybox', w: 90, d: 35, h: 80, c: 0xe3cba4, k: 2 }, kidtable: { cat: 7, n: '아이 책상·의자', m: 'kidtable', w: 80, d: 95, h: 48, c: 0xe3cba4, k: 2 }, slide: { cat: 7, n: '실내 미끄럼틀', m: 'slide', w: 60, d: 140, h: 85, c: 0xa9c4ae, k: 2 },
+  rocker: { cat: 7, n: '흔들목마', m: 'rocker', w: 34, d: 75, h: 68, c: 0xe8d8bd, k: 2 }, tent: { cat: 7, n: '인디언 텐트', m: 'tent', w: 120, d: 120, h: 155, c: 0xf5ecdc, k: 2 }, playkit: { cat: 7, n: '주방놀이', m: 'playkit', w: 70, d: 32, h: 95, c: 0xe3cba4, k: 2 },
+  babybath: { cat: 7, n: '아기 욕조', m: 'babybath', w: 80, d: 46, h: 25, c: 0xf4f1ea, k: 2 }, potty: { cat: 7, n: '유아 변기', m: 'potty', w: 32, d: 36, h: 30, c: 0xa9c4ae, k: 2 },
   box: { cat: 6, n: '상자 모양 (기본)', m: 'box', w: 60, d: 60, h: 60, c: 0xcfc7bb }, cyl: { cat: 6, n: '둥근 기둥 모양 (휴지통·화분 등)', m: 'cyl', w: 40, d: 40, h: 60, c: 0xcfc7bb },
   ctable: { cat: 6, n: '다리 달린 판 (테이블·벤치 등)', m: 'table', w: 100, d: 50, h: 45, c: 0xb98f62 }, cround: { cat: 6, n: '둥근 판 (원형 테이블 등)', m: 'round', w: 60, d: 60, h: 50, c: 0xb98f62 },
   cshelf: { cat: 6, n: '칸 있는 선반 모양', m: 'shelf', w: 80, d: 30, h: 120, c: 0xe9e2d6 }, cdoor: { cat: 6, n: '문 달린 장 모양', m: 'wardrobe', w: 80, d: 45, h: 120, c: 0xf1ede6 },
   cstack: { cat: 6, n: '층층이 쌓은 모양 (캣타워·계단식)', m: 'cattower', w: 60, d: 50, h: 150, c: 0xcfc7bb }, cl: { cat: 6, n: 'ㄱ자 모양 (코너장·L자 선반 등)', m: 'lbox', w: 120, d: 120, h: 80, c: 0xcfc7bb }, cflat: { cat: 6, n: '바닥에 까는 모양 (매트 등)', m: 'rug', w: 150, d: 100, h: 2, c: 0xd9cfc0 }
 };
 // 가구 기본색: 흰 벽·나무 바닥과 확실히 구분되게 분류마다 진한 색을 써요 (원래 어두운 가구는 그 색 그대로)
-const CAT_COL = [0x7a5c44, 0x7d6650, 0x6f7d6a, 0xa98a68, 0x7a7f8c, 0xb08a7a, 0xa3906e];
+const CAT_COL = [0x7a5c44, 0x7d6650, 0x6f7d6a, 0xa98a68, 0x7a7f8c, 0xb08a7a, 0xa3906e, 0xb99a78];
 const lum = c => { const k = new THREE.Color(c); return .299 * k.r + .587 * k.g + .114 * k.b; };
-const defCol = t => lum(t.c) < .3 ? t.c : CAT_COL[t.cat] != null ? CAT_COL[t.cat] : 0x6b7280;
+const defCol = t => t.k || lum(t.c) < .3 ? t.c : CAT_COL[t.cat] != null ? CAT_COL[t.cat] : 0x6b7280;
 const furnG = new THREE.Group(); scene.add(furnG);
 const FKEY = 'mirijip-furn:' + KEY;
 if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKEY, JSON.stringify(shared.f || [])); } catch (e) { }
@@ -1545,7 +1558,7 @@ const ART_TEX = canvasTex(256, 320, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fi
 }, [1, 1]);
 // ---------- 가구 모델 묶음 (models/kit.bin) ----------
 // 직접 만든 모델(tools/models/kit.py)을 한 파일로 받아요. 못 받으면 아래 코드로 그리는 예전 모양을 그대로 써요.
-let KIT = null, kitWait = true;   // kitWait: 모델을 기다리는 동안 예시 가구를 그리지 않아요 (모양이 바뀌며 깜빡이지 않게)
+let KIT = null, kit2On = false, kitWait = true;   // kitWait: 모델을 기다리는 동안 예시 가구를 그리지 않아요 (모양이 바뀌며 깜빡이지 않게)
 const KIT_TEX = {}, kitMats = new Map();
 function kitTex(n, rep) {   // 그림을 캔버스에 옮겨 써요: 오기 전엔 밝은 단색이고, 실사 사진으로 넘길 때도 빠지지 않아요
   if (KIT_TEX[n]) return KIT_TEX[n];
@@ -1577,21 +1590,22 @@ function kitMat(role, tint, share) {
 }
 // 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
 function kitPick(t, w, d, h) {
-  if (t.cat === 6 || t === FTYPES.cart) return null;   // 직접 만들기 모양은 단순한 그대로
+  if (t.cat === 6) return null;   // 직접 만들기 모양은 단순한 그대로
+  if (t.k) return KIT && KIT[t === FTYPES.playmat ? 'playmat' : t.m] || null;   // 새 모델은 비율이 달라도 그대로 늘려 써요
   const m = t.m, n = m === 'bed' ? (w >= 1.3 ? 'bed' : 'bedS') : m === 'sofa' ? (w < 1.25 ? 'sofa1' : w < 1.85 ? 'sofa2' : 'sofa3') : m === 'drawer' ? (h <= .65 && w >= 1 ? 'tv' : w < .65 ? 'night' : 'drawer')
     : m === 'wardrobe' ? (h > 1.4 ? 'wardrobe' : 'cabinet') : m === 'lamp' ? (h < .8 ? 'lampT' : 'lampF') : m === 'fridge' ? 'fridge2' : m === 'art' ? (w > h ? 'artL' : 'artP') : m;
   const k = KIT && KIT[n]; if (!k || !k.d[0]) return null; if (m === 'rug') return k;
   const q = [w / k.d[0], h / k.d[2]].concat(m === 'art' || m === 'tvset' ? [] : [d / k.d[1]]); return Math.max(...q) / Math.min(...q) > 2 ? null : k;
 }
 function kitAdd(g, k, sx, sy, sz, y, tint, share) {
-  const low = []; (g.userData.kits = g.userData.kits || []).push({ n: k.n, sx, sy, sz, y, tint, low });   // 화보 사진이 같은 자리에 정밀 모델을 끼울 수 있게 적어 둬요
+  const low = []; if (!k.two) (g.userData.kits = g.userData.kits || []).push({ n: k.n, sx, sy, sz, y, tint, low });   // 화보 사진이 같은 자리에 정밀 모델을 끼울 수 있게 적어 둬요
   k.parts.forEach(({ role, g: geo }) => { const tr = /^T/.test(role) || (role === 'leafm' && tint.leaf), m = new THREE.Mesh(geo, kitMat(role, tr ? (role === 'leafm' ? tint.leaf : role === 'Trug' ? tint.rug : /^Tw|^Tfr/.test(role) ? tint.wood : tint.main) : null, share));
     m.scale.set(sx, sy, sz); m.position.y = y; m.castShadow = role !== 'glow' && role !== 'Trug'; m.receiveShadow = true; g.add(m); low.push(m); });
 }
 function kitFurn(g, f, t, w, d, h, col) {
   const hh = t.m === 'art' ? Math.min(h, 1.1) : h, k = kitPick(t, w, d, hh); if (!k) return false;
   const oak = ['table', 'round', 'coffee', 'chair', 'desk'].includes(t.m) && !f.color ? new THREE.Color(0xc49c6c).convertSRGBToLinear() : col;
-  kitAdd(g, k, w / k.d[0], t.m === 'rug' ? Math.max(1, h / k.d[2]) : hh / k.d[2], d / k.d[1], t.m === 'art' ? .25 : 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
+  kitAdd(g, k, w / k.d[0], t.m === 'rug' && !t.k ? Math.max(1, h / k.d[2]) : hh / k.d[2], d / k.d[1], t.m === 'art' ? .25 : 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
   return true;
 }
 function buildFurn(f) {
@@ -1994,7 +2008,7 @@ function paintF(f) {
 }
 const fCat = $('fCat'), fType = $('fType'), fW = $('fW'), fD = $('fD'), fH = $('fH'), fName = $('fName'), fList = $('fList'), fColor = $('fColor');
 let colorTouched = false, editing = null;
-FCATS.forEach((c, k) => { const o = document.createElement('option'); o.value = k; o.textContent = c; fCat.appendChild(o); });
+FCAT_ORDER.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = FCATS[k]; fCat.appendChild(o); });
 const hex = c => '#' + new THREE.Color(c).getHexString();
 // 자주 쓰는 색: 한국 집에 잘 어울리는 따뜻한 무채·우드·포인트 색을 눌러서 바로 골라요.
 // 원하는 색이 없으면 위 색 칸을 눌러 직접 고를 수 있어요(기존 RGB 직접 등록 그대로).
@@ -2280,12 +2294,20 @@ function propTop(area, y0, busy, oval) {
 }
 // 가구 하나에 어울리는 소품 고르기. no: 같은 종류 가운데 몇 번째인지(같은 가구가 여러 개면 조금씩 다르게)
 function propsFor(f, all, no) {
-  const t = FTYPES[f.type]; if (!KIT || !propsOn || !t || t.cat === 6 || f.type === 'cart') return [];
+  const t = FTYPES[f.type]; if (!KIT || !propsOn || !t || t.cat === 6) return [];
   const w = f.w / 100, d = f.d / 100, h = f.h / 100, L = -w / 2, R = w / 2, B = -d / 2, F = d / 2, m = t.m, pi = Math.PI, th = -f.ang * pi / 180, ct = Math.cos(th), sn = Math.sin(th), top = (f.lift || 0) + h;
   // 이 가구 위로 올라온 다른 가구 (의자는 식탁 밑으로 들어가니 빼요)
   const over = all.filter(o => o !== f && !['chair', 'rug', 'art'].includes(FTYPES[o.type].m) && (o.lift || 0) + o.h / 100 > top + .02 && Math.hypot(o.x - f.x, o.y - f.y) < (Math.hypot(o.w, o.d) + Math.hypot(f.w, f.d)) * 5).map(o => {
     let a = 9, b = 9, c = -9, e = -9; for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [px, py] = toPlan(o, i * o.w * 5, j * o.d * 5), dx = (px - f.x) / 1000, dy = (py - f.y) / 1000, x = dx * ct - dy * sn, y = dx * sn + dy * ct; a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); e = Math.max(e, y); } return [a, b, c, e]; });
   const busy = r => over.some(u => r[0] < u[2] && u[0] < r[2] && r[1] < u[3] && u[1] < r[3]), T = (oval, area) => propTop(area || [L + .012, B + .012, R - .012, F - .012], h, busy, oval);
+  if (m === 'sofa' || m === 'lsofa') { const k = kitPick(t, w, d, h); return k && w >= 1.25 && KIT.sThrow ? [['sThrow', L + .085 * w / k.d[0], .578 * h / k.d[2], (m === 'lsofa' ? B + .47 : 0) + .1, 0]] : []; }   // 팔걸이에 걸친 담요
+  if (m === 'vanity') { const y = Math.min(.75 / 1.4, 1) * h, { out, put } = propTop([L + .02, B + .05, R - .02, F - .01], y, busy); put('bJewel', -w * .3, .03); put('lDiff', w * .38, .02); put('bRabbit', w * .22, B + .13) ; put('bTissue', w * .1, F - .08); return out; }
+  if (m === 'console') { const { out, put } = T(); if (!over.length) { put('lWed', 0, B + .13); put(no % 2 ? 'lCactus' : 'lVase', -w * .34, 0, no); put(no % 2 ? 'lGlobe' : 'lRadio', w * .32, 0); put('lCandles', w * .1, F - .12); put('bCup', -w * .14, F - .08); } return out; }
+  if (m === 'side') { const { out, put } = T(true); if (over.length) return out; if (no % 2) { put('lCactus', 0, -.05); put('bCup', .06, d * .24); } else { put('bBook', -.03, -.04, .3); put('bCup', w * .22, d * .16); } return out; }
+  if (m === 'piano') { const { out, put } = T(false, [L + .02, B + .02, R - .02, -.02]); put('lWed', -w * .3, B + .14); put('lClock', w * .08, B + .13); put('lVase', w * .34, B + .14, 1); return out; }
+  if (m === 'range') { const { out, put } = T(); put('kToast', -w * .22, 0); put('dBread', w * .24, .02) || put('dFruit', w * .24, 0); return out; }
+  if (m === 'chest' || m === 'dish') { const { out, put } = T(); put(m === 'dish' ? 'dWine' : 'dFruit', -w * .22, 0); if (w >= .8) put('lTrail', w * .3, 0); return out; }
+  if (m === 'coffee' && no % 2 && w >= .62) { const { out, put } = T(true); put('lCandles', -w * .3, 0); put('dFruit', w * .28, 0) || put('bCup', w * .28, 0); put('bBook', 0, .02, .2); return out; }
   if (m === 'coffee') { const { out, put } = T(true); if (w < .62) { put('flowers', -w * .16, -.02, 1) && put('bCup', w * .2, d * .1); return out; }
     put('flowers', -w * .33, 0, no); put('books', w * .295, 0, .1); put('lTray', -w * .03, d * .03) || put('bCup', 0, d * .12); return out; }
   if (m === 'table') { if (h < .6 || h > 1.15) return []; const { out, put } = T(); if (w < .7) { put('flowers', 0, 0); return out; }
@@ -2293,26 +2315,26 @@ function propsFor(f, all, no) {
     else { put('dVase', 0, w >= 1 ? 0 : -d * .2, 1); put('dPlace', -sx, sz); put('dPlace', sx, -sz, pi); put('dApples', sx - .04, sz - .01) || put('bCup', sx, sz); put('dCandle', -sx, -sz + .06); } return out; }
   if (m === 'round') { if (h < .6) { const { out, put } = T(true); put('lVase', -w * .12, -.04) ; put('bCup', w * .18, d * .14); return out; }
     const { out, put } = T(true); put('dVase', 0, 0, 1); if (d >= .9) { put('dPlace', 0, F - .235); put('dPlace', 0, B + .235, pi); } put('dApples', w * .3, 0) || put('bCup', w * .28, .05); put('dCandle', -w * .28, 0); return out; }
-  if (f.type === 'island') { const { out, put } = T(); put('dVase', L + .2, -.04); put('dApples', R - .24, 0); put('dTea', 0, .03); return out; }
+  if (f.type === 'island') { const { out, put } = T(); put('dVase', L + .2, -.04); put('dFruit', R - .24, 0) || put('dApples', R - .24, 0); put('dWine', w * .06, -.03) || put('dTea', 0, .03); put('dBread', -w * .14, .04); return out; }
   if (m === 'desk' || m === 'ldesk') { const dd = m === 'ldesk' ? partsOf(f)[0][3] / 1000 : F, kit = m === 'desk' && kitPick(t, w, d, h), { out, put } = T(false, [L + .012, B + .012, R - .012, dd - .012]);
     if (kit) { const s = w / kit.d[0], z = d / kit.d[1], keep = [(-.21) * s, -.14 * z, .15 * s, .2 * z], b2 = busy; over.push(keep, [.2 * s, .0, .33 * s, .12 * z], [.33 * s, B, R, .02]); }   // 책상 모델에 이미 있는 노트북·머그·스탠드 자리
-    else { put('wLap', m === 'ldesk' ? -w * .1 : 0, (B + dd) / 2 - .01); put('lLamp', R - .13, B + .13); }
-    put(no % 2 ? 'lPlant' : 'lRow', L + (no % 2 ? .12 : .15), B + .11); put('wPens', L + .33, B + .09) || put('wPens', L + .07, 0); put('wNote', L + .15, dd - .14); put(no % 2 ? 'bCup' : 'lClock', R - .1, dd - .1); return out; }
+    else { put(no % 2 ? 'wTab' : 'wLap', m === 'ldesk' ? -w * .1 : 0, (B + dd) / 2 - .01); put('lLamp', R - .13, B + .13); }
+    put(no % 2 ? 'lPlant' : 'lRow', L + (no % 2 ? .12 : .15), B + .11); put('wPens', L + .33, B + .09) || put('wPens', L + .07, 0); put('wNote', L + .15, dd - .14); put(no % 2 ? 'bCup' : 'lClock', R - .1, dd - .1); if (m === 'ldesk') put('lGlobe', R - .2, F - .2); return out; }
   if (m === 'drawer' && h <= .65 && w >= 1) { const { out, put } = T();   // TV장: 가운데는 TV 자리라 양 끝부터
-    put('lVase', L + .1, -.02, no) || put('lDiff', L + .08, 0); put('lLamp', R - .11, -.03) || put('lDiff', R - .08, 0); put('lClock', R - .28, F - .07) || put('lClock', R - .08, F - .05); put('books', -w * .2, .02, .15); put('lFrame', w * .16, -.05); put('lArch', 0, .02); return out; }
+    put('lVase', L + .1, -.02, no) || put('lDiff', L + .08, 0); put('lLamp', R - .11, -.03) || put('lDiff', R - .08, 0); put('lClock', R - .28, F - .07) || put('lClock', R - .08, F - .05); put(no % 2 ? 'lRadio' : 'lCandles', L + .3, .03); put('books', -w * .2, .02, .15); put('lFrame', w * .16, -.05); put('lArch', 0, .02); return out; }
   if (f.type === 'night' || (m === 'drawer' && w < .65 && h <= .75)) { const { out, put } = T();
     if (!over.length) { put('lLamp', L + .11, B + .11); if (no % 2) { put('bBook', R - .11, F - .13, .1) || put('bCup', R - .06, F - .07); } else { put('bCup', R - .07, F - .08); put('lClock', R - .08, B + .06); } return out; }
     (no % 2 ? ['lClock', 'bCup'] : ['bCup', 'lClock']).some(n => { for (const z of [F - .07, 0, B + .07]) for (const x of [R - .06, L + .06, 0]) if (put(n, x, z)) return true; return false; }); return out; }
   if (m === 'drawer' && h <= 1.3) { const { out, put } = T(); put('bMirror', -w * .27, B + .13); put(no % 2 ? 'lVase' : 'flowers', w * .32, B + .12, no); put('bJewel', w * .03, F - .12); if (w >= .75) put('lFrame', w * .06, B + .09); if (w >= 1) put('bTissue', w * .3, F - .1); return out; }
-  if (m === 'wardrobe' && h <= 1.3) { const { out, put } = T(); put('lFrame', -w * .22, B + .1); put('lDry', w * .3, -.01, no); put('lDiff', w * .1, .03); put('bTissue', -w * .2, F - .08); return out; }
-  if (m === 'shelf' && h <= 1.85) { const { out, put } = T(); put('lTrail', R - .17, F - .085); put('lFrame', -w * .17, -.01) || put('lClock', -w * .2, 0); return out; }
+  if (m === 'wardrobe' && h <= 1.3) { const { out, put } = T(); put(no % 2 ? 'lRadio' : 'lWed', -w * .22, B + .13) || put('lFrame', -w * .22, B + .1); put('lDry', w * .3, -.01, no); put('lDiff', w * .1, .03); put('bTissue', -w * .2, F - .08); return out; }
+  if (m === 'shelf' && h <= 1.85) { const { out, put } = T(); put('lTrail', R - .17, F - .085); put(no % 2 ? 'lGlobe' : 'lFrame', -w * .17, -.01) || put('lClock', -w * .2, 0); return out; }
   if (m === 'washer' && h <= 1.1) { const { out, put } = T(); put('tTowel', -w * .18, 0, .05); put('tBath', w * .22, -d * .2) || put('lDiff', w * .3, 0); return out; }
-  if ((f.ex || stageAll.items.includes(f)) && m === 'bed' && w < 1.3 && !no) return [['bBunny', w * .2, h * .62, B + .5, -.25]];   // 예시 배치의 작은 침대에만 토끼 인형 하나
+  if (m === 'bed' && w < 1.3 && (all.some(o => /^(toybox|kidshelf|rocker|tent|kidtable|playkit)$/.test(o.type)) || ((f.ex || stageAll.items.includes(f)) && !no))) return no % 2 ? [['bBear', w * .2, h * .62, B + .5, -.25]] : [['bBunny', w * .2, h * .62, B + .5, -.25]];   // 아이 가구가 있거나 예시 배치면 작은 침대에 인형 하나
   return [];
 }
 // 붙박이(싱크대·세면대·변기·욕조) 위: 집마다 한 번 계산해요. 벽을 등지는 쪽이 뒤예요
 const BACK_ANG = { t: 0, l: Math.PI / 2, b: Math.PI, r: -Math.PI / 2 };   // 이만큼 돌리면 소품 앞면이 방 안쪽을 봐요
-function fixtureProps() {
+function fixtureProps(baby) {   // baby: 아기용품이 놓인 집이면 젖병 소독기와 젖병도 올려요
   const base = [], deco = [], inR = (q, x, y, g = 0) => x > q[0] - g && x < q[2] + g && y > q[1] - g && y < q[3] + g;
   const solid = fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]).flat();
   // 주방: 조리대를 긴 변을 따라 5cm 칸으로 나눠, 창 앞에 싱크볼을 두고 알맞게 떨어진 곳에 인덕션을 둬요
@@ -2340,7 +2362,8 @@ function fixtureProps() {
     const side = (n, dx, dz) => add(deco, n, { g: hob.g, t: hob.t + (/[lb]/.test(hob.g.back) ? -dx : dx) }, z + dz * thin(hob.g), .889); const cab = d => (hob.g.cell.find(c => Math.abs(c.t - hob.t - (/[lb]/.test(hob.g.back) ? -d : d)) < 26) || {}).cab; side('kPot', cab(145) && !cab(-145) ? -145 : 145, -105); side('kPan', -145, 100); }
   // 남은 자리에 살림을 놓아요. 빈 조리대도 절반쯤은 남겨요
   if (sink || hob) { let room = segs.reduce((a, g) => a + g.cell.filter(c => !c.busy).length * 50, 0) * .75; const near = (o, k) => o ? (g, t) => -Math.abs(dist(g, t, o) - k) / 100 : () => 0;
-    for (const [n, sc] of [['kOils', near(hob, 460)], ['flowers', near(sink, 520)], ['kBoard', near(hob, 560)], ['kRice', near(hob, 2400)], ['kMugs', near(sink, 620)], ['kKettle', near(sink, 900)], ['kTools', near(hob, 480)], ['kCoffee', near(sink, 2200)], ['kJars', near(hob, 1100)], ['dApples', near(sink, 1500)], ['kRack', near(sink, 650)]]) {
+    for (const [n, sc] of [...(baby ? [['kSteril', near(sink, 700)], ['kMilk', near(sink, 560)]] : []), ['kOils', near(hob, 460)], ['flowers', near(sink, 520)], ['kBoard', near(hob, 560)], ['kRice', near(hob, 2400)], ['kMugs', near(sink, 620)], ['kKettle', near(sink, 900)], ['kTools', near(hob, 480)], ['kCoffee', near(sink, 2200)], ['kJars', near(hob, 1100)], ['kToast', near(hob, 1500)], ['dFruit', near(sink, 1500)], ['kRack', near(sink, 650)], ['dWine', near(hob, 1900)], ['dBread', near(hob, 1300)]]) {
+      if (!KIT[n]) continue;
       const [hx, hz] = propHalf(n), half = hx * 1000 + 25; if (half * 2 > room) continue; const o = best(half, (g, t, c) => (hz * 2000 + 40 > g.dep ? -1e10 : 0) + sc(g, t) - (n === 'kBoard' && c.win ? 9 : 0)); if (!o) continue;
       mark(o.g, o.t, half); room -= half * 2; const c = o.g.cell.find(q => Math.abs(q.t - o.t) < 26), D = o.g.dep, B = 35 + hz * 1000;   // 상부장 밑이면 위에서도 보이게 조금 앞으로 꺼내요
       add(deco, n, o, n === 'kBoard' ? B + 10 : c.cab ? Math.min(D - 40 - hz * 1000, 350 + hz * 1000) : Math.min(B + 40, D / 2)); } }
@@ -2352,11 +2375,13 @@ function fixtureProps() {
     else if (q.k === 'tub') put('tBath', W / 2 - .22, -D / 2 + .042); });
   return [base, deco];
 }
-let fxBuilt = false;
+let fxKey = null, fxNow = [], shoeG = null;   // shoeG: 예시 배치의 현관 신발
 function propsSync() {
   if (!KIT || !dollReady) return;
-  if (!fxBuilt) { fxBuilt = true; const [a, b] = fixtureProps(); propG.add(propBuild(a)); decorG.add(propBuild(b)); }
+  const baby = (furn.length ? furn : stageAll.items).some(f => /^(crib|babyroom|change|highchair|bouncer|babybath)$/.test(f.type)), key = `${baby}|${kit2On}`;
+  if (fxKey !== key) { fxKey = key; fxNow.forEach(propDrop); const [a, b] = fixtureProps(baby); fxNow = [propBuild(a), propBuild(b)]; propG.add(fxNow[0]); decorG.add(fxNow[1]); }
   decorG.visible = propsOn && !(bare && !furn.length);   // '가구 전체 없애기'를 하면 살림도 치워요
+  if (shoeG) shoeG.visible = propsOn;
   const one = (f, g, all, n) => { const list = propsFor(f, all, n), key = JSON.stringify(list); if ((g.userData.propKey || '[]') === key) return; if (g.userData.prop) propDrop(g.userData.prop); g.userData.propKey = key; const p = g.userData.prop = list.length ? propBuild(list) : null; if (p) { p.traverse(o => { if (g.userData.f && g.parent === furnG) o.userData.furn = g; }); g.add(p); } };
   const run = (all, gOf) => { const cnt = {}; all.forEach(f => { const g = gOf(f), k = FTYPES[f.type].m === 'bed' && f.w < 130 ? 'bedS' : f.type; cnt[k] = (cnt[k] || 0) + 1; if (g) one(f, g, all, cnt[k] - 1); }); };
   run(furn, f => f.g);
@@ -2516,7 +2541,7 @@ function dollStage(full) {
   const near = (type, k, opt, x0, y0, ang, max, o = {}) => { if ([].concat(k)[0] < 0) return null; const no = []; for (let n = 0; n < 8; n++) { let best = null, bd = max;
     for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (![].concat(k).includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), d = Math.hypot(x - x0, y - y0); if (d >= bd || no.some(q => Math.hypot(q.x - x, q.y - y) < 300)) continue; const f = mk(type, opt, x, y, ang); if (fits(f, k, o)) { bd = d; best = f; } }
     if (!best || walkable(best)) return best && add(best); no.push(best); } return null; };
-  let tree = null;   // 트리는 식탁까지 놓은 다음 남은 자리에 놓아요
+  let tree = null, lounge = null;   // 트리는 식탁까지 놓은 다음 남은 자리에 놓아요
   const at1 = (type, k, opt, x, y, ang, o) => { const f = mk(type, opt, x, y, ang); return fits(f, k, o) ? add(f) : null; };
   const run = (x, y, dx, dy, k, max) => { let n = 0; while (n < max && at(x + dx * n, y + dy * n) === k) n += 50; return n; };
   const sides = f => { let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(f.x + a * (f.w * 5 + 150), f.y + b * (f.d * 5 + 150)) === -1) n++; return n; };   // 구석일수록 커요
@@ -2544,12 +2569,15 @@ function dollStage(full) {
       show(mk('rug', { w: 240, d: Math.max(120, Math.min(180, dist / 10 - 70)), h: 1, color: '#e3d7c3' }, rx, ry, sofa.ang));
       at1('coffee', L, { w: 95, d: 50, h: 36, color: '#b98f62' }, sofa.x + v[0] * 1000, sofa.y + v[1] * 1000, sofa.ang, { tight: true });
       frame(sofa, 90, 60);
+      // 라운지 의자: 러그 옆에서 탁자를 보게, 옆에는 작은 탁자
+      lounge = () => { const u = [v[1], v[0]]; let ch = null; for (const go of [1050, 1300, 800, 1550]) for (const s of [1, -1]) for (const far of [1450, 1650, 1300, 1200, 1120]) { if (ch) break; const ang = +Object.keys(FRONT).find(a => FRONT[a][0] === -s * u[0] && FRONT[a][1] === -s * u[1]), x = sofa.x + v[0] * go + u[0] * s * far, y = sofa.y + v[1] * go + u[1] * s * far, f = mk('lounge', { color: '#e6d9c2' }, x, y, ang); if (fits(f, L, {}) && walkable(f)) ch = add(f);
+        if (ch) for (const q of [-1, 1]) { const t = mk('side', { w: 42, d: 42, h: 48, color: '#b98f62' }, x + v[0] * q * 640, y + v[1] * q * 640, 0); if (fits(t, L, {}) && walkable(t)) { add(t); break; } } } };
       // 작은 크리스마스 트리: 소파·TV 가까운 구석. 창 바로 앞이나 앞쪽 벽에 가려 안 보이는 자리는 피해요
       tree = () => onWall('xtree', L, { w: 65, d: 65, h: 125 }, {}, (f, w) => sides(f) * 8 - Math.hypot(f.x - rx, f.y - ry) / 250 - (winAt(f.x, f.y, 700) ? 25 : 0) - (run(f.x, f.y, 0, 1, L, 1200) < 1000 ? 14 : 0))
         || near('xtree', L, { w: 55, d: 55, h: 110 }, rx, ry, 0, 4000);
       onWall('lamp', L, { w: 36, d: 36, h: 150 }, {}, f => sides(f) * 4 - Math.hypot(f.x - sofa.x, f.y - sofa.y) / 100);
     }
-    plant(L, 1.15);
+    plant(L, 1.15); onWall('purifier', L, { w: 34, d: 34, h: 68 }, {}, (f, w) => (w ? -20 : 0) + sides(f) * 5);
   }
   if (K >= 0) { const c = rooms[K].posMm, both = L >= 0 ? [K, L] : [K]; let t = null, six = false, flat = true;
     // 의자까지 들어가는 자리를 찾아요: 6인용이 안 되면 4인용
@@ -2560,7 +2588,7 @@ function dollStage(full) {
       if (t) { put.push(t); six = n; dollPlace('table', t.x, t.y, flat ? 0 : 90, { w, d: 78, h: 73, color: '#b98f62' }); break; } }
     if (t) { for (const s of [-1, 1]) for (const o of six === 6 ? [-560, 0, 560] : six === 4 ? [-300, 300] : [0]) dollPlace('chair', flat ? t.x + o : t.x + s * 560, flat ? t.y + s * 560 : t.y + o, flat ? (s < 0 ? 0 : 180) : (s < 0 ? 270 : 90), { w: 44, d: 48, h: 82, color: '#c9a77c' }); }
   }
-  if (tree) tree();
+  if (lounge) lounge(); if (tree) tree();
   // 침실: 창이 아닌 벽에 머리를 대고, 양쪽에 협탁이 들어가며 벽 가운데에 가까운 자리를 먼저 골라요
   const bedroom = (k, main) => { if (k < 0) return; let bed = null;
     for (const [type, opt] of main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#c9a07a' }]]) {
@@ -2579,10 +2607,26 @@ function dollStage(full) {
       if (d) { const v = FRONT[d.ang]; at1('chair', k, { w: 44, d: 48, h: 82, color: '#c9a77c' }, d.x + v[0] * 540, d.y + v[1] * 540, (d.ang + 180) % 360, { tight: true }); }
       onWall('shelf', k, { w: 75, d: 30, h: 140, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); }
     plant(k, .8); };
-  bedroom(B1, true); bedroom(B2, false); bedroom(B3, false);
+  // 아이방: 서재가 따로 있으면 두 번째 침실을 아이방으로 꾸며요
+  const kids = k => { if (k < 0) return; const c = rooms[k].posMm;
+    const bed = onWall('bedS', k, { w: 95, d: 195, h: 80, color: '#d3ae7e' }, { gap: 350 }, (f, w, v) => (w ? -30 : 0) + sides(f) * 12 + (run(f.x, f.y, 0, 1, k, 1500) < 1200 ? -8 : 0));
+    onWall('toybox', k, { w: 85, d: 33, h: 76 }, { gap: 450 }, (f, w) => (w ? -30 : 0) + sides(f) * 6 - (run(f.x, f.y, 0, 1, k, 900) < 600 ? 10 : 0));
+    onWall('tent', k, { w: 105, d: 105, h: 145 }, { gap: 300 }, (f, w) => (w ? -6 : 0) + sides(f) * 8 - (run(f.x, f.y, 0, 1, k, 1500) < 1100 ? 14 : 0)) || onWall('kidshelf', k, { w: 75, d: 32, h: 82 }, { gap: 400 }, (f, w) => (w ? -20 : 0) + sides(f) * 5);
+    const r = near('rocker', k, { w: 32, d: 70, h: 64 }, c[0], c[1], 0, 1600) || near('rocker', k, { w: 32, d: 70, h: 64 }, c[0], c[1], 90, 1600);
+    show(mk('rug', { w: 150, d: 120, h: 1, color: '#dfe3cf' }, r ? r.x : c[0], r ? r.y : c[1], 0)); onWall('kidshelf', k, { w: 70, d: 30, h: 80 }, { gap: 350 }, (f, w) => (w ? -20 : 0) + sides(f) * 5); if (bed) frame(bed, 60, 50); };
+  bedroom(B1, true); if (A >= 0) kids(B2); else bedroom(B2, false); bedroom(B3, false);
+  if (B1 >= 0) onWall('mirror', B1, { w: 50, d: 34, h: 155 }, { gap: 400 }, (f, w) => (w ? -40 : 0) + sides(f) * 3);
+  // 드레스룸 옷걸이, 발코니 라탄 의자와 화단
+  rooms.forEach((rm, k) => { const c = rm.posMm;
+    if (/드레스/.test(rm.name)) { for (const w of [150, 120, 90]) if (onWall('hanger', k, { w, d: 45, h: 170 }, { tight: true }, (f, q) => (q ? -10 : 0) + sides(f) * 3)) break; onWall('laundry', k, { w: 38, d: 32, h: 48 }, {}, f => sides(f)); }
+    if (/발코니|베란다|테라스/.test(rm.name)) { for (const [w, d] of [[110, 26], [80, 24], [55, 22]]) if (onWall('planter', k, { w, d, h: 46 }, {}, (f, q) => (q ? 8 : 0) + sides(f) * 3)) break; for (const ang of [0, 90, 270, 180]) if (near('rattan', k, { w: 58, d: 56, h: 74 }, c[0], c[1], ang, 1800, { tight: true })) break; near('side', k, { w: 34, d: 34, h: 44, color: '#b98f62' }, c[0], c[1], 0, 1800); } });
   if (A >= 0) { const d = onWall('desk', A, { w: 110, d: 58, h: 73, color: '#c9a77c' }, { gap: 700 }, (f, w) => (w ? -10 : 0) + sides(f) * 4);
-    if (d) { const v = FRONT[d.ang]; at1('office', A, { w: 55, d: 55, h: 95, color: '#8a8d92' }, d.x + v[0] * 590, d.y + v[1] * 590, (d.ang + 180) % 360, { tight: true }); }
+    if (d) { const v = FRONT[d.ang]; at1('office', A, { w: 55, d: 55, h: 95, color: '#8a8d92' }, d.x + v[0] * 590, d.y + v[1] * 590, (d.ang + 180) % 360, { tight: true })
+      || [0, 1, -1].some(q => at1('chair', A, { w: 42, d: 44, h: 80, color: '#c9a77c' }, d.x + v[0] * 520 + v[1] * q * 250, d.y + v[1] * 520 + v[0] * q * 250, (d.ang + 180) % 360, { tight: true })); }
     onWall('shelf', A, { w: 80, d: 30, h: 150, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); plant(A, .8); }
+  // 현관 바닥에 신발 두 켤레
+  if (E >= 0 && KIT && KIT.hShoes) { const c = rooms[E].posMm; let b = null, bd = 1500; for (let j = 0; j < G.D; j++) for (let i = 0; i < G.W; i++) { const [x, y] = G.ctr(i, j), e = Math.min(...entry.map(q => Math.hypot(x - (q.rectMm[0] + q.rectMm[2]) / 2, y - (q.rectMm[1] + q.rectMm[3]) / 2))); if (e < bd && [[-260, -170], [260, -170], [-260, 170], [260, 170], [0, 0]].every(([p, q]) => at(x + p, y + q) === E)) { bd = e; b = [x, y]; } }
+    if (b) { shoeG = propBuild([['hShoes', wx(b[0]), 0, wz(b[1]), 0]]); dollG.add(shoeG); } }
   // 유모차: 현관 창고에 넣고, 창고가 없거나 좁으면 현관에 둬요
   for (const k of [ST, E]) { if (k < 0) continue; const c = rooms[k].posMm; let s = null;
     for (const o of k === ST ? [{ tight: true }] : [{}, { tight: true }]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
@@ -2645,7 +2689,11 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  fetch('models/kit.bin?v=3').then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(ab => { KIT = kitParse(ab); furn.forEach(rebuildF); refreshF(); })
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(kitParse), two = get('models/kit2.bin?v=1');
+  // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
+  const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
+  get('models/kit.bin?v=3').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+      more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
   if (doll && mode === 'ov') setTimeout(() => { syncDollVisual(); if (!touched) fitOverview(); }, 0);
