@@ -598,7 +598,7 @@ def m_mirror(w, d, h):   # 전신거울
     R = Matrix.Translation((0, d * .1, 0)) @ Matrix.Rotation(-math.atan2(d * .62, h), 4, 'X'); H = h / math.cos(math.atan2(d * .62, h)) - .01
     a = slab(w, H, .025, 0, 0, 0, 'Twood', cr=w * .48, r=.006, cseg=8, rseg=1); b = slab(w - .04, H - .04, .004, 0, 0, .024, 'gloss', 0xdfe9ec, cr=w * .45, r=.001, cseg=8, rseg=1)
     for o in (a, b): o.data.transform(R @ Matrix.Translation((0, -d * .3, H / 2)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
-    [bar((s * w * .3, -d * .02, h * .7), (s * w * .4, d / 2 - .012, .012), .011, 'Dwood', WAL) for s in (-1, 1)]; bar((-w * .36, d * .33, h * .3), (w * .36, d * .33, h * .3), .008, 'Dwood', WAL)
+    [bar((s * w * .3, d * .3, h * .7), (s * w * .4, d / 2 - .012, .012), .011, 'Dwood', WAL) for s in (-1, 1)]; bar((-w * .36, d * .33, h * .3), (w * .36, d * .33, h * .3), .008, 'Dwood', WAL)
 # 거실
 def m_lounge(w, d, h):   # 라운지 의자: 나무 틀 + 도톰한 방석
     for a in (-1, 1):
