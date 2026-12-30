@@ -19,14 +19,14 @@ def delta(name):
     d[np.cumsum(TT['idx'][o:o + n].astype(np.int64)) & 65535] = np.stack(q, 1); return d
 LR = lambda n, w: [(n.replace('*', c), w) for c in 'lr']
 X = 'expression/units/asian/'; M = 'macrodetails/'; YA = 'female-young-averagemuscle-'
-LID = .17   # 살짝 내려온 편안한 눈꺼풀
+LID = .10   # 살짝 내려온 편안한 눈꺼풀
 SHAPE = [(M + 'asian-female-young', 1), (M + 'universal-' + YA + 'averageweight', .45), (M + 'universal-' + YA + 'minweight', .55), (M + 'proportions/' + YA + 'averageweight-idealproportions', .45), (M + 'proportions/' + YA + 'minweight-idealproportions', .4),
   ('breast/' + YA + 'averageweight-mincup-averagefirmness', .9), ('torso/torso-scale-horiz-decr', .7),
-  ('head/head-oval', .5), ('head/head-scale-horiz-decr', .75), ('head/head-scale-vert-decr', .25), ('chin/chin-width-decr', 1), ('chin/chin-bones-decr', .5), ('chin/chin-height-decr', .45), ('chin/chin-prominent-incr', .1), ('chin/chin-jaw-drop-decr', .3),
-  *LR('cheek/*-cheek-bones-decr', .3), *LR('cheek/*-cheek-volume-incr', .1), *LR('eyes/*-eye-scale-incr', .5), (X + 'eye-left-closure', LID), (X + 'eye-right-closure', LID), *LR('eyes/*-eye-epicanthus-in', .4), *LR('eyes/*-eye-bag-decr', .5),
+  ('head/head-oval', .4), ('head/head-invertedtriangular', .2), ('head/head-fat-decr', .4), ('head/head-scale-horiz-decr', 1.0), ('head/head-scale-vert-decr', .25), ('chin/chin-width-decr', .7), ('chin/chin-cleft-decr', .6), ('chin/chin-bones-decr', .5), ('chin/chin-height-decr', .45), ('chin/chin-prominent-incr', .1), ('chin/chin-jaw-drop-decr', .3),
+  *LR('cheek/*-cheek-bones-decr', .3), *LR('cheek/*-cheek-volume-incr', .2), *LR('eyes/*-eye-scale-incr', 1.2), *LR('eyes/*-eye-height2-incr', .05), *LR('eyes/*-eye-corner2-up', .25), (X + 'eye-left-closure', LID), (X + 'eye-right-closure', LID), *LR('eyes/*-eye-epicanthus-in', .4), *LR('eyes/*-eye-bag-decr', .5),
   ('eyebrows/eyebrows-angle-up', .25), ('nose/nose-scale-horiz-decr', .4), ('nose/nose-scale-vert-decr', .35), ('nose/nose-scale-depth-decr', .25), ('nose/nose-point-width-decr', .45), ('nose/nose-flaring-decr', .4), ('nose/nose-volume-decr', .2), ('nose/nose-hump-decr', .4),
-  ('mouth/mouth-upperlip-volume-incr', .2), ('mouth/mouth-scale-horiz-decr', .4), ('mouth/mouth-angles-up', .25), ('mouth/mouth-trans-up', .2), (X + 'mouth-corner-puller', .32),
-  ('neck/neck-scale-horiz-decr', .5), ('neck/neck-scale-depth-decr', .4), ('neck/neck-scale-vert-incr', .15), ('forehead/forehead-scale-vert-decr', .7)]
+  ('mouth/mouth-upperlip-volume-incr', .2), ('mouth/mouth-scale-horiz-incr', .3), ('mouth/mouth-scale-vert-decr', .3), ('mouth/mouth-angles-up', .3), ('mouth/mouth-trans-up', .2), (X + 'mouth-corner-puller', .0),
+  ('neck/neck-scale-horiz-decr', .9), ('neck/neck-scale-depth-decr', .4), ('neck/neck-scale-vert-incr', .15), ('forehead/forehead-scale-vert-decr', .7)]
 v0 = BASE['positions'].reshape(-1, 3).astype(float) + sum(delta(n) * w for n, w in SHAPE); NB = 13380   # 0~13379가 몸, 뒤는 옷·관절 도우미
 shut = (delta(X + 'eye-left-closure') + delta(X + 'eye-right-closure')) * (1 - LID)   # 눈 깜빡임
 def proxy(f, v):   # 몸 꼭짓점에 매달린 눈·속눈썹·머리·옷
@@ -67,10 +67,14 @@ def solve(n):
 for b in B: solve(b['name'])
 GA, OA = np.array([G[b['name']] for b in B]), np.array([O[b['name']] for b in B])
 lbs = lambda p, w: np.einsum('ni,nij->nj', w, np.einsum('bjk,nk->nbj', GA, p) + OA[None])
-V = lbs(v0, W); SC = 1.606 / np.ptp(V[:NB, 1]); Y0 = V[:NB, 1].min() * SC - .004; put = lambda p: p * SC - [0, Y0, 0]
+V = lbs(v0, W); SC = .107160   # 키 161cm가 되는 배율 (얼굴만 고칠 때 몸·니트가 달라지지 않게 고정)
+Y0 = V[:NB, 1].min() * SC - .004; put = lambda p: p * SC - [0, Y0, 0]
 V = put(V); Vs = put(lbs(v0 + shut, W)); J = {n: put((G[n] @ Hd[n] + O[n])[None])[0] for n in G}
+def midface(p):   # 눈과 입 사이를 짧게: 입보다 위를 조금 내려요
+    t = np.clip((p[:, 1] - 1.462) / .054, 0, 1); p = p.copy(); p[:, 1] -= .0115 * t * t * (3 - 2 * t); return p
+V, Vs = midface(V), midface(Vs); J = {n: midface(c[None])[0] for n, c in J.items()}
 def worn(f, v=v0):
-    a, p = proxy(f, v); r = a['refs'].reshape(-1, 3); w = np.abs(a['weights'].reshape(-1, 3)); w = (W[r] * w[..., None]).sum(1); w /= np.maximum(1e-9, w.sum(1))[:, None]; return a, put(lbs(p, w)), w
+    a, p = proxy(f, v); r = a['refs'].reshape(-1, 3); w = np.abs(a['weights'].reshape(-1, 3)); w = (W[r] * w[..., None]).sum(1); w /= np.maximum(1e-9, w.sum(1))[:, None]; return a, midface(put(lbs(p, w))), w
 def grp(*n): return W[:, [i for i, b in enumerate(B) if b['name'].startswith(n)]].sum(1)
 
 # ───────── 3. 뼈대를 걷기용 14개로 줄이기
@@ -212,27 +216,71 @@ for L in LP:
 
 # ───────── 6. 그림 (피부·눈·머리·청바지·니트·양말)
 def soften(a, r): return np.asarray(Image.fromarray(a.clip(0, 255).astype('u1')).filter(ImageFilter.GaussianBlur(r))).astype(float)
+TONE = np.array([236, 188, 159.])
+def posmap(x0, y0, w, h, n):   # 얼굴 그림의 점마다 실제 얼굴 위 위치(m)를 구해, 자로 잰 자리에 그려요
+    M = np.full((h * n, w * n, 3), np.nan); T = q2t(Fq[body]); px = np.stack([UV[:, 0] * 2048 - x0, (1 - UV[:, 1]) * 2048 - y0], 1)[q2t(Fu[body])] * n; ok = (px.min(1) > -40).all(1) & (px.max(1) < [w * n + 40, h * n + 40]).all(1)
+    for t, q3 in zip(T[ok], px[ok]):
+        a_, b_ = np.floor(q3.min(0)).astype(int).clip(0), (np.ceil(q3.max(0)).astype(int) + 1).clip(None, [w * n, h * n])
+        if (b_ <= a_).any(): continue
+        gx, gy = np.meshgrid(np.arange(a_[0], b_[0]) + .5, np.arange(a_[1], b_[1]) + .5); e1, e2 = q3[1] - q3[0], q3[2] - q3[0]; D = e1[0] * e2[1] - e1[1] * e2[0]
+        if abs(D) < 1e-9: continue
+        u = ((gx - q3[0, 0]) * e2[1] - (gy - q3[0, 1]) * e2[0]) / D; v = ((gy - q3[0, 1]) * e1[0] - (gx - q3[0, 0]) * e1[1]) / D; k = (u > -.02) & (v > -.02) & (u + v < 1.02)
+        M[a_[1]:b_[1], a_[0]:b_[0]][k] = (V[t[0]] + u[..., None] * (V[t[1]] - V[t[0]]) + v[..., None] * (V[t[2]] - V[t[0]]))[k]
+    return M
+def smooth1(v):
+    v = v.copy()
+    for _ in range(6): v[1:-1] = v[1:-1] * .5 + (v[:-2] + v[2:]) * .25
+    return v
+ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+LIDU = ([957, 966.4, 970.7, 974.3, 985, 992, 999, 1006.4], [1715.5, 1713.2, 1711.2, 1709.2, 1708.2, 1708.6, 1711.8, 1716.2])   # 위 눈꺼풀 가장자리가 그림판에서 지나는 자리
+def rims():   # 위·아래 눈꺼풀 가장자리: 그림판 세로줄마다 눈구멍 쪽으로 가장 나온 점
+    n = 4; M = posmap(1690, 955, 60, 60, n); vs = np.arange(964, 1005, 1.0); out = []
+    for lo_ in (0, 1):
+        us = []; r = (np.arange(1698, 1719, .25) if not lo_ else np.arange(1721, 1740, .25))
+        for v in vs:
+            y = M[int((v - 955) * n), ((r - 1690) * n).astype(int), 1]; y = np.where(np.isnan(y), 9 if not lo_ else -9, y); us.append(r[np.argmin(y) if not lo_ else np.argmax(y)])
+        us = np.array(us, float) if lo_ else np.interp(vs, LIDU[0], LIDU[1]) - .4; us = np.array([np.median(us[max(0, k - 2):k + 3]) for k in range(len(us))]); us = smooth1(smooth1(us)); c = np.array([M[int((v - 955) * n), int((u - 1690) * n)] for u, v in zip(us, vs)]); k = ~np.isnan(c[:, 0]); c = c[k][::-1]; t = np.linspace(0, len(c) - 1, 160); out.append((vs, us, np.stack([np.interp(t, np.arange(len(c)), smooth1(c[:, q])) for q in range(3)], 1)))
+    return out
 def skin():
-    a = np.asarray(Image.open(TEX + 'skin_young_asian_female_bare.jpg').convert('RGB')).astype(float); im0 = a; Yy, Xx = np.mgrid[:2048, :2048].astype(float); C = 1061; bx = 1680   # 얼굴은 옆으로 누워 있어요 (이마가 왼쪽, C가 얼굴 가운데)
-    g = lambda cx, cy, sx, sy: np.exp(-((Xx - cx) / sx) ** 2 - ((Yy - cy) / sy) ** 2)
-    bl = soften(a, 22)
-    for s in (-1, 1):
-        k = (np.clip(g(bx, C + s * 66, 20, 60) * 1.5, 0, 1) * .75)[..., None]; a = a * (1 - k) + bl * k
-        k = (g(1765, C + s * 108, 44, 44) * .45)[..., None]; a = a * (1 - k) + a * [1, .80, .79] * k      # 볼 홍조
-        k = (g(1700, C + s * 76, 16, 46) * .28)[..., None]; a = a * (1 - k) + a * [.93, .80, .76] * k      # 눈두덩 음영
-    r = np.clip((a[..., 0] - a[..., 1] - 58) / 34, 0, 1) * (g(1862, C, 46, 62) > .25); r = soften(r * 255, 2) / 255; lum = (a @ [.3, .59, .11])[..., None] / 150; k = (r * .62)[..., None]; a = a * (1 - k) + np.array([206, 104, 100.]) * lum ** .8 * k   # 입술
-    a = a * [1.0, .975, .945]; im = Image.fromarray(a.clip(0, 255).astype('u1')); n = 4; x0, y0, w, h = 1600, 900, 160, 330; lay = Image.new('L', (w * n, h * n)); d = ImageDraw.Draw(lay); R = np.random.RandomState(7)
-    for s in (-1, 1):   # 완만한 일자 눈썹을 한 올씩
-        for _ in range(900):
-            t = R.rand() ** .9; hf = 10.5 * (.42 + .58 * min(1, t / .22)) * (1 if t < .55 else 1 - (t - .55) / .45 * .8) / 2; e = R.uniform(-1, 1); yy = C + s * (27 + t * 82); xx = bx + 4 - 3 * np.sin(min(1, t / .6) * np.pi / 2) + (max(0, t - .62) / .38) ** 1.5 * 4 + e * hf
-            l = R.uniform(7, 12); dy = s * l * (.45 + .55 * t); dx = -l * .75 * (1 - t) ** 1.2 + (.35 * l * t if t > .7 else 0) - e * 2; f = lambda px, py: ((px - x0) * n, (py - y0) * n)
-            d.line([f(xx, yy), f(xx + dx * .55, yy + dy * .55), f(xx + dx, yy + dy)], fill=int(R.uniform(150, 245) * (.62 if t < .12 else 1)), width=int(R.choice([3, 4, 5])))
-    lay = lay.filter(ImageFilter.GaussianBlur(3)).resize((w, h), Image.LANCZOS); im.paste(Image.new('RGB', (w, h), (40, 27, 23)), (x0, y0), lay.point(lambda v: int(v * .97)))
-    return im
-CROP = [((1300, 350, 2048, 1750), 1.), ((730, 1630, 1580, 2040), .55), ((380, 20, 1180, 480), .35)]   # 쓰는 곳만 모아요: 머리, 손, 목 아래
+    im4 = Image.open(TEX + 'skin_young_asian_female_bare.jpg').convert('RGB'); a = np.asarray(im4).astype(float); o = a.copy()
+    for c, f in ((CROP[0][0], .10), (CROP[1][0], .8), (CROP[2][0], .10)):   # 얼룩 없이 고른 피부
+        x0, y0, x1, y1 = c; q3 = o[y0:y1, x0:x1]; m = np.median(q3.reshape(-1, 3), 0); a[y0:y1, x0:x1] = TONE * (1 + f * (q3 / m - 1).clip(-.6, .3))
+    x0, y0, w, h, n = 1500, 790, 548, 540, N4; im4 = Image.fromarray(a.clip(0, 255).astype('u1')).resize((2048 * n, 2048 * n), Image.LANCZOS); F = np.tile(TONE, (h * n, w * n, 1)); M = posmap(x0, y0, w, h, n); miss = np.isnan(M[..., 0]); M[miss] = 9
+    X, Y, Z = np.abs(M[..., 0]) * 1000, M[..., 1] * 1000, M[..., 2] * 1000; ey = J['eye.L'] * 1000; dy = Y - ey[1]; front = ss(ey[2] - 60, ey[2] - 25, Z)
+    vy, ux = np.mgrid[:h * n, :w * n] / n; U_ = ux + x0; Vv = np.abs(vy + y0 - 1058)   # 그림판 좌표 (입술용)
+    V0 = 1058 - Vv; ru, rl = [np.interp(V0, r[0], r[1]) for r in RIM]
+    def mix(k, c, mul=False):
+        nonlocal F
+        k = np.clip(k, 0, 1)[..., None]; c = np.asarray(c, float); F = F * (1 - k) + (F * c if mul else c) * k
+    G2 = lambda cx, cy, sx, sy: np.exp(-((X - cx) / sx) ** 2 - ((Y - cy) / sy) ** 2) * front
+    LY = V[LIPM][1] * 1000   # 입술 사이 높이
+    # 볼·코끝 혈색, 얼굴 윤곽 음영
+    mix(G2(38, ey[1] - 23, 16, 11) * .5, [1, .76, .72], 1); mix(G2(0, ey[1] - 28, 9, 7) * .20, [1, .82, .78], 1); mix(G2(0, LY - 32, 14, 7) * .20, [1, .86, .82], 1)
+    mix(G2(9.5, ey[1] - 6, 3.6, 17) * .45, [.86, .72, .66], 1); mix(G2(9.8, ey[1] - 28, 2.6, 5) * .42, [.84, .68, .62], 1); mix(G2(0, ey[1] - 14, 3.0, 20) * .30, [255, 232, 216]); mix(G2(0, LY - 15.5, 10, 3.2) * .26, [.84, .70, .64], 1)
+    mix(ss(46, 64, X) * ss(10, -40, dy) * .16 * front, [.88, .74, .67], 1); mix(G2(3.4, LY + 11, 1.5, 6) * .22, [255, 226, 210]); mix(G2(0, LY + 11, 1.3, 6) * .16, [.88, .74, .7], 1)
+    dark = np.asarray(Image.fromarray((np.clip(1 - o[y0:y0 + h, x0:x0 + w].mean(2) / soften(o[y0:y0 + h, x0:x0 + w], 9).mean(2), 0, 1) * 255).astype('u1')).resize((w * n, h * n), Image.BICUBIC)) / 255.; mix(dark * 3.2 * G2(6, ey[1] - 32, 6, 6), [104, 52, 42])   # 콧구멍
+    # 눈매: 쌍꺼풀 음영 → 쌍꺼풀 선 → 아이라인 → 아래 눈꺼풀
+    from scipy.spatial import cKDTree
+    up, lo = RIM[0][2], RIM[1][2]; P3 = np.stack([X, Y, Z], -1) / 1000; near = (np.abs(X - ey[0]) < 30) & (np.abs(dy) < 24) & ~miss; L_ = {}
+    for nm, c in (('u', up), ('l', lo)):
+        d, i = cKDTree(c).query(P3[near]); D = np.full(X.shape, 99.); D[near] = d * 1000; S_ = np.zeros(X.shape); S_[near] = i / 159; ab = np.zeros(X.shape); ab[near] = (P3[near][:, 1] - c[i, 1]) * 1000; L_[nm] = D, S_, ab
+    D, S_, ab = L_['u']; hi = ab > 0; crease = 2.4 + 1.3 * np.sin(np.pi * np.clip(S_, 0, 1))
+    mix(hi * np.exp(-(D / 5.5) ** 2) * (.30 + .22 * S_), [.80, .62, .56], 1); mix(hi * np.exp(-((D - crease) / .42) ** 2) * ss(.02, .2, S_) * .62, [120, 74, 62]); mix(hi * np.exp(-((D - crease * .55) / 1.0) ** 2) * .12, [255, 226, 212])
+    wd = .75 + 1.0 * ss(.2, .95, S_); lidin = ss(962, 968, V0) * ss(1008, 1005, V0) * ss(-1.3 - 1.5 * ss(985, 966, V0), -.5 - 1.3 * ss(985, 966, V0), U_ - ru) * ss(1.2, 0, U_ - 1719 + 3.5 * ss(976, 964, V0)); mix(lidin * .96, [30, 20, 19])
+    Dl, Sl, al = L_['l']; mix((al < .4) * ss(964, 969, V0) * np.exp(-(Dl / .8) ** 2) * (.35 + .45 * Sl), [104, 60, 52]); mix((al < 0) * np.exp(-((Dl - 2.6) / 1.3) ** 2) * .25, [255, 226, 212]); mix((al < 0) * np.exp(-((Dl - 5.0) / 1.0) ** 2) * .20, [.84, .70, .65], 1)
+    # 눈썹: 부드러운 일자 눈썹
+    t = (X - BROW[0]) / (BROW[1] - BROW[0]); tc = np.clip(t, 0, 1); cy = ey[1] + BROW[2] + BROW[3] * np.sin(np.clip(tc / .68, 0, 1) * np.pi / 2) - BROW[4] * np.clip((tc - .68) / .32, 0, 1) ** 1.4; hw = 2.3 * (1 - .82 * np.clip((tc - .45) / .55, 0, 1) ** 1.3) * (.72 + .28 * ss(0, .25, tc))
+    st = np.sin((X * 1.0 - (Y - cy) * (.55 + .5 * tc)) * 7.5 + 2 * np.sin(X * 2.3)) * .5 + .5
+    mix(ss(hw + .55, hw - .75, np.abs(Y - cy)) * ss(-.05, .14, t) * ss(1.04, .93, t) * (.72 + .10 * st) * (.75 + .25 * ss(0, .4, tc)) * front, [56, 39, 34])
+    # 입술
+    ul = np.interp(Vv, [0, 4, 10, 20, 30, 40], [1839, 1838, 1838, 1844, 1852.5, 1860.5]); ll = np.interp(Vv, [0, 8, 17, 26, 34, 40], [1892.5, 1891.5, 1888, 1881, 1872, 1864]); mid = np.interp(Vv, [0, 33], [1862.5, 1862]); k = ss(-2.6, 3.0, U_ - ul) * ss(-2.8, 3.0, ll - U_) * ss(42, 37, Vv)
+    dm = np.abs(U_ - mid); lip = np.array([200, 98, 90.]) * (1 - .34 * np.exp(-(dm / 5.5) ** 2))[..., None] * (1 + .10 * np.exp(-((U_ - 1880) / 5) ** 2 - (Vv / 14) ** 2))[..., None]; mix(k * .80, lip); mix(np.exp(-(dm / 1.5) ** 2) * ss(43, 36, Vv) * .8, [104, 38, 38])
+    mix(np.exp(-(dm / 1.6) ** 2) * ss(46, 40, Vv) * ss(36, 40, Vv) * .5, [128, 62, 56]); F[miss] = TONE; F[miss & (Vv < 40) & (np.abs(U_ - 1862) < 12)] = [120, 50, 48]; F[miss & (V0 > 955) & (V0 < 1008) & (np.abs(U_ - 1716) < 10)] = [60, 36, 32]; im4.paste(Image.fromarray(F.clip(0, 255).astype('u1')), (x0 * n, y0 * n)); return im4
+RIM = rims(); print('눈꺼풀', RIM[0][1].round(1).tolist()[::6], RIM[1][1].round(1).tolist()[::6]); N4 = 2; BROW = (12.5, 41.0, 15.0, 1.8, 2.6); CORN = posmap(1840, 1000, 40, 40, 2)[2 * 22, 2 * 25]; LIPM = int(np.argmin(np.abs(V[:NB, 0]) * 9 + np.abs(V[:NB, 1] - 1.4581) + np.abs(V[:NB, 2] - .140)))
+CROP = [((1300, 350, 2048, 1750), 1.5), ((730, 1630, 1580, 2040), .55), ((380, 20, 1180, 480), .35)]   # 쓰는 곳만 모아요: 머리, 손, 목 아래
 def atlas(im):
-    w = 748; hs = [round((c[3] - c[1]) * s) for c, s in CROP]; out = Image.new('RGB', (w, sum(hs)), (214, 170, 140)); y = 0; tr = []
-    for (c, s), h in zip(CROP, hs): out.paste(im.crop(c).resize((round((c[2] - c[0]) * s), h), Image.LANCZOS), (0, y)); tr.append((c, s, y)); y += h
+    w = 1122; hs = [round((c[3] - c[1]) * s) for c, s in CROP]; out = Image.new('RGB', (w, sum(hs)), (214, 170, 140)); y = 0; tr = []
+    for (c, s), h in zip(CROP, hs): out.paste(im.crop([v * N4 for v in c]).resize((round((c[2] - c[0]) * s), h), Image.LANCZOS), (0, y)); tr.append((c, s, y)); y += h
     def uv(U, tri):   # 삼각형마다 어느 조각인지
         px = np.stack([U[:, 0] * 2048, (1 - U[:, 1]) * 2048], 1); r = np.full((*tri.shape, 2), np.nan)
         for c, s, y0 in tr: t = px[tri]; hit = ((t >= np.array(c[:2]) - 3) & (t <= np.array(c[2:]) + 3)).all((1, 2)) & np.isnan(r[:, 0, 0]); r[hit] = (t[hit] - c[:2]) * s + [0, y0]
@@ -241,11 +289,11 @@ def atlas(im):
 def eye():
     e = np.asarray(Image.open(TEX + 'eyes_blackbrown.png').convert('RGB')).astype(float).copy(); Yy, Xx = np.mgrid[:1024, :1024]; rn = np.random.RandomState(3).rand(400)
     for cx, cy in ((722, 316), (296, 741)):
-        r = np.hypot(Xx - cx, Yy - cy) / 120; t = np.arctan2(Yy - cy, Xx - cx); st = np.interp((t + np.pi) / (2 * np.pi) * 399, np.arange(400), rn)
-        c = np.stack([58 + 34 * st, 34 + 20 * st, 22 + 12 * st], -1) * (1.15 - .55 * np.clip((r - .55) / .45, 0, 1) ** 2)[..., None] * (1 + .45 * np.clip((Yy - cy) / 120, 0, 1))[..., None] * np.clip((r - .40) / .10, .04, 1)[..., None]; k = np.clip((1.02 - r) / .07, 0, 1)[..., None]; e = e * (1 - k) + c * k
+        r = np.hypot(Xx - cx, Yy - cy) / 134; t = np.arctan2(Yy - cy, Xx - cx); st = np.interp((t + np.pi) / (2 * np.pi) * 399, np.arange(400), rn)
+        c = np.stack([46 + 26 * st, 31 + 17 * st, 23 + 11 * st], -1) * (1.15 - .55 * np.clip((r - .55) / .45, 0, 1) ** 2)[..., None] * (1 + .45 * np.clip((Yy - cy) / 120, 0, 1))[..., None] * np.clip((r - .40) / .10, .04, 1)[..., None]; k = np.clip((1.02 - r) / .07, 0, 1)[..., None]; e = e * (1 - k) + c * k; e = e * (1 - (.34 * ss(-40, -130, Yy - cy) * (np.hypot(Xx - cx, Yy - cy) < 290))[..., None])
     return Image.fromarray(e.clip(0, 255).astype('u1')).resize((512, 512), Image.LANCZOS)
 def hair():
-    im = Image.open(TEX + 'hair_toigo_curled_under_bob.png').convert('RGBA'); a = np.asarray(im).astype(float); L = a[..., :3] @ [.3, .59, .11]; m = a[..., 3] > 128; L = np.clip(L / np.percentile(L[m], 60), 0, 2.6) ** .95; o = a.copy(); o[..., :3] = (np.array([47, 34, 29.]) * L[..., None]).clip(0, 255)
+    im = Image.open(TEX + 'hair_long01.png').convert('RGBA'); a = np.asarray(im).astype(float); L = a[..., :3] @ [.3, .59, .11]; m = a[..., 3] > 128; g = soften(np.where(m, L, L[m].mean()), 60); L = np.clip(L / g, .35, 2.2) * (g / g[m].mean()) ** .35; o = a.copy(); o[..., :3] = (np.array([40, 31, 28.]) * L[..., None]).clip(0, 255)
     o[~m, :3] = [36, 26, 22]; return Image.fromarray(o.astype('u1')).resize((1024, 1024), Image.LANCZOS)
 def denim():
     a = np.asarray(Image.open(TEX + 'outfit_female_casualsuit01.jpg').convert('RGB')).astype(float)[900:2048, 0:1450]; from scipy.ndimage import distance_transform_edt, binary_erosion
@@ -276,15 +324,30 @@ ft = V[:, 1] < .20; hidden = np.zeros(len(V), bool); hidden[a['deleteVerts']] = 
 wrist_ = np.zeros(len(V), bool)
 for s in ('.L', '.R'): wrist_ |= ((V - J['wrist' + s])[:, 1] < .06) & (np.sign(V[:, 0]) == np.sign(J['wrist' + s][0])) & (armW + hand > .5)
 see = body & ~((V[Fq][:, :, 1] < 1.0) & (hand[Fq] < .3) & ~wrist_[Fq]).all(1) & ~(inn & ~wrist_)[Fq].all(1); inn2 = (V[:, 1] > .8) & (hand < .2) & ~wrist_ & ~collar & (neck < .5) & (V[:, 1] < nk[1] - .02); see &= ~inn2[Fq].all(1); see |= body & ((V[Fq][:, :, 1] > nk[1] - .055) & (np.hypot(V[Fq][:, :, 0], V[Fq][:, :, 2] - nk[2]) < .085)).all(1)   # 목둘레 안쪽
-ear = (np.abs(V[:, 0]) > .062) & (V[:, 1] > J['head'][1] - .08) & (V[:, 2] < J['head'][2] + .03)   # 머리카락 밖으로 귀가 삐져나오지 않게
-for a_ in (V, Vs): a_[ear, 0] = np.sign(a_[ear, 0]) * (.062 + (np.abs(a_[ear, 0]) - .062) * .25)
+for a_ in (V, Vs):   # 입꼬리의 뾰족한 주름을 펴요
+    k = np.clip(1.6 - np.linalg.norm(np.stack([np.abs(V[:NB, 0]) - CORN[0], V[:NB, 1] - CORN[1], V[:NB, 2] - CORN[2]], 1), axis=1) / .0055, 0, 1); a_[:NB] = smooth(a_[:NB], Fq[body], 2, .5, 1 - k)
+ear = (np.abs(V[:, 0]) > .054) & (V[:, 1] > J['head'][1] - .08) & (V[:, 2] < J['head'][2] + .03)   # 머리카락 밖으로 귀가 삐져나오지 않게
+for a_ in (V, Vs): a_[ear, 0] = np.sign(a_[ear, 0]) * (.054 + (np.abs(a_[ear, 0]) - .054) * .05)
+for a_ in (V, Vs):   # 귀를 눌러 생긴 턱선의 각을 둥글게
+    k = np.clip(1.6 - np.linalg.norm(V[:NB] - [0, 1.4275, .131], axis=1) / .013, 0, 1); a_[:NB] = smooth(a_[:NB], Fq[body], 5, .5, 1 - k)
+    y = a_[:NB, 1]; a_[:NB, 0] *= 1 + .20 * np.exp(-((y - 1.452) / .017) ** 2) * ss(.024, .044, np.abs(a_[:NB, 0])) * ss(-.01, .02, a_[:NB, 2])   # 광대에서 턱까지 갸름한 달걀형
+    k = np.clip(1.5 - np.linalg.norm((np.stack([np.abs(V[:NB, 0]), V[:NB, 1], V[:NB, 2]], 1) - [.054, 1.476, J['head'][2] + .01]) / [.02, .05, .045], axis=1), 0, 1); a_[:NB] = smooth(a_[:NB], Fq[body], 14, .5, 1 - k)
 T = q2t(Fq[see]); add('skin', V, T, None, W @ MAP, Vs, skuv(UV, q2t(Fu[see])), normals(V, q2t(Fq[body])))
-for mat, f in (('eye', 'proxies/eyes_high-poly.pack'), ('lash', 'proxies/eyelashes_eyelashes02.pack'), ('hair', 'proxies/hair_toigo_curled_under_bob.pack')):
+def hairshape(p):   # 정수리를 둥글게, 길이는 어깨 아래까지, 니트 밖으로
+    from scipy.spatial import cKDTree
+    p = p.copy(); y = p[:, 1]; p[:, 0] *= 1 + .16 * np.exp(-((y - 1.578) / .035) ** 2) + .22 * ss(1.575, 1.612, y) - .06 * ss(1.50, 1.40, y) - .17 * np.exp(-((y - 1.463) / .045) ** 2) * ss(-.01, .05, p[:, 2]); p[:, 1] = np.where(y < 1.34, 1.34 - (1.34 - y) * .52, y)
+    d, i = cKDTree(S).query(p); o = ((p - S[i]) * Sn[i]).sum(1); k = (p[:, 1] < 1.42); push = np.clip(np.maximum(o, .009 + .35 * o) - o, 0, .05) * k * (d < .06); g = np.where((p[:, 2:] < .02), Sn[i] * .3 + [0, 0, -.7], Sn[i]); g /= np.linalg.norm(g, axis=1)[:, None]; return p + g * push[:, None]
+for mat, f in (('eye', 'proxies/eyes_high-poly.pack'), ('lash', 'proxies/eyelashes_eyelashes02.pack'), ('hair', 'proxies/hair_long01.pack')):
     b_, p, w = worn(f); w = w @ MAP; q_, u_, uv_ = quads(b_); T, U = q2t(q_), q2t(u_); p2 = worn(f, v0 + shut)[1] if mat == 'lash' else None
     if mat == 'eye': k = (uv_[U][:, :, 0] > .88).all(1) & (uv_[U][:, :, 1] < .14).all(1); T, U = T[~k], U[~k]   # 투명한 각막 껍질은 뺌
     if mat == 'hair':
-        c = BONES[2][2][2]; fy = J['head'][1] + .055; an = .13 * np.clip((p[:, 2] - c - .01) / .06, 0, 1) * np.clip((p[:, 1] - fy) / .05, 0, 1); o_ = p[:, 1:] - [fy, c]; gr = 1 + .30 * an; p[:, 1], p[:, 2] = fy + (o_[:, 0] * np.cos(an) - o_[:, 1] * np.sin(an)) * gr, c + (o_[:, 0] * np.sin(an) + o_[:, 1] * np.cos(an)) * gr; p[:, 0] *= .985;   # 앞머리 선을 살짝 내려 이마를 좁게
-        p[:, 2] = np.where(p[:, 2] < c, c + (p[:, 2] - c) * .94, p[:, 2]); h = np.clip((J['head'][1] + .05 - p[:, 1]) / .15, 0, 1) ** 1.3 * .75; w = np.zeros((len(p), 14)); w[:, 2] = 1 - h; w[:, 3] = h   # 끝으로 갈수록 찰랑이게
+        p = hairshape(p); hc = J['head'] + [0, .075, .0]; N = p - np.where(p[:, 1:2] > hc[1], hc, np.stack([p[:, 0] * 0, p[:, 1] - .01, p[:, 0] * 0 + hc[2]], 1)); N /= np.linalg.norm(N, axis=1)[:, None]
+        y = p[:, 1]; lo_ = ss(1.44, 1.30, y); h = ss(J['head'][1] + .04, J['head'][1] - .12, y) * .55; from scipy.spatial import cKDTree; w = np.zeros((len(p), 14)); lo_ = lo_ * .9; near = wS[cKDTree(S).query(p)[1]]; core = near[:, [BI['hips'], BI['chest']]]; core = np.where(core.sum(1, keepdims=True) > .05, core, [0, 1]); core /= core.sum(1, keepdims=True); w[:, BI['hips']] = lo_ * core[:, 0]; w[:, BI['chest']] = lo_ * core[:, 1]; w[:, BI['pony']] = (1 - lo_) * h; w[:, BI['head']] = 1 - w.sum(1)   # 끝은 등을 따라, 중간은 찰랑이게
+        add(mat, p, T, None, w, p2, uv_[U], N); continue
+    if mat == 'lash':   # 위 속눈썹만, 짧고 가지런하게
+        k = p[T][:, :, 1].mean(1) > J['eye.L'][1] - .0005; T, U = T[k], U[k]
+        from scipy.spatial import cKDTree
+        c = RIM[0][2]; c = np.concatenate([c, c * [-1, 1, 1]]); i = cKDTree(c).query(p)[1]; dp = p2 - p; p = c[i] + (p - c[i]) * .62; p2 = p + dp
     add(mat, p, T, None, w, p2, uv_[U])
 ut = juv[q2t(ju)]; ut = np.stack([ut[..., 0] * 2048 / 1450, 1 - ((1 - ut[..., 1]) * 2048 - 900) / 1148], -1); T = q2t(jq); keep = (pj[T][:, :, 1].min(1) < .93); jw = wj @ MAP; add('jeans', pj, T[keep], None, jw, None, ut[keep])
 # 니트 UV: 몸통은 둘레와 높이, 소매는 팔 둘레와 길이 (1 = 12칸 무늬 한 장, 7.2cm)

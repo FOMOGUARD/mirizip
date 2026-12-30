@@ -2,7 +2,7 @@
 // 걸은 거리에 맞춰 발을 디뎌서 발이 바닥에서 미끄러지지 않아요.
 (function (root) {
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  const LOOK = { skin: { map: 'skin', roughness: .52, envMapIntensity: .45 }, eye: { map: 'eye', roughness: .08, envMapIntensity: .9 }, lash: { map: 'lash', roughness: .8, transparent: true, depthWrite: false, side: 2 }, hair: { map: 'hair', roughness: .5, envMapIntensity: .7, alphaTest: .42, side: 2 },
+  const LOOK = { skin: { map: 'skin', roughness: .52, envMapIntensity: .45 }, eye: { map: 'eye', roughness: .08, envMapIntensity: .9 }, lash: { map: 'lash', roughness: .8, transparent: true, depthWrite: false, side: 2 }, hair: { map: 'hair', roughness: .66, envMapIntensity: .55, alphaTest: .42, side: 2 },
     jeans: { map: 'jeans', side: 2, roughness: .9, envMapIntensity: .3 }, knit: { map: 'knit', side: 2, normalMap: 'knitN', roughness: .95, envMapIntensity: .28 }, rib: { map: 'rib', normalMap: 'ribN', roughness: .95, envMapIntensity: .28 }, sock: { map: 'sock', roughness: .95, envMapIntensity: .28 } };
   const picture = (THREE, ab, at, [mime, o, n], srgb) => new Promise((ok, no) => {   // 모델 파일 안에 든 그림. 사진 저장에서도 쓰게 캔버스로 옮겨요
     const url = URL.createObjectURL(new Blob([new Uint8Array(ab, at + o, n)], { type: mime })), im = new Image();

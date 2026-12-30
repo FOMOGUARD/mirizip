@@ -15,5 +15,5 @@
 ## 3인칭 캐릭터 `person.bin`
 
 - 만드는 코드: `tools/models/person.py` (맨 위에 실행 방법이 있어요). 키 161cm, 약 4만 6천 삼각형, 그림 포함 약 1.3MB, 3인칭을 켤 때만 받아요. 움직임은 `js/person.js`, 시험은 `tools/test-walk.js`·`tools/test-pets.js`예요.
-- 인체 뼈대 모양·피부 바탕·눈·속눈썹·단발 머리·청바지: MakeHuman 자료 (Data Collection AB, Joel Palmius, Jonas Hauquier), 머리 모양은 Margaret Toigo. 모두 **CC0 1.0** (상업 이용 가능, 출처 표시 의무 없음). npm `ara3d-data@1.4.0`에 든 것을 썼어요.
+- 인체 뼈대 모양·피부 바탕·눈·속눈썹·긴 생머리·청바지: MakeHuman 자료 (Data Collection AB, Joel Palmius, Jonas Hauquier). 모두 **CC0 1.0** (상업 이용 가능, 출처 표시 의무 없음). npm `ara3d-data@1.4.0`에 든 것을 썼어요.
 - 얼굴형·눈매·체형 조합과 눈썹·입술·홍채·니트·양말은 직접 만들었어요. 특정 인물이나 게임 캐릭터를 본뜨지 않았어요.
