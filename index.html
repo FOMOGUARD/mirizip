@@ -191,7 +191,7 @@ if (LEAD === 'complex') {
   inp.addEventListener('input', () => { const k = inp.value.trim().toLowerCase(); let n = 0; box.querySelectorAll('.cxcard').forEach(a => { const on = !k || a.dataset.k.includes(k); a.hidden = !on; n += on; }); none.hidden = n > 0; });
 })();
 </script>
-<script src="js/store.js?v=2"></script>
+<script src="js/store.js?v=3"></script>
 <script>
 (async () => {
   try {
@@ -223,7 +223,7 @@ document.getElementById('recv').addEventListener('change', async e => {
   const f = e.target.files[0], msg = document.getElementById('recvMsg'); if (!f) return;
   msg.textContent = '파일을 여는 중이에요…';
   try { location.href = 'viewer.html?local=' + encodeURIComponent(await MirijipFile.open(f)); msg.textContent = ''; }
-  catch (err) { msg.textContent = err.message === 'full' ? '이 브라우저에 저장하지 못했어요. 저장 공간을 비우거나, 사생활 보호 모드라면 일반 창에서 다시 열어 주세요.' : '미리쏙에서 보관한 집 파일이 아니거나 망가진 파일이에요. 이름이 .mirijip.json으로 끝나는 파일을 골라 주세요.'; }
+  catch (err) { msg.textContent = MirijipFile.why(err); }
   e.target.value = '';
 });
 </script>
