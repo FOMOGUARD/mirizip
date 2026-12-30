@@ -386,3 +386,13 @@ details.fold[open]>summary{margin-bottom:4px}
 .chkcard{left:0;right:0;top:auto;bottom:0;width:auto;max-height:64%;border-radius:18px 18px 0 0;border-width:1px 0 0}
 .chkbar{top:62px}
 }
+/* 벽·창문 바로 고치기 (js/wall-edit.js) */
+#wallTap .x{color:var(--mute);font-weight:500}
+.wekinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;margin:0 0 8px}
+.wekinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;white-space:nowrap}
+.wekinds button[hidden],.wallcard [hidden]{display:none}
+.wekinds b{font-size:14px}.wekinds small{font-size:11px;color:var(--mute)}
+.wekinds button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}.wekinds button[aria-pressed=true] small{color:inherit}
+.view .westrip{position:static;display:block;width:100%;height:58px;touch-action:none;cursor:ew-resize}
+.wejoin{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 4px}.wejoin input{width:20px;height:20px;flex:none}
+.wallon .chkbar{display:none}

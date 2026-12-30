@@ -1,0 +1,167 @@
+// 미리쏙 벽·창문 바로 고치기: 3D에서 벽이나 창문, 문을 톡 누르면
+// 그 자리를 트거나(허물기), 통창·창문·문으로 바꾸거나, 다시 벽으로 막아요. '!'가 없는 곳도 언제든 고칠 수 있어요.
+// 도면이 벽처럼 그려 놓았거나 아예 구분하지 않은 곳(발코니 외벽의 통창 등)은 집을 아는 이용자가 직접 맞춰야 해요.
+(function (root) {
+  const OPENS = ['windows', 'doors', 'entryDoors'], MAX_T = 450, JOIN = 65;
+  const merge = (list, gap) => { const s = list.filter(q => q[1] > q[0]).sort((a, b) => a[0] - b[0]), o = []; s.forEach(q => { const p = o[o.length - 1]; if (p && q[0] - p[1] <= gap) p[1] = Math.max(p[1], q[1]); else o.push(q.slice()); }); return o; };
+  const items = h => (h.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) >= 20).map(r => ({ k: 'wall', r })).concat(...OPENS.map(k => (h[k] || []).map(o => ({ k, r: o.rectMm, o }))));
+  // 가로줄(hz)이면 i는 x, j는 y
+  const across = (S, hz, a, c, gap = 3) => { const i = hz ? 0 : 1, j = 1 - i; return merge(S.filter(q => q.r[i] <= a && q.r[i + 2] >= a).map(q => [q.r[j], q.r[j + 2]]), gap).find(q => q[0] <= c && q[1] >= c) || null; };
+  const along = (S, hz, c, gap) => { const i = hz ? 0 : 1, j = 1 - i; return merge(S.filter(q => q.r[j] <= c && q.r[j + 2] >= c).map(q => [q.r[i], q.r[i + 2]]), gap); };
+
+  // 누른 자리(mm)의 벽 줄을 읽어요: 방향, 두께, 만나는 벽 사이의 한 칸, 그 칸의 창문·문, 처음 고를 범위
+  function lineAt(h, X, Y, hint) {
+    const S = items(h); let best = null, bd = 160;
+    S.forEach(q => { const d = Math.hypot(Math.max(q.r[0] - X, X - q.r[2], 0), Math.max(q.r[1] - Y, Y - q.r[3], 0)); if (d < bd) { bd = d; best = q; } });
+    if (!best) return null;
+    X = Math.min(best.r[2] - 1, Math.max(best.r[0] + 1, X)); Y = Math.min(best.r[3] - 1, Math.max(best.r[1] + 1, Y));
+    const wide = along(S, true, Y, JOIN).find(q => q[0] <= X && q[1] >= X), tall = along(S, false, X, JOIN).find(q => q[0] <= Y && q[1] >= Y);
+    const W = wide ? wide[1] - wide[0] : 0, D = tall ? tall[1] - tall[0] : 0;
+    let hz = hint == null ? W >= D : hint; if (hint != null && (hz ? D : W) > MAX_T && (hz ? W : D) <= MAX_T) hz = !hz;   // 벽 끝 단면을 눌렀으면 긴 쪽이 벽 방향이에요
+    const pos = hz ? X : Y, c0 = hz ? Y : X;
+    let t = null; for (const d of [0, 60, -60, 150, -150, 260, -260, 400, -400]) { const q = across(S, hz, pos + d, c0); if (q && q[1] - q[0] <= MAX_T && (!t || q[1] - q[0] < t[1] - t[0] - 5)) t = q; if (t && !d) break; }
+    if (!t) return null;
+    // 벽 줄의 가운데: 한쪽에 짧은 돌기가 붙은 벽은 돌기를 피해 가장 길게 이어지는 줄을 써요
+    const runAt = v => along(S, hz, v, JOIN).find(q => q[0] <= pos + 1 && q[1] >= pos - 1), size = q => q ? q[1] - q[0] : 0;
+    let c = (t[0] + t[1]) / 2, run = runAt(c); [.25, .75, .1, .9].forEach(k => { const v = t[0] + (t[1] - t[0]) * k, r = runAt(v); if (size(r) > size(run) * 1.25) { run = r; c = v; } }); if (!run) return null;
+    // 다른 벽이 와서 만나는 자리(그 줄에서 벽이 두께 방향으로 길게 이어지는 곳): 그 사이가 한 칸이에요
+    const i = hz ? 0 : 1, j = 1 - i, cuts = [...new Set([].concat(...S.map(q => [q.r[i], q.r[i + 2]])).filter(v => v > run[0] && v < run[1]).concat(run))].sort((p, q) => p - q), meet = [];
+    for (let k = 0; k + 1 < cuts.length; k++) { const q = across(S, hz, (cuts[k] + cuts[k + 1]) / 2, c, JOIN); if (q && q[1] - q[0] > MAX_T) { const p = meet[meet.length - 1]; if (p && cuts[k] - p[1] < 5) p[1] = cuts[k + 1]; else meet.push([cuts[k], cuts[k + 1]]); } }
+    const cells = []; let at = run[0]; meet.concat([[run[1], run[1]]]).forEach(q => { if (q[0] - at >= 200) cells.push([at, q[0]]); at = Math.max(at, q[1]); });
+    if (!cells.length) return null;
+    const dist = q => Math.max(q[0] - pos, pos - q[1], 0), cell = cells.slice().sort((a, b) => dist(a) - dist(b))[0];
+    if (dist(cell) > MAX_T) return null;
+    const L = { hz, t0: Math.round(t[0]), t1: Math.round(t[1]), c, cell: cell.map(Math.round), pos: Math.min(cell[1], Math.max(cell[0], pos)) };
+    L.opens = S.filter(q => q.k !== 'wall' && q.r[j] <= c && q.r[j + 2] >= c && q.r[i] < cell[1] - 1 && q.r[i + 2] > cell[0] + 1).map(q => ({ k: q.k, o: q.o, from: Math.max(L.cell[0], q.r[i]), to: Math.min(L.cell[1], q.r[i + 2]) })).sort((a, b) => a.from - b.from);
+    const hit = L.opens.find(q => L.pos >= q.from && L.pos <= q.to); L.on = hit ? hit.k : 'wall'; L.hit = hit || null;
+    if (hit) L.sel = [hit.from, hit.to];
+    else L.sel = [Math.max(L.cell[0], ...L.opens.filter(q => q.to <= L.pos).map(q => q.to)), Math.min(L.cell[1], ...L.opens.filter(q => q.from >= L.pos).map(q => q.from))];
+    return L;
+  }
+
+  // 종류마다 처음에 고를 만한 범위: 문은 90cm, 창문은 1.8m까지, 트기와 통창은 고른 칸 전체
+  const MIN = { open: 200, big: 600, window: 400, door: 600, wall: 50 };
+  function suggest(L, kind) {
+    const [a, b] = L.sel, len = b - a, want = kind === 'door' ? 900 : kind === 'window' && !L.hit ? 1800 : len; if (len <= want) return [a, b];
+    const m = kind === 'door' ? L.pos : (a + b) / 2, s = Math.round(Math.min(b - want, Math.max(a, m - want / 2))); return [s, s + want];
+  }
+
+  // 집 데이터를 고쳐요. kind: open 트기, big 통창, window 창문, door 문, wall 벽으로 막기. 못 하면 이유(문장), 됐으면 빈 글자
+  function put(h, L, from, to, kind, opt = {}) {
+    from = Math.max(L.cell[0], Math.round(from)); to = Math.min(L.cell[1], Math.round(to));
+    if (from - L.cell[0] < 60) from = L.cell[0]; if (L.cell[1] - to < 60) to = L.cell[1];   // 벽 끝에 손가락만 한 자투리가 남지 않게
+    if (to - from < MIN[kind]) return `조금 더 넓게 골라 주세요(${MIN[kind] / 10}cm 이상).`;
+    const { hz, c } = L, i = hz ? 0 : 1, j = 1 - i, S = items(h), mk = (a, b, u = L.t0, v = L.t1) => (hz ? [a, u, b, v] : [u, a, v, b]).map(Math.round);
+    // 고른 범위 안에서 벽 두께가 조금 달라지는 곳까지 함께 지워요
+    let t0 = L.t0, t1 = L.t1; for (let a = from + 20; a < to; a += 60) { const q = across(S, hz, a, c); if (q && q[1] - q[0] <= MAX_T) { t0 = Math.min(t0, q[0]); t1 = Math.max(t1, q[1]); } }
+    const band = mk(from, to, t0, t1), hits = r => r[0] < band[2] && r[2] > band[0] && r[1] < band[3] && r[3] > band[1];
+    const cut = r => hits(r) ? [[r[0], r[1], Math.max(r[0], band[0]), r[3]], [Math.min(r[2], band[2]), r[1], r[2], r[3]], [Math.max(r[0], band[0]), r[1], Math.min(r[2], band[2]), band[1]], [Math.max(r[0], band[0]), band[3], Math.min(r[2], band[2]), r[3]]].filter(q => q[2] - q[0] >= 20 && q[3] - q[1] >= 20) : [r];
+    h.walls = [].concat(...(h.walls || []).map(cut));
+    OPENS.forEach(k => {
+      h[k] = [].concat(...(h[k] || []).map(o => {
+        const r = o.rectMm; if (!hits(r) || r[j] > c || r[j + 2] < c) return [o];
+        // 일부만 바꾸면: 남은 창은 그대로 창으로, 너무 좁은 자투리와 문은 벽으로
+        return [[r[i], from], [to, r[i + 2]]].filter(q => q[1] - q[0] >= 20).map(q => { const e = r.slice(); e[i] = q[0]; e[i + 2] = q[1]; if (k === 'windows' && q[1] - q[0] >= 300) return { ...o, rectMm: e }; h.walls.push(e); return null; }).filter(Boolean);
+      }));
+    });
+    const r = mk(from, to);
+    if (kind === 'wall') h.walls.push(r);
+    else if (kind === 'door') h.doors.push({ rectMm: r });
+    else if (kind !== 'open') h.windows.push({ rectMm: r, sillM: kind === 'big' ? 0 : opt.sillM == null ? .9 : opt.sillM, ...(opt.bare ? { bare: true } : {}) });
+    return '';
+  }
+  // 벽을 튼 두 곳을 한 방으로: 남길 방에 합치고 다른 이름표는 빼요. 넓이는 3D에서 다시 재요
+  function join(h, keep, drop) {
+    const a = h.rooms[keep], b = h.rooms[drop]; if (!a || !b || a === b) return;
+    if (a.rectMm && b.rectMm) a.rectMm = [Math.min(a.rectMm[0], b.rectMm[0]), Math.min(a.rectMm[1], b.rectMm[1]), Math.max(a.rectMm[2], b.rectMm[2]), Math.max(a.rectMm[3], b.rectMm[3])];
+    a.areaM2 = null; a.extM2 = null; a.src = 'geo'; delete a.check; h.rooms.splice(drop, 1);
+  }
+
+  // ---------- 화면 ----------
+  const KINDS = [['open', '벽 트기', '허물기'], ['big', '통창', '바닥까지'], ['window', '창문', '허리 높이'], ['door', '문', '드나드는 곳'], ['wall', '벽', '막기']];
+  const COLOR = { '': 0x2346c8, open: 0xd6336c, big: 0x1c7ed6, window: 0x1c7ed6, door: 0xe8590c, wall: 0x7a5c3a };
+  const m2 = v => (v / 1000).toFixed(2).replace(/0$/, '') + 'm';
+  function start(C) {
+    const $ = id => document.getElementById(id), card = $('wallCard'), pop = $('wallTap'), G = new THREE.Group(); C.scene.add(G);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const button = (cls, text, on) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
+    const NAME = { wall: '벽', windows: '창문', doors: '문', entryDoors: '현관문' };
+    let L = null, sel = [0, 0], kind = '';
+    const sideAt = (side) => { const m = (L.sel[0] + L.sel[1]) / 2, v = side < 0 ? L.t0 - 150 : L.t1 + 150; return C.roomAt(...(L.hz ? [m, v] : [v, m])); };
+    // 고른 범위를 3D에 색으로 보여줘요
+    function paint() {
+      G.clear(); if (!L) return; const h = C.height(), add = (a, b, pad, op) => { const len = (b - a) / 1000, t = (L.t1 - L.t0) / 1000 + pad, g = new THREE.Mesh(new THREE.BoxGeometry(L.hz ? len : t, h + .03, L.hz ? t : len), new THREE.MeshBasicMaterial({ color: COLOR[kind], transparent: true, opacity: op, depthTest: false, depthWrite: false })); g.renderOrder = 20; const m = (a + b) / 2; g.position.set(L.hz ? C.wx(m) : C.wx(L.c), h / 2, L.hz ? C.wz(L.c) : C.wz(m)); G.add(g); };
+      add(sel[0], sel[1], .03, .42); add(sel[0], sel[0] + 60, .09, .95); add(sel[1] - 60, sel[1], .09, .95);
+    }
+    function close() { C.view.classList.remove('wallon'); hidePop(); if (!L && card.hidden) return; L = null; G.clear(); card.hidden = true; card.textContent = ''; C.cover(0, false); }
+    function hidePop() { pop.hidden = true; if (card.hidden) { L = null; G.clear(); } }
+    // 벽을 톡 누르면 작은 단추 먼저: 실수로 눌러도 화면이 가려지지 않게요
+    // other: 벽 뒤에 가려진 붙박이({ name, go }). 그쪽을 고르려던 것일 수 있어 단추를 함께 보여줘요
+    function tap(X, Y, hint, e, other) {
+      const q = lineAt(C.house, X, Y, hint); if (!q) { hidePop(); return false; }
+      const wasOpen = !card.hidden; L = q; sel = q.sel.slice(); kind = ''; paint();
+      if (wasOpen) { open(); return true; }   // 창이 떠 있을 때 다른 벽을 누르면 바로 그 벽으로 옮겨요
+      const r = C.view.getBoundingClientRect(); pop.textContent = '';
+      pop.append(el('span', '', NAME[q.on]), button('', '고치기', () => open()), other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '방 치수', () => { hidePop(); C.dims(e); })); const x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.append(x);
+      pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w, e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
+      return true;
+    }
+    function open() {
+      const q = L; pop.hidden = true; C.quiet(); L = q; if (typeof mjT === 'function') mjT('wall_edit_open', { on: q.on });
+      const a = sideAt(-1), b = sideAt(1), out = !a || !b, names = [a, b].map(r => r ? r.name : '바깥'), same = a && a === b;
+      const bare = out && [a, b].some(r => r && /발코니|실외기|다용도|세탁/.test(r.name));
+      card.textContent = ''; card.hidden = false; card.scrollTop = 0; C.view.classList.add('wallon');
+      const wa = w => w + (/[가-힣]$/.test(w) ? (w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? '과' : '와' : /[013678]$/.test(w) ? '과' : '와'), title = same ? `${names[0]} 안 ${NAME[q.on]}` : out ? `${names.find(n => n !== '바깥') || '집'} 바깥쪽 ${NAME[q.on]}` : `${wa(names[0])} ${names[1]} 사이 ${NAME[q.on]}`;
+      const head = el('div', 'chkhead'); head.append(el('b', '', title)); const x = button('chkx', '✕', close); x.setAttribute('aria-label', '닫기'); head.append(x); card.append(head);
+      const row = el('div', 'wekinds'); KINDS.forEach(([k, t, s]) => { const b2 = button('', '', () => pick(k)); b2.dataset.k = k; b2.append(el('b', '', t), el('small', '', s)); if (k === 'wall' && q.on === 'wall') b2.hidden = true; row.append(b2); }); card.append(row);
+      const strip = el('canvas', 'westrip'); strip.setAttribute('aria-label', '고칠 범위. 양쪽 손잡이를 끌어 넓이를 맞춰요'); const cap = el('p', 'chkcap');
+      const width = el('input'); Object.assign(width, { type: 'number', inputMode: 'numeric', min: 50, step: 10 }); const sill = el('input'); Object.assign(sill, { type: 'number', inputMode: 'numeric', min: 5, max: 180, step: 5, value: Math.round((q.hit && q.hit.o.sillM || .9) * 100) });
+      const f = (t, i, u) => { const l = el('label', 'chkf'), w = el('span', 'chkin'); w.append(i, el('small', '', u)); l.append(el('span', '', t), w); return l; };
+      const fields = el('div', 'chkrow'), sillF = f('창 아래 벽', sill, 'cm'); fields.append(f('폭', width, 'mm'), sillF); card.append(strip, cap, fields);
+      // 튼 두 곳이 사실은 한 공간이면(발코니 안 창고 등) 이름표도 하나로
+      let jn = null, keep = a, drop = b; if (a && b && !same) { const small = r => /창고|팬트리|실외기|수납/.test(r.name) ? 2 : /거실/.test(r.name) ? 0 : 1; if (small(a) > small(b)) [keep, drop] = [b, a]; jn = el('label', 'wejoin'); const c = el('input'); c.type = 'checkbox'; c.checked = small(drop) === 2 && small(keep) < 2; jn.append(c, el('span', '', `'${drop.name}' 이름표를 빼고 '${keep.name}' 하나로 합치기`)); jn.box = c; card.append(jn); }
+      const msg = el('p', 'chkmsg'), note = el('p', 'chkcap'); card.append(note, msg);
+      const foot = el('div', 'chkfoot'), no = button('', '취소', close), go = button('go', '이대로 바꾸기', apply); foot.append(no, go); card.append(foot);
+      const say = t => { msg.textContent = t || ''; }, flip = C.flip(L.hz);   // 화면에서 보이는 왼쪽·오른쪽과 줄 그림의 방향을 맞춰요
+      function pick(k) { kind = k; sel = suggest(q, k); sync(); }
+      function sync() {
+        [...row.children].forEach(b2 => b2.setAttribute('aria-pressed', b2.dataset.k === kind)); sillF.hidden = kind !== 'window'; if (jn) jn.hidden = kind !== 'open';
+        if (document.activeElement !== width) width.value = Math.round(sel[1] - sel[0]); go.disabled = !kind;
+        cap.textContent = kind ? '손잡이나 가운데를 끌어 자리를 맞추세요.' : '무엇으로 바꿀지 골라 주세요.';
+        note.textContent = kind === 'open' && out && !same ? '바깥쪽 벽이라, 트면 이 방의 넓이를 잴 수 없게 돼요. 밖이 보이는 큰 창이면 통창을 골라 주세요.' : kind === 'wall' ? '고른 범위를 벽으로 막아요.' : ''; say(''); paint(); draw(); C.cover(Math.max(1, card.offsetHeight - 56), false);   // 위쪽 단추 줄 아래, 카드 위의 가운데에
+      }
+      // 벽 한 칸을 옆에서 본 줄 그림
+      const [c0, c1] = L.cell, u = v => (flip ? c1 - v : v - c0) / (c1 - c0), PAD = 16;
+      function draw() {
+        const w = strip.clientWidth || 300, hh = 58, d = Math.min(3, devicePixelRatio || 1); strip.width = w * d; strip.height = hh * d; const g = strip.getContext('2d'); g.scale(d, d); const X = v => PAD + u(v) * (w - PAD * 2), R = (a, b, c, y = 14, h = 36) => { g.fillStyle = c; const p = Math.min(X(a), X(b)); g.fillRect(p, y, Math.abs(X(b) - X(a)), h); };
+        R(c0, c1, '#d9cdbb'); L.opens.forEach(o => R(o.from, o.to, o.k === 'windows' ? '#9cc7ee' : '#f2c08d'));
+        const col = '#' + COLOR[kind].toString(16).padStart(6, '0'); g.globalAlpha = .4; R(sel[0], sel[1], col); g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 2; const p = Math.min(X(sel[0]), X(sel[1])), wd = Math.abs(X(sel[1]) - X(sel[0])); g.strokeRect(p, 14, wd, 36);
+        [p, p + wd].forEach(v => { g.fillStyle = col; g.beginPath(); g.roundRect(v - 7, 9, 14, 46, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(v - 1, 24, 2, 16); });
+        if (wd > 70) { g.font = '700 14px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.strokeText(m2(sel[1] - sel[0]), p + wd / 2, 33); g.fillStyle = '#222'; g.fillText(m2(sel[1] - sel[0]), p + wd / 2, 33); }
+      }
+      let drag = null; const at = e => { const r = strip.getBoundingClientRect(), t = (e.clientX - r.left - PAD) / (r.width - PAD * 2); return flip ? c1 - t * (c1 - c0) : c0 + t * (c1 - c0); }, px = () => (c1 - c0) / Math.max(1, strip.clientWidth - PAD * 2);
+      const snaps = [c0, c1].concat(...L.opens.map(o => [o.from, o.to])), snap = v => { const s = snaps.slice().sort((p, r) => Math.abs(p - v) - Math.abs(r - v))[0]; return Math.abs(s - v) < px() * 7 ? s : Math.round(v / 10) * 10; };
+      strip.addEventListener('pointerdown', e => { e.preventDefault(); strip.setPointerCapture(e.pointerId); const v = at(e), d0 = Math.abs(v - sel[0]), d1 = Math.abs(v - sel[1]), near = 26 * px(), inside = v > sel[0] && v < sel[1]; drag = Math.min(d0, d1) < (inside ? Math.min(near, (sel[1] - sel[0]) / 3) : Infinity) ? { m: d0 < d1 ? 0 : 1 } : { m: 2, v, s: sel.slice() }; });
+      strip.addEventListener('pointermove', e => {
+        if (!drag) return; const v = at(e), min = MIN[kind || 'open'];
+        if (drag.m === 2) { const len = drag.s[1] - drag.s[0]; let a = snap(drag.s[0] + v - drag.v); a = Math.min(c1 - len, Math.max(c0, a)); sel = [a, a + len]; }
+        else if (drag.m === 0) sel = [Math.max(c0, Math.min(sel[1] - min, snap(v))), sel[1]]; else sel = [sel[0], Math.min(c1, Math.max(sel[0] + min, snap(v)))];
+        width.value = Math.round(sel[1] - sel[0]); paint(); draw();
+      });
+      ['pointerup', 'pointercancel'].forEach(t => strip.addEventListener(t, () => { drag = null; })); const stop = e => { if (e.cancelable) e.preventDefault(); }; strip.addEventListener('touchstart', stop, { passive: false }); strip.addEventListener('touchmove', stop, { passive: false });
+      width.addEventListener('input', () => { const w = +width.value; if (!(w >= 50)) return; const len = Math.min(c1 - c0, w), m = (sel[0] + sel[1]) / 2, s = Math.min(c1 - len, Math.max(c0, m - len / 2)); sel = [s, s + len].map(Math.round); paint(); draw(); });
+      async function apply() {
+        const s = Math.max(.05, Math.min(1.8, (+sill.value || 90) / 100)), opt = { sillM: s, bare }, test = JSON.parse(JSON.stringify(C.house)), why = put(test, L, sel[0], sel[1], kind, opt); if (why) return say(why);
+        const both = kind === 'open' && jn && jn.box.checked, ki = both ? C.rooms.indexOf(keep) : -1, di = both ? C.rooms.indexOf(drop) : -1, line = L, where = same ? names[0] : out ? names.find(n => n !== '바깥') || '바깥벽' : names.join('·'), len = m2(sel[1] - sel[0]);
+        no.disabled = go.disabled = true; go.textContent = '바꾸는 중이에요…';
+        const txt = { open: `${where} 벽 ${len} 텄어요`, big: `${where} 통창 ${len} 넣었어요`, window: `${where} 창문 ${len} 넣었어요`, door: `${where} 문 ${len} 넣었어요`, wall: `${where} ${len} 벽으로 막았어요` }[kind];
+        try { await C.commit({ walls: true, note: [txt], mut: h => { put(h, line, sel[0], sel[1], kind, opt); if (both) join(h, ki, di); } }); }
+        catch (e) { console.error(e); no.disabled = go.disabled = false; go.textContent = '이대로 바꾸기'; say('바꾸지 못했어요. 새로고침 후 다시 해 주세요.'); }
+      }
+      sync(); C.focus(...(L.hz ? [(L.sel[0] + L.sel[1]) / 2, L.c] : [L.c, (L.sel[0] + L.sel[1]) / 2]), card.offsetHeight); requestAnimationFrame(draw);
+    }
+    return { tap, close, hidePop, busy: () => !card.hidden };
+  }
+  const api = { start, lineAt, suggest, put, join };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirijipWalls = api;
+})(typeof self !== 'undefined' ? self : this);

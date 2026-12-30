@@ -43,7 +43,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=3">
+<link rel="stylesheet" href="css/viewer.css?v=4">
 </head>
 <body>
 <div class="app">
@@ -93,6 +93,8 @@
     <div class="chkpins" id="chkPins"></div>
     <div class="chkbar" id="chkBar" role="status" hidden></div>
     <section class="chkcard" id="chkCard" aria-label="확인할 곳" hidden></section>
+    <div class="fxpop" id="wallTap" hidden></div>
+    <section class="chkcard wallcard" id="wallCard" aria-label="벽·창문 고치기" hidden></section>
     <div class="wallpop" id="wallPop" hidden>
       <b>📏 방 치수 고치기</b>
       <div id="wpRows"></div>
@@ -123,6 +125,7 @@
     <p class="sharednote" id="sharedNote" hidden></p>
     <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
     <div class="mine" id="mineBox" data-tab="info" hidden></div>
+    <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="wallBtn">🧱 벽·창문 바로 고치기</button><br>3D에서 벽이나 창문을 <b>톡 누르면</b> 트거나, 통창·창문·문으로 바꿀 수 있어요.</p>
     <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button><br>도면과 다르면 숫자나 <b>벽을 두 번</b> 눌러 바로 고칠 수 있어요.</p>
     <div class="big" data-tab="info"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" data-tab="info" hidden><b id="extNow"></b><span id="extTxt"></span></div>
@@ -213,8 +216,9 @@
 <script src="js/measure.js?v=2"></script>
 <script src="js/person.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
-<script src="js/check.js?v=2"></script>
-<script src="js/viewer.js?v=20261230-naver2"></script>
+<script src="js/check.js?v=3"></script>
+<script src="js/wall-edit.js?v=1"></script>
+<script src="js/viewer.js?v=20261230-wall1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
