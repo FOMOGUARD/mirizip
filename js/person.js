@@ -59,7 +59,7 @@
     if (s.nb == null || now > s.nb + .2) s.nb = now + 1.8 + Math.random() * 3.4;   // 2~5초에 한 번 눈을 깜빡여요
     const lid = Math.max(0, 1 - Math.abs(now - s.nb - .08) / .08); model.lids.forEach(m => { m.morphTargetInfluences[0] = lid; });
     for (const [S, k, n] of [['R', 1, -1], ['L', -1, 1]]) {
-      by['arm' + S].rotation.set(n * sw * (.36 + .3 * run) + .03 - lean, 0, -k * (.055 - .02 * w + br * .006)); by['fore' + S].rotation.set(.06 + (.08 + 1.0 * run) * w + Math.max(0, n * sw) * .2, 0, -k * .06); }
+      by['arm' + S].rotation.set(n * sw * (.36 + .3 * run) + .03 - lean, 0, k * (-.01 + .02 * w + br * .006)); by['fore' + S].rotation.set(.06 + (.08 + 1.0 * run) * w + Math.max(0, n * sw) * .2, 0, -k * .06); }
   }
   root.MirijipPerson = { parse, simple, animate };
 })(typeof window !== 'undefined' ? window : globalThis);
