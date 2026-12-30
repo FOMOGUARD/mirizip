@@ -978,20 +978,20 @@ function loadPerson() {   // 3인칭을 처음 켤 때 받아요. 못 받으면 
 }
 
 // ---------- 누구의 시선으로 볼까요: 사람 · 댕댕이 · 고앵이 ----------
-// eye: 1인칭 눈높이(m), r: 몸 반지름(mm, 벽에 닿는 거리), look: 3인칭에서 바라볼 높이, cam: 3인칭 카메라 거리, fov: 1인칭 시야각
+// eye: 1인칭 눈높이(m), r: 몸 반지름(mm, 벽에 닿는 거리), top: 서 있는 높이(m)·fr: 가구 사이를 지나는 반너비(mm) — 이보다 높고 넓게 빈 가구 밑은 지나가요, look: 3인칭에서 바라볼 높이, cam: 3인칭 카메라 거리, fov: 1인칭 시야각
 const WHO = {
   person: { eye: 1.58, r: 230, look: .8, cam: 4.08, fov: 75, walk: 1.4, run: 2.6, hint: '' },
-  dog: { eye: .42, r: 160, look: .3, cam: 2.2, fov: 95, walk: 1.6, run: 3.2, hint: '댕댕이 눈높이 42cm (소형~중형견)' },
-  cat: { eye: .24, r: 120, look: .18, cam: 1.6, fov: 100, walk: 1.2, run: 3, hint: '고앵이 눈높이 24cm' }
+  dog: { eye: .32, r: 150, top: .37, fr: 110, look: .26, cam: 2.2, fov: 95, walk: 1.6, run: 3.2, hint: '댕댕이 눈높이 32cm (푸들·말티즈 같은 소형견)' },
+  cat: { eye: .27, r: 120, top: .36, fr: 90, look: .18, cam: 1.6, fov: 100, walk: 1.2, run: 3, hint: '고앵이 눈높이 27cm' }
 };
 let who = WHO.person;
 const pets = {};
-function petModel(kind) {
-  const g = new THREE.Group(), cat = kind === 'cat';
-  const fur = new THREE.MeshStandardMaterial({ color: cat ? 0x8f8a84 : 0xb9783c, roughness: .85 }), dark = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: .5 }), pink = new THREE.MeshStandardMaterial({ color: 0xe8a0a0, roughness: .7 });
-  const S = cat ? .6 : 1;   // 고양이는 강아지보다 작게
+function petModel(kind) {   // 강아지: 등 높이 28cm(소형견), 고양이: 등 높이 25cm
+  const g = new THREE.Group(), cat = kind === 'cat', S = cat ? .6 : .68;
+  const mk = (c, r) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: r });   // 화면 색 그대로 (안 그러면 하얗게 떠요)
+  const fur = mk(cat ? 0x9a948d : 0xc98f55, .85), dark = mk(0x2b2522, .5), pink = mk(0xe8a0a0, .7);
   const m = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  const body = m(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(.11 * S, .26 * S, 6, 12) : new THREE.CylinderGeometry(.11 * S, .11 * S, .48 * S, 12), fur, 0, .3 * S, 0); body.rotation.x = Math.PI / 2;
+  const body = m(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(.11 * S, .26 * S, 8, 24) : new THREE.CylinderGeometry(.11 * S, .11 * S, .48 * S, 12), fur, 0, .3 * S, 0); body.rotation.x = Math.PI / 2;
   for (const [x, z] of [[-.07, -.13], [.07, -.13], [-.07, .13], [.07, .13]]) m(new THREE.CylinderGeometry(.03 * S, .028 * S, .22 * S, 8), fur, x * S, .11 * S, z * S);
   const head = m(new THREE.SphereGeometry(.1 * S, 16, 12), fur, 0, .44 * S, -.26 * S);
   m(new THREE.BoxGeometry(.08 * S, .07 * S, .1 * S), fur, 0, .41 * S, -.35 * S);          // 주둥이
@@ -1020,14 +1020,44 @@ function showAvatar() { [avatar, pets.dog, pets.cat].forEach(a => { if (a) a.vis
 // 충돌 판정 (mm)
 let COL = walls.concat(...fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]), windows.map(w => w.rectMm), entry.map(d => d.rectMm));
 // 몸이 부딪히는 가구: 놓은 가구, 아직 안 놓았으면 화면에 보이는 예시 가구. 러그·매트와 벽에 건 액자는 지나가요
-function solidFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stagePut).filter(f => f.h >= 5 && !f.lift && !['rug', 'art'].includes((FTYPES[f.type] || {}).m)); }
+const bulky = f => f.h >= 5 && !f.lift && !['rug', 'art'].includes((FTYPES[f.type] || {}).m);
+function solidFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stagePut).filter(bulky); }
 function nearRect(r, X, Y, R) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); return dx * dx + dy * dy < R * R; }
 function hitsFurn(X, Y, R, list = solidFurn()) {   // 돌려 놓은 가구도 실제 모양대로 (가구 기준 좌표로 바꿔서 재요)
   return list.some(f => { const t = -f.ang * Math.PI / 180, dx = X - f.x, dy = Y - f.y, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t); return partsOf(f).some(q => nearRect(q, a, b, R)); });
 }
+// 반려동물: 화면에 그려진 가구 모양 그대로, 바닥에서 키 높이까지 막힌 곳만 부딪혀요. 식탁·책상·의자 밑은 다리만 피하면 지나가요
+function petFurn() { return (!dollReady ? [] : furn.length || !dollG.visible ? furn : stageAll.items).filter(bulky); }
+const lowMaps = new Map(), LC = 20;   // 2cm 칸
+function lowMap(f) {
+  const key = [f.type, f.w, f.d, f.h, who.top, !!KIT].join(); if (lowMaps.has(key)) return lowMaps.get(key);
+  const g = f.g || stageG.get(f); if (!g) return null;
+  const pad = who.fr + 3 * LC, x0 = -f.w * 5 - pad, y0 = -f.d * 5 - pad, W = Math.ceil(-2 * x0 / LC), D = Math.ceil(-2 * y0 / LC), hit = new Uint8Array(W * D), lo = .02, hi = who.top + .01;
+  const mark = (x, z) => { const i = Math.floor((x * 1000 - x0) / LC), j = Math.floor((z * 1000 - y0) / LC); if (i >= 0 && j >= 0 && i < W && j < D) hit[j * W + i] = 1; };
+  const cut = (P, y, up) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], a = up ? p.y >= y : p.y <= y, b = up ? q.y >= y : q.y <= y; if (a) o.push(p); if (a !== b) o.push(p.clone().lerp(q, (y - p.y) / (q.y - p.y))); }); return o; };
+  g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), m4 = new THREE.Matrix4();
+  g.traverse(m => { if (!m.isMesh || m.userData.deco || m.material.isMeshBasicMaterial) return;   // 가짜 그림자와 위 소품은 빼요
+    m4.multiplyMatrices(inv, m.matrixWorld); const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count, V = []; for (let i = 0; i < p.count; i++) V.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m4));
+    for (let t = 0; t < n; t += 3) { let T = [0, 1, 2].map(k => V[ix ? ix.getX(t + k) : t + k]); if (T.every(v => v.y > hi) || T.every(v => v.y < lo)) continue;
+      T = cut(cut(T, lo, true), hi, false); if (!T.length) continue;
+      T.forEach((a, i) => { const b = T[(i + 1) % T.length], k = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 1000 / (LC / 2)) || 1; for (let q = 0; q <= k; q++) mark(a.x + (b.x - a.x) * q / k, a.z + (b.z - a.z) * q / k); });
+      const xs = T.map(v => v.x), zs = T.map(v => v.z), st = LC / 1000;   // 넓은 판은 안쪽도 채워요
+      for (let x = Math.min(...xs) + st / 2; x < Math.max(...xs); x += st) for (let z = Math.min(...zs) + st / 2; z < Math.max(...zs); z += st) { const c = T.map((a, i) => { const b = T[(i + 1) % T.length]; return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x); }); if (c.every(v => v >= 0) || c.every(v => v <= 0)) mark(x, z); } } });
+  // 몸 너비만큼 넓히고, 밖에서 걸어 들어갈 수 없는 속(장롱 안 등)은 모두 막아요
+  const R = who.fr / LC, k = Math.ceil(R), wide = new Uint8Array(W * D);
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) if (hit[j * W + i]) for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) if (a * a + b * b <= R * R && i + a >= 0 && i + a < W && j + b >= 0 && j + b < D) wide[(j + b) * W + i + a] = 1;
+  const open = new Uint8Array(W * D), q = [0]; open[0] = 1;
+  while (q.length) { const p = q.pop(), i = p % W; for (const n of [i ? p - 1 : -1, i < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < W * D && !wide[n] && !open[n]) { open[n] = 1; q.push(n); } }
+  const out = { x0, y0, W, D, open }; lowMaps.set(key, out); return out;
+}
+function hitsLow(X, Y) {
+  return petFurn().some(f => { const dx = X - f.x, dy = Y - f.y; if (Math.hypot(dx, dy) > Math.hypot(f.w, f.d) * 5 + who.fr + 80) return false;
+    const t = -f.ang * Math.PI / 180, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t), m = lowMap(f); if (!m) return partsOf(f).some(q => nearRect(q, a, b, who.fr));
+    const i = Math.floor((a - m.x0) / LC), j = Math.floor((b - m.y0) / LC); return i >= 0 && j >= 0 && i < m.W && j < m.D && !m.open[j * m.W + i]; });
+}
 function free(x, z, withFurn = true) {
   const X = x * 1000 + CX, Y = z * 1000 + CY;
-  return !COL.some(r => nearRect(r, X, Y, who.r)) && !(withFurn && hitsFurn(X, Y, who.r));
+  return !COL.some(r => nearRect(r, X, Y, who.r)) && !(withFurn && (who === WHO.person ? hitsFurn(X, Y, who.r) : hitsLow(X, Y)));
 }
 
 // ---------- 조작 ----------
@@ -2180,7 +2210,7 @@ function dollPlace(type, xMm, yMm, ang = 0, opt = {}) {
   const f = Object.assign({ type, name: t.n, w: t.w, d: t.d, h: t.h, x: xMm, y: yMm, ang }, opt);
   const g = buildFurn(f); g.position.set(wx(xMm), opt.y || 0, wz(yMm)); g.rotation.y = -ang * Math.PI / 180;
   g.traverse(o => { delete o.userData.furn; if (o.userData.ring) o.visible = false; }); g.userData.tall = !opt.y && f.h >= 95;   // 3인칭에서 사람을 가리면 잠깐 숨길 키 큰 가구
-  if (stageRec) { stageRec.items.push(f); f.y = yMm; f.lift = opt.y || undefined; g.userData.ex = f; }
+  if (stageRec) { stageG.set(f, g); stageRec.items.push(f); f.y = yMm; f.lift = opt.y || undefined; g.userData.ex = f; }
   dollG.add(g);
   return g;
 }
@@ -2207,7 +2237,7 @@ function addDeco(g, f) {
   box.traverse(o => o.userData.deco = true); g.add(box);
 }
 // 예시 가구를 내 가구로 바꿔요: 보이는 모습 그대로 옮기고, 시점을 돌리다 눌리지 않게 모두 고정해 둬요. 고른 예시(src)에 해당하는 가구를 돌려줘요
-let stageAll = { items: [], deco: [] };
+let stageAll = { items: [], deco: [] }; const stageG = new WeakMap();   // stageG: 예시 가구 → 화면에 그린 모양
 function adoptStage(src) {
   const { items, deco } = stageAll, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lock: true, lift: f.lift, ex: 1 }));
   const under = (x, y, y0) => out.find(o => !o.lift && !art(o) && Math.abs(o.h / 100 - y0) < .1 && insideF(o, x, y));   // 이 높이에서 밑을 받치는 가구
@@ -3819,7 +3849,7 @@ function step(dt) {
   lamp.position.set(P.x, H - .15, P.z);
   if (mode === 'fp') { camera.position.set(P.x, who.eye, P.z); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, 0); }
   else {
-    const av = curAvatar(); pet = av !== avatar;
+    const av = curAvatar(), pet = av !== avatar;
     // 걷는 쪽으로 몸을 돌려요. 서 있을 때는 화면을 돌려도 그대로 서 있어요
     if (P.face == null) P.face = P.yaw;
     if (moved > dt * .15) { const to = Math.atan2(-mx, -mz), d = Math.atan2(Math.sin(to - P.face), Math.cos(to - P.face)); P.face += d * Math.min(1, dt * 10); }
@@ -3834,11 +3864,28 @@ function step(dt) {
 }
 // 3인칭: 카메라와 사람 사이를 가리는 벽·장은 잠깐 숨겨서 좁은 방 안도 보이게 해요
 const OCC = () => [wallG, tallG, upper, hung, doorG, furnG].concat(dollG.visible ? dollG.children.filter(o => o.userData.tall) : []);
-function showAll() { hiddenNow.forEach(o => o.visible = true); hiddenNow = []; }
+function showAll() { unhide(); ghosts.forEach((t, g) => setGhost(g, false)); ghosts.clear(); }
+function unhide() { hiddenNow.forEach(o => o.visible = true); hiddenNow = []; }
+// 반려동물이 식탁 밑이나 가구 뒤에 있으면, 가리는 가구를 통째로 비치게 해서 어디 있는지 보여줘요
+const ghosts = new Map(), ghostMats = new WeakMap();
+function setGhost(g, on) { g.traverse(m => { if (!m.isMesh || m.material.isMeshBasicMaterial) return;
+  if (on && !m.userData.solidMat) { let q = ghostMats.get(m.material); if (!q) { q = m.material.clone(); q.transparent = true; q.opacity = .28; q.depthWrite = false; ghostMats.set(m.material, q); } m.userData.solidMat = m.material; m.material = q; }
+  else if (!on && m.userData.solidMat) { m.material = m.userData.solidMat; delete m.userData.solidMat; } }); }
+function ghostView() {
+  const now = performance.now(), from = camera.position, bx = Math.sin(P.face) * who.fr / 1000, bz = Math.cos(P.face) * who.fr / 1000, list = petFurn();
+  for (const [x, y, z] of [[P.x - bx, who.eye, P.z - bz], [P.x, who.top * .6, P.z], [P.x + bx, who.top * .6, P.z + bz]]) {
+    const dir = new THREE.Vector3(x, y, z).sub(from), dist = dir.length(); occRay.set(from, dir.normalize()); occRay.far = dist - .03;
+    for (const f of list) { const g = f.g || stageG.get(f); if (!g || ghosts.get(g) === now) continue;
+      const R = Math.hypot(f.w, f.d) / 200 + .1, c = new THREE.Vector3(wx(f.x), f.h / 200, wz(f.y)); if (occRay.ray.distanceSqToPoint(c) > R * R + (f.h / 200) ** 2) continue;   // 멀리 비껴간 가구는 건너뛰어요
+      if (occRay.intersectObject(g, true).some(h => h.object.isMesh)) { if (!ghosts.has(g)) setGhost(g, true); ghosts.set(g, now); } }
+  }
+  ghosts.forEach((t, g) => { if (now - t > 300) { setGhost(g, false); ghosts.delete(g); } });   // 다리 사이로 언뜻 보일 때 깜빡이지 않게 조금 더 비쳐 둬요
+}
 const occRay = new THREE.Raycaster();
 function clearView() {
-  showAll();
-  const groups = OCC().filter(g => g.visible), from = camera.position;
+  const pet = who !== WHO.person; if (pet) unhide(); else showAll();
+  if (pet) ghostView();
+  const groups = (pet ? [wallG, tallG, upper, hung, doorG] : OCC()).filter(g => g.visible), from = camera.position;
   for (const y of [.15, .8, 1.5].map(v => v * (who.eye + .1) / 1.68)) for (const side of [-.3, -.15, 0, .15, .3].map(v => v * (who === WHO.person ? 1 : .5))) {
     const to = new THREE.Vector3(P.x + Math.cos(P.yaw) * side, y, P.z - Math.sin(P.yaw) * side), dir = to.clone().sub(from), dist = dir.length();
     occRay.set(from, dir.normalize()); occRay.far = dist - .05;
