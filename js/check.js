@@ -89,6 +89,7 @@
     new ResizeObserver(covered).observe(card);
     // 이 확인을 끝내고(집 데이터에서 표시를 지우고) 다음 곳으로
     const clear = (h, o) => { if (o.i != null) return delete h.rooms[o.i].check; h.check = (h.check || []).filter(c => c.k !== o.c[0].k); if (!h.check.length) delete h.check; };
+    const FXN = { fxbasin: '세면대', fxtoilet: '변기', fxcounter: '싱크대' };
     async function okay(o) {
       const k = list.indexOf(o); clear(H, o);
       try { await C.save(); } catch (e) { console.warn(e); }
@@ -186,6 +187,10 @@
       const edit = on => { st.edit = on; tools.hidden = !on; if (on) { pick(miss && !r && !walls ? 'room' : 'wall'); plan.setBox(r ? around(o.i, 1300) : whole()); if ((miss || walls) && !r && !nameIn) nameBox(''); wallB.hidden = true; } plan.redraw(); covered(); if (on && plan.offsetTop > 120) card.scrollTop = plan.offsetTop - 12; };
       const wallB = button('chklink', '✏️ 벽·문·창문 고치기', () => edit(true)); body.append(wallB);
       if (r) body.append(button('chklink', '이 이름표 지우기', async () => { try { busy(true); await C.commit({ mut: h => { h.rooms.splice(o.i, 1); }, note: [`${r.name} 이름표 지움`], q: nextQ(o) }); } catch (e) { fail(e); } }));
+      // 도면에서 못 찾은 설비: 누르면 그 방 벽 쪽에 놓여요. 자리와 방향은 3D에서 끌어서 맞춰요
+      const fx = o.c.find(c => c.k === 'fx'); if (fx && C.putFx) {
+        const row = el('div', 'chkchips'), left = new Set(fx.need); fx.need.forEach(t => { const b = button('', FXN[t] + ' 놓기', () => { C.putFx(t, o.i); b.disabled = true; b.textContent = '✓ ' + FXN[t]; left.delete(t); say(left.size ? '' : '놓았어요. 3D에서 끌어서 자리를 맞춰 주세요.'); }); row.append(b); }); body.prepend(row);
+      }
       const foot = el('div', 'chkfoot'), ok = button('', r ? '맞아요' : '이대로 둘게요', () => okay(o)), go = button('go', '고치기', apply); foot.append(ok, go); card.append(foot);
       const busy = b => { ok.disabled = go.disabled = b; if (b) say('바꾸는 중이에요…'); }, fail = e => { console.error(e); busy(false); say('바꾸지 못했어요. 새로고침 후 다시 해 주세요.'); };
       if (miss || walls) edit(true); else if (o.c.some(c => c.k === 'open' || c.k === 'merge')) edit(true);

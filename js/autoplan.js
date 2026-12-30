@@ -442,6 +442,12 @@ const MirijipAuto = (() => {
         while (a0 - 1 >= 0 && at(e, a0 - 1)) a0--;
         while (a1 + 1 < (horiz ? H : W) && at(e, a1 + 1)) a1++;
         a1++;
+        // 방 이름 글자의 하얀 테두리가 벽 끝을 갉아 얇아졌으면(오산세교2 85A 욕실1), 조금 안쪽의 온전한 벽 두께로 재요
+        if ((a1 - a0) * mmPerPx < 100 && (a1 - a0) * mmPerPx >= 50) {
+          const seen = {}; let n = 0;
+          for (let k = 2; k * mmPerPx < 450; k++) { const E = e - dir * k; if (E < 0 || E >= (horiz ? W : H) || !at(E, c0)) break; let p = c0, q = c0; while (p > 0 && at(E, p - 1)) p--; while (q + 1 < (horiz ? H : W) && at(E, q + 1)) q++; n++; const T = (q + 1 - p) * mmPerPx; if (T >= 100 && T <= 260) { const K = p + ',' + (q + 1); seen[K] = (seen[K] || 0) + 1; } }
+          const b = Object.keys(seen).sort((x, y) => seen[y] - seen[x])[0]; if (b && seen[b] >= 4) [a0, a1] = b.split(',').map(Number);
+        }
         const t = a1 - a0;
         // 바깥벽은 도면에서 45cm 넘게 두껍게 그려지기도 해요(의정부고산 외벽 453mm 실측: 상한 450에 3mm 걸려
         // 거실·침실 창 틈을 못 찾아 벽 닫힘 경고가 떴어요). 56cm까지는 벽 끝으로 봐요.
@@ -501,6 +507,10 @@ const MirijipAuto = (() => {
           // 현관 디딤턱처럼 진한 띠로만 칠한 곳(창틀 줄무늬 없음)은 창이 아니라 트인 통로예요
           if (m0 && m0[0] < 95 && stripes < 12) { if (dbg) dbg.push([rect, 'sill', m0]); continue; }
           if (m0 && sd.some(same)) { if (dbg) dbg.push([rect, 'floor', m0, sd]); continue; }
+        }
+        if (kind === 'door' && len > 850) {   // 방문 자리로 잡힌 현관 디딤턱(진한 띠)도 트인 통로예요
+          let s = 0, n = 0, dk = 0; for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) { const i = y * W + x; if (wall[i]) continue; s += P.gray[i]; n++; if (P.gray[i] < 120) dk++; }
+          if (n && s / n < 100 && dk > n * .8) { if (dbg) dbg.push([rect, 'sill', s / n]); continue; }
         }
         if (dbg) dbg.push([rect, 'cand', kind, Math.round(len), +frameFrac.toFixed(2), +stripes.toFixed(1), sideA, sideB, +darkFrac.toFixed(3), +outFrac.toFixed(2)]);
         if (kind === 'door' && len > 1300 && len < 2600) {
@@ -591,18 +601,28 @@ const MirijipAuto = (() => {
   }
   // 욕실 설비 가르기: 색기 없는 흰 덩어리(lite)를 크기와 방향으로 욕조·변기·세면대로 나눠요.
   // 등을 댄 벽에서 튀어나온 길이가 폭보다 길면 변기, 아니면 세면대예요. room은 칸 번호 그림이에요
-  function sanitary(P, wall, lite, room, mmPerPx, skip) {
+  function sanitary(P, wall, lite, room, mmPerPx, skip, split) {
     const { W, H } = P, px = mm => mm / mmPerPx, cand = [], res = []; lite = open(close(lite, W, H, 5), W, H, Math.max(3, Math.round(px(90)) | 1));
-    for (const c of components(lite, W, H).comps) {
+    // 세면대와 변기가 이름 글자의 흰 테두리로 이어져 욕조만 한 덩어리가 됐으면, 가운데 잘록한 곳에서 나눠요 (욕조는 폭이 고르게 차 있어요)
+    const cut = c => {
+      const w = c.x1 - c.x0, h = c.y1 - c.y0, hz = w >= h, L = Math.max(w, h), D = Math.min(w, h); if (L * mmPerPx < 1050 || L * mmPerPx > 1650 || D * mmPerPx < 400 || D * mmPerPx > 680) return [c];
+      const p = new Float32Array(L); for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (lite[y * W + x]) p[hz ? x - c.x0 : y - c.y0]++;
+      let b = -1, v = 1e9; for (let k = Math.round(L * .3); k < L * .7; k++) if (p[k] < v) { v = p[k]; b = k; } const top = [...p].sort((x, y) => y - x)[Math.floor(L * .2)]; if (v > top * .6) return [c];
+      return [[0, b], [b + 1, L]].map(([a0, a1]) => { const q = { x0: 1e9, y0: 1e9, x1: 0, y1: 0, n: 0 }; for (let y = hz ? c.y0 : c.y0 + a0; y < (hz ? c.y1 : c.y0 + a1); y++) for (let x = hz ? c.x0 + a0 : c.x0; x < (hz ? c.x0 + a1 : c.x1); x++) if (lite[y * W + x] && p[hz ? x - c.x0 : y - c.y0] > top * .5) { q.n++; if (x < q.x0) q.x0 = x; if (x >= q.x1) q.x1 = x + 1; if (y < q.y0) q.y0 = y; if (y >= q.y1) q.y1 = y + 1; } return q; }).filter(q => q.n);
+    };
+    for (const c of (split ? components(lite, W, H).comps.flatMap(cut) : components(lite, W, H).comps)) {
       const w = c.x1 - c.x0, h = c.y1 - c.y0, L = Math.max(w, h) * mmPerPx, D = Math.min(w, h) * mmPerPx, cx = (c.x0 + c.x1) >> 1, cy = (c.y0 + c.y1) >> 1; if (skip && skip(cx, cy) || c.n < w * h * .45) continue;
       const rm = room[cy * W + cx] || (() => { for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (room[y * W + x]) return room[y * W + x]; return 0; })();
       if (L >= 1100 && L <= 1950 && D >= 520 && D <= 1000) { cand.push({ kind: 'tub', c, rm }); continue; }
       if (L < 330 || L > 1000 || D < 300 || D > 700) continue;
       const d = { l: wallDist(wall, P, c.x0, c.y0, c.y1, -1, 0), r: wallDist(wall, P, c.x1 - 1, c.y0, c.y1, 1, 0), t: wallDist(wall, P, c.y0, c.x0, c.x1, 0, -1), b: wallDist(wall, P, c.y1 - 1, c.x0, c.x1, 0, 1) };
-      const back = Object.keys(d).reduce((a, b) => d[a] <= d[b] ? a : b); if (d[back] * mmPerPx > 320) continue;
+      let back = Object.keys(d).reduce((a, b) => d[a] <= d[b] ? a : b); if (d[back] * mmPerPx > 320) continue;
       const rt = q => q === 't' || q === 'b' ? h / w : w / h;
       // 모서리에 있으면 등을 댄 벽이 둘 중 하나예요: 길게 튀어나온 쪽(변기)으로도 봐 두고, 세면대로 정해지면 가까운 벽을 써요
-      const long = Object.keys(d).filter(q => d[q] * mmPerPx <= 340).reduce((a, b) => rt(a) >= rt(b) ? a : b, back);
+      const cov = q => { let n = 0, k = 0; const v = q === 't' || q === 'b', a0 = v ? c.x0 : c.y0, a1 = v ? c.x1 : c.y1, e = q === 't' ? c.y0 : q === 'b' ? c.y1 - 1 : q === 'l' ? c.x0 : c.x1 - 1, s = q === 't' || q === 'l' ? -1 : 1; for (let a = a0; a < a1; a += 2) { n++; for (let t = 1; t < px(340); t++) { const x = v ? a : e + s * t, y = v ? e + s * t : a; if (x < 0 || y < 0 || x >= W || y >= H || wall[y * W + x]) { k++; break; } } } return k / n; };
+      // 옆 벽 모서리에 살짝 걸친 쪽은 등이 아니에요 (오산세교2 85A 욕실2 세면대)
+      if (cov(back) <= .6) { const full = Object.keys(d).filter(q => d[q] * mmPerPx <= 320 && cov(q) > .6); if (full.length) back = full.reduce((a, b) => d[a] <= d[b] ? a : b); }
+      const long = Object.keys(d).filter(q => d[q] * mmPerPx <= 340 && (q === back || cov(q) > .6)).reduce((a, b) => rt(a) >= rt(b) ? a : b, back);
       cand.push({ kind: '?', c, rm, back, long, d, ratio: rt(long) });
     }
     // 욕조 안의 물받이·받침 그림은 따로 세지 않아요
@@ -679,12 +699,19 @@ const MirijipAuto = (() => {
   }
   // 색을 입힌 도면(오산세교 A5 등): 바닥은 옅은 베이지, 설비는 색기 없는 회색·흰색, 붙박이장은 진한 회색 칸으로 그려요.
   // 이런 도면은 색기만으로 설비와 바닥이 또렷이 갈려서 따로 읽어요. 그런 도면이 아니면 null을 돌려줘요.
+  // JPG로 저장하며 생긴 색 얼룩을 고르게: 둘레 몇 픽셀의 색기 평균 (벽·바깥은 빼고)
+  function softSat(P, free, r) {
+    const { W, H, sat } = P, S = new Float32Array((W + 1) * (H + 1)), C = new Uint32Array((W + 1) * (H + 1)), o = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) { let a = 0, c = 0; for (let x = 0; x < W; x++) { const i = y * W + x; if (free[i]) { a += sat[i]; c++; } const k = (y + 1) * (W + 1) + x + 1; S[k] = S[k - W - 1] + a; C[k] = C[k - W - 1] + c; } }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(W, x + r + 1), y1 = Math.min(H, y + r + 1), q = (A, X, Y) => A[Y * (W + 1) + X], n = q(C, x1, y1) - q(C, x0, y1) - q(C, x1, y0) + q(C, x0, y0); o[y * W + x] = n ? (q(S, x1, y1) - q(S, x0, y1) - q(S, x1, y0) + q(S, x0, y0)) / n : sat[y * W + x]; }
+    return o;
+  }
   function tonedFixtures(P, wall, out, opens, mmPerPx, bb) {
     const { W, H, mn, sat, gray } = P, px = mm => mm / mmPerPx, N = W * H, free = new Uint8Array(N), k = Math.max(3, Math.round(px(90)) | 1);
     for (let y = bb[1]; y < bb[3]; y++) for (let x = bb[0]; x < bb[2]; x++) { const i = y * W + x; if (!wall[i] && !out[i]) free[i] = 1; }
     for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) free.fill(0, y * W + o.rect[0], y * W + o.rect[2]);
-    let dark = new Uint8Array(N), lite = new Uint8Array(N), nf = 0; const hs = new Uint32Array(256), hm = new Uint32Array(256);
-    for (let i = 0; i < N; i++) if (free[i]) { nf++; if (sat[i] <= 4 && gray[i] >= 60 && gray[i] <= 150) dark[i] = 1; else if (sat[i] <= 3 && mn[i] >= 170 && mn[i] <= 247) lite[i] = 1; if (mn[i] > 150 && mn[i] < 243) hs[sat[i]]++; }
+    let dark = new Uint8Array(N), lite = new Uint8Array(N), nf = 0; const hs = new Uint32Array(256), hm = new Uint32Array(256), soft = softSat(P, free, Math.max(1, Math.round(px(30))));
+    for (let i = 0; i < N; i++) if (free[i]) { nf++; if (soft[i] <= 4 && gray[i] >= 60 && gray[i] <= 150) dark[i] = 1; else if (soft[i] <= 4.2 && mn[i] >= 170 && mn[i] <= 247) lite[i] = 1; if (mn[i] > 150 && mn[i] < 243) hs[sat[i]]++; }
     dark = open(dark, W, H, k);
     let nd = 0, nl = 0, ns = 0; for (let i = 0; i < N; i++) { nd += dark[i]; nl += lite[i]; } for (let v = 0; v < 256; v++) ns += hs[v];
     const med = (h, n) => { let c = 0; for (let v = 0; v < 256; v++) { c += h[v]; if (c >= n / 2) return v; } return 0; }, fs = med(hs, ns);
@@ -705,16 +732,17 @@ const MirijipAuto = (() => {
         else for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) if (lab[y * W + x] === c.id) shelf[y * W + x] = 1;
       } }
     // 2) 조리대·아일랜드: 바닥보다 밝고 색기가 적은 고른 면. 둘레에 그림자 선이 있고 바깥이 마루 바닥일 때만이에요
-    const pale = Uint8Array.from(free, (f, i) => f && mn[i] > fm + 7 && mn[i] < 247 && sat[i] < fs - 1 ? 1 : 0), odd = v => Math.max(3, Math.round(px(v)) | 1), tops = [];
+    const pale = Uint8Array.from(free, (f, i) => f && mn[i] > fm + 7 && mn[i] < 247 && soft[i] < fs - 1 ? 1 : 0), odd = v => Math.max(3, Math.round(px(v)) | 1), tops = [];
     const isles = components(open(close(pale, W, H, 5), W, H, odd(250)), W, H).comps.map(c => ({ ...c, isle: 1 }));
     // 벽에 붙은 조리대는 개수대·가스레인지 그림에 끊기니 흰 덩어리까지 넣고 더 넓게 이어 봐요
     const benches = components(open(close(pale.map((v, i) => v || lite[i]), W, H, odd(170)), W, H, odd(200)), W, H).comps;
-    const isFloor = i => free[i] && Math.abs(mn[i] - fm) <= 16 && Math.abs(sat[i] - fs) <= 4;
+    const isFloor = i => free[i] && Math.abs(mn[i] - fm) <= 16 && Math.abs(soft[i] - fs) <= 4;
+    const wins = opens.filter(o => o.kind === 'window').map(o => o.rect), shut = (x, y) => solid(x, y) || wins.some(r => x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
     for (const c of isles.concat(benches)) {
       const w = c.x1 - c.x0, h = c.y1 - c.y0, L = Math.max(w, h), D = Math.min(w, h), hz = w >= h; if (L < px(800) || L > px(5000) || D < px(220) || D > px(1300) || c.n < w * h * (c.isle ? .72 : .5)) continue;
       // 네 변마다: 그림자 선이 있는 비율, 선 너머가 마루인 비율, 벽(또는 상부장)까지 닿는 비율
       const side = (dx, dy) => { let n = 0, ln = 0, fl = 0, wl = 0; const a0 = dx ? c.y0 : c.x0, a1 = dx ? c.y1 : c.x1, e = Math.round((a1 - a0) * .06);
-        for (let a = a0 + e; a < a1 - e; a += 2) { n++; let lo = 255, w1 = 0; for (let t = -2; t < px(520); t++) { const x = dx ? (dx > 0 ? c.x1 - 1 + t : c.x0 - t) : a, y = dy ? (dy > 0 ? c.y1 - 1 + t : c.y0 - t) : a; if (solid(x, y)) { w1 = 1; break; } if (t < px(110)) lo = Math.min(lo, mn[y * W + x]); }
+        for (let a = a0 + e; a < a1 - e; a += 2) { n++; let lo = 255, w1 = 0; for (let t = -2; t < px(520); t++) { const x = dx ? (dx > 0 ? c.x1 - 1 + t : c.x0 - t) : a, y = dy ? (dy > 0 ? c.y1 - 1 + t : c.y0 - t) : a; if (shut(x, y)) { w1 = 1; break; } if (t < px(110)) lo = Math.min(lo, mn[y * W + x]); }
           if (lo < fm - 14) ln++; if (w1) wl++; const t = Math.round(px(180)), x = dx ? (dx > 0 ? c.x1 + t : c.x0 - t) : a, y = dy ? (dy > 0 ? c.y1 + t : c.y0 - t) : a; if (!solid(x, y) && isFloor(y * W + x)) fl++; }
         return n ? { ln: ln / n, fl: fl / n, wl: wl / n } : { ln: 0, fl: 0, wl: 0 }; };
       const s = { l: side(-1, 0), r: side(1, 0), t: side(0, -1), b: side(0, 1) }, v = Object.values(s), rect = [c.x0, c.y0, c.x1, c.y1];
@@ -726,6 +754,10 @@ const MirijipAuto = (() => {
       const m = (c.x0 + c.x1) >> 1, n = (c.y0 + c.y1) >> 1, reach = [];
       for (let q = 1; q < 8; q++) { let t = 0; const x0 = hz ? c.x0 + Math.round(w * q / 8) : 0, y0 = hz ? 0 : c.y0 + Math.round(h * q / 8); for (; t < px(700); t++) { const x = hz ? x0 : back === 'l' ? m - t : m + t, y = hz ? (back === 't' ? n - t : n + t) : y0; if (solid(x, y)) break; } reach.push(t); }
       reach.sort((p, q) => p - q); const far = reach[2]; if (back === 't') rect[1] = n - far + 1; else if (back === 'b') rect[3] = n + far; else if (back === 'l') rect[0] = m - far + 1; else rect[2] = m + far;
+      // 양 끝: 벽까지 65cm 안이고 그 사이가 마루가 아니면 벽까지 이어진 조리대예요
+      for (const dir of [-1, 1]) { const at = hz ? (dir < 0 ? rect[0] : rect[2] - 1) : (dir < 0 ? rect[1] : rect[3] - 1), mid = hz ? (rect[1] + rect[3]) >> 1 : (rect[0] + rect[2]) >> 1; let t = 1, fl = 0, n = 0, hit = false;
+        for (; t < px(650); t++) { const q = at + dir * t; if (hz ? solid(q, mid) : solid(mid, q)) { hit = true; break; } for (let z = hz ? rect[1] : rect[0]; z < (hz ? rect[3] : rect[2]); z += 2) { n++; if (isFloor(hz ? z * W + q : q * W + z)) fl++; } }
+        if (hit && t > 1 && fl < n * .35) rect[(hz ? 0 : 1) + (dir > 0 ? 2 : 0)] = dir < 0 ? at - t + 1 : at + t; }
       const fit = snug(rect); tops.push(fit); add('counter', fit);
     }
     const inTop = (x, y) => tops.some(r => x >= r[0] - 2 && x <= r[2] + 2 && y >= r[1] - 2 && y <= r[3] + 2);
@@ -740,7 +772,7 @@ const MirijipAuto = (() => {
         if (parts.length && c.n * mmPerPx * mmPerPx / 1e6 >= .15) add('cabinet', [Math.min(...parts.map(r => r[0])), Math.min(...parts.map(r => r[1])), Math.max(...parts.map(r => r[2])), Math.max(...parts.map(r => r[3]))], parts);
       } }
     // 4) 욕실 설비: 색기 없는 흰색 덩어리
-    for (const f of sanitary(P, wall, lite, components(free, W, H).lab, mmPerPx, inTop)) add(f.kind, f.rect, null, f.back ? { back: f.back } : null);
+    for (const f of sanitary(P, wall, lite, components(free, W, H).lab, mmPerPx, inTop, true)) add(f.kind, f.rect, null, f.back ? { back: f.back } : null);
     return res;
   }
   // 주방 상판은 개수대·가스레인지 그림 때문에 끊겨 보여서, 주변의 밝은 무채색을 넉넉히 이어 붙여요
@@ -1134,11 +1166,13 @@ const MirijipAuto = (() => {
     const { P, wall, out, opens, fx, bb } = A, { W, H } = P; let bar = wall.slice();
     // 두 줄로 쓴 이름(현관 / 창고, 실외기 / 실)은 하나로 합쳐요
     ocr = ocr.map(r => ({ ...r }));
+    if (ocr.some(o => /^침실\d/.test(o.name))) ocr.forEach(o => { if (o.name === '거실/침실') o.name = '거실'; });   // 침실1·2가 따로 있으면 원룸형 표기가 아니에요
     for (const a of ocr) for (const b of ocr) {
       if (a === b || a.gone || b.gone) continue;
       const dy = (b.y - a.y) * mmPerPx, dx = Math.abs(b.x - a.x) * mmPerPx, both = a.name + b.name;
       if (dy > 80 && dy < 650 && dx < 450 && ROOM_WORDS.includes(both)) { a.name = both; a.y = (a.y + b.y) / 2; b.gone = true; }
       // 한 줄에 나란히 쓴 '거실/침실'(원룸형)이 두 이름으로 읽힌 경우
+      else if (a.name === '거실' && /^침실$/.test(b.name) && Math.abs(dy) < 200 && dx < 900 && ocr.some(o => /^침실\d/.test(o.name))) b.gone = true;   // 침실1·2가 따로 있으면 원룸형이 아니라 거실 글자를 두 번 읽은 거예요
       else if (a.name === '거실' && /^침실$/.test(b.name) && Math.abs(dy) < 200 && dx < 900) { a.name = '거실/침실'; a.x = (a.x + b.x) / 2; b.gone = true; }
       // '현관창고'와 그 조각 '창고'를 같은 자리에서 두 번 읽은 경우
       else if (a.name !== b.name && a.name.length > b.name.length && a.name.endsWith(b.name) && !a.name.includes('/') && Math.abs(dy) < 500 && dx < 900) b.gone = true;
@@ -1597,7 +1631,7 @@ const MirijipAuto = (() => {
       doors: opens.filter(o => o.kind === 'door').map(o => ({ rectMm: rr(o.rect) })),
       entryDoors: opens.filter(o => o.kind === 'entry').map(o => ({ rectMm: rr(o.rect) })),
       extZones: rooms.flatMap(r => r.ext > .3 ? r.zones || [] : []).map(z => ({ rectMm: rr(z.rect), lines: z.lines.map(rr) })),
-      fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null })),
+      fixtures: fx.map(f => ({ rectMm: rr(f.rect), parts: f.parts.map(rr), kind: f.kind, heightM: heights[f.kind] || null, back: f.back })),
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
       rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: r.widthMm || null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] }

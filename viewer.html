@@ -85,7 +85,8 @@
     <div class="joy" id="joy" hidden><i id="knob"></i></div>
     <div class="fxpop" id="fxPop" hidden>
       <span id="fxPopName"></span>
-      <button type="button" id="fxPopGo">비우기</button>
+      <button type="button" id="fxPopMove">옮기기·돌리기</button>
+      <button type="button" id="fxPopGo">없애기</button>
       <button type="button" id="fxPopX" aria-label="닫기">✕</button>
     </div>
     <div class="dimbar" id="dimBar" hidden><span class="dl">📐 화살표 끝(벽 안쪽 면) 사이 길이, mm예요. 도면과 다르면 숫자를 <b>눌러</b> 고치세요.</span><span class="ds">📐 치수(mm)가 도면과 다르면 숫자를 <b>눌러</b> 고치세요</span><button type="button" id="dimDone">확인 끝</button></div>
@@ -163,8 +164,8 @@
       <ul class="flist" id="fList"></ul>
 
       <details class="fxbox" id="fxBox">
-        <summary>붙박이장 비우기 (냉장고 자리 등)</summary>
-        <p class="ftip">3D 화면에서 붙박이장을 누르거나 아래 목록에서 <b>비우기</b>를 누르면 바로 빠져요. 냉장고·김치냉장고 자리이거나 빼고 싶은 것에 쓰세요. 그 자리가 빈 바닥이 되어 냉장고 같은 가구를 놓아볼 수 있어요. 언제든 <b>되살리기</b>로 돌아와요.</p>
+        <summary>세면대·싱크대·붙박이장 옮기기</summary>
+        <p class="ftip">도면과 다르게 놓인 것은 3D 화면에서 <b>톡 누르거나 꾹 눌러</b> 옮기고, 돌리고, 없앨 수 있어요. 빠진 것은 위 가구 종류에서 <b>욕실·싱크대·붙박이장</b>을 골라 놓아 주세요. 언제든 원래대로 돌아와요.</p>
         <ul class="flist" id="fxList"></ul>
       </details>
 
@@ -212,8 +213,8 @@
 <script src="js/measure.js?v=2"></script>
 <script src="js/person.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
-<script src="js/check.js?v=1"></script>
-<script src="js/viewer.js?v=20261230-props2-keep2"></script>
+<script src="js/check.js?v=2"></script>
+<script src="js/viewer.js?v=20261230-fixtures1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
