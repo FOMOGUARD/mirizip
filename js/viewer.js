@@ -9,7 +9,12 @@ document.addEventListener('selectstart', noSelect);
 const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
-const base = (params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
+// 링크 주소는 # 뒤만 다를 때가 있어요. 그러면 브라우저가 화면을 새로 열지 않아 보던 집이 그대로 남으니, 집 정보가 바뀌면 직접 새로 열어요
+const linkPart = h => (h.match(/[#&][sd]=[^&]*/) || [''])[0], linkNow = linkPart(location.hash);
+addEventListener('hashchange', () => { if (linkPart(location.hash) !== linkNow) location.reload(); });
+// 받은 링크: #s=(등록된 집 이름.)짧은 글자 → js/link.js로 풀어요. #d=는 12/30 전에 보낸 긴 링크예요 (계속 열려야 해요)
+const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
+const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
 function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
 if (!window.THREE || !THREE.OrbitControls) return fail('3D 화면을 여는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
@@ -22,15 +27,11 @@ async function unpackLink(str) {
   const txt = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   return JSON.parse(txt);
 }
-async function packLink(obj) {
-  const st = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  const u8 = new Uint8Array(await new Response(st).arrayBuffer()); let bin = '';
-  for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 const hashStr = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-let shared = null; const linkD = (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
-if (linkD) { try { shared = await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
+let shared = null;
+// 어느 집인지 모르는 주소면 예시 집을 대신 보여주지 않아요 (받은 사람이 그 집으로 잘못 알 수 있어요)
+if (!linkD && (params.has('s') || linkPart(location.hash) || (!params.get('house') && !params.get('local')))) return fail('링크에 집 정보가 없어요. 링크가 잘렸을 수 있으니, 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.');
+if (linkD) { try { shared = linkS ? MirissokLink.unpack(linkD) : await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
 const localId = shared ? null : params.get('local');
 const KEY = shared ? 'link:' + hashStr(linkD) : (params.get('local') || base);
 try {
@@ -3768,12 +3769,15 @@ $('sendBtn').onclick = async () => {
   // 링크 하나에 집 구조와 지금 가구 배치를 담아요. 받은 사람은 링크만 누르면 바로 3D로 봐요
   const btn = $('sendBtn'); btn.disabled = true;
   try {
-    if (!window.CompressionStream) throw new Error('old');
-    const cur = serF(), L = getL().find(o => o.items === cur), payload = { v: 1, n: L ? L.name : '', f: JSON.parse(cur), fx: fxOff };
-    let url = location.origin + location.pathname;
-    if (localId || (shared && shared.h)) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; delete h.check; h.rooms.forEach(r => delete r.check); payload.h = h; }
-    else url += '?house=' + encodeURIComponent(base).replace(/%2F/g, '/');
-    url += '#d=' + await packLink(payload);
+    const cur = serF(), L = getL().find(o => o.items === cur), payload = {};
+    if (L) payload.n = L.name;
+    payload.f = JSON.parse(cur).map(o => o.bare ? o : { ...o, x: Math.round(o.x), y: Math.round(o.y), ang: Math.round(o.ang * 100) / 100 });   // 1mm보다 작은 자리는 링크만 길게 해요
+    if (fxOff.length) payload.fx = fxOff;
+    const mine = localId || (shared && shared.h);
+    if (mine) { const h = JSON.parse(JSON.stringify(house)); if (h.floor) delete h.floor.cropPx; delete h.check; delete h.guessArea; h.rooms.forEach(r => delete r.check); payload.h = h; }
+    const code = MirissokLink.pack(payload), reg = /^samples\/([\w/-]+)$/.exec(base);
+    // ?s=는 링크마다 다른 짧은 표시예요(집 정보 아님). 주소가 달라야 저장된 예전 화면이나 보던 집이 남지 않고 새로 열려요
+    const url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
     let done = false;
     if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
     if (!done) { await navigator.clipboard.writeText(url); }
