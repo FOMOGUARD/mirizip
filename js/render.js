@@ -10,7 +10,7 @@ import {
   progressPercent, etaFromRate, formatEta,
   validatePayload, materialPlan, materialTune, nodeExcluded, createRenderState, createRunGate, statusDue, watchdog, safeFileName, choosePhotoCamera,
   LIGHTING, RENDER_RETRY_PLAN, renderPlan, adaptiveTarget, rateWindowReady, shouldFinishRender, shouldAbortRender, shouldRetryEarly, MAX_RENDER_MS, isBlankImage, denoisePlan, denoisePixels, noiseSigma,
-} from './render-core.js?v=20261229-photo2';
+} from './render-core.js?v=20261230-photo4';
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), barEl = $('bar'), barFill = $('barFill');
