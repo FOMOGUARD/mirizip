@@ -397,7 +397,13 @@ function planPick() {
   const plans = all.filter(c => c.n >= all[0].n * .25 && c.ax >= .45);   // 평면도 .58 이상, 입체 그림 .25 이하(가진 팸플릿 19쪽 실측)
   if (!plans.length) return { box: null, why: '그림에서 위에서 내려다본 평면도를 찾지 못했어요. 입체 그림(조감도)이나 사진만 있는 것 같아요. 평면도가 있는 그림을 올려 주시거나, 이 그림 안에 평면도가 있다면' + ASK.replace(' 그림에서', '') };
   if (plans.length > 1 && plans[1].n > plans[0].n * .5) return { box: null, many: plans.filter(c => c.n > plans[0].n * .5).map(c => c.box).sort((a, b) => a[0] - b[0]), why: '평면도가 여러 개 있어요. 그림에서 <b>우리 집 평면도를 눌러 주세요.</b>' };
-  return { box: houseCore(plans[0].box) };
+  // 넓은 창·문 때문에 벽이 둘로 끊겨 한쪽 방이 빠졌는지 봐요: 바닥색이 이어져 있고 바로 옆에 붙은 벽 묶음이면 같은 집이에요 (오산세교2 85A를 잘라 올린 그림)
+  let core = houseCore(plans[0].box); const near = (a, b) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) < Math.max(core[2] - core[0], core[3] - core[1]) * .12, rest = all.filter(c => c !== plans[0] && c.ax >= .45 && c.n >= plans[0].n * .04 && near(c.box, core));
+  if (rest.length) {
+    const u = rest.reduce((q, c) => [Math.min(q[0], c.box[0]), Math.min(q[1], c.box[1]), Math.max(q[2], c.box[2]), Math.max(q[3], c.box[3])], core), w = houseCore(u), area = q => (q[2] - q[0]) * (q[3] - q[1]), e = cs * 2;
+    if (area(w) > area(core) * 1.05 && area(w) < area(core) * 2.5 && w[0] <= core[0] + e && w[1] <= core[1] + e && w[2] >= core[2] - e && w[3] >= core[3] - e) core = w;
+  }
+  return { box: core };
 }
 // 평면도 묶음 안에서 '집'만 골라요. 집은 벽과 바닥색이 한 덩어리로 이어져 있고, 치수선·면적 표·욕실 확대 동그라미는
 // 하얀 종이로 떨어져 있어요. 종이가 아닌 곳을 이어(가는 안내선은 끊고) 검은 벽이 가장 많은 덩어리를 집으로 봐요.
@@ -422,13 +428,14 @@ function houseCore(box) {
   return Math.max(X1 - X0, Y1 - Y0) > L * .3 && Math.min(X1 - X0, Y1 - Y0) > L * .12 ? [X0, Y0, X1, Y1] : box;
 }
 // 집 둘레에서 집이 아닌 큰 검은 그림(욕실 확대 동그라미, 표 줄, 색칠한 상자)을 지워요. 치수 숫자와 눈금은 작아서 그대로 남아요.
-function cleanAround() {
+function cleanAround(all) {   // all: 눈금까지 다 지우기 (크기를 읽은 뒤, 눈금이 벽이 되지 않게)
   if (!S.core) return;
   const k = S.hi.width / S.crop.w, q = S.core, b = [(q[0] - S.crop.x) * k, (q[1] - S.crop.y) * k, (q[2] - S.crop.x) * k, (q[3] - S.crop.y) * k], L = Math.max(b[2] - b[0], b[3] - b[1]), pad = L * .012;
   const P = MirijipAuto.pixels(S.hi), m = new Uint8Array(P.W * P.H); for (let i = 0; i < m.length; i++) m[i] = P.gray[i] < 110 ? 1 : 0;
   const g = S.hi.getContext('2d'), g2 = S.plan.getContext('2d'), s = S.plan.width / S.hi.width; g.fillStyle = g2.fillStyle = '#fff';
   for (const c of MirijipAuto.components(m, P.W, P.H).comps) {
     if (Math.max(c.x1 - c.x0, c.y1 - c.y0) < L * .06 || !(c.x1 <= b[0] - pad || c.x0 >= b[2] + pad || c.y1 <= b[1] - pad || c.y0 >= b[3] + pad)) continue;
+    const w = c.x1 - c.x0, h = c.y1 - c.y0; if (!all && c.n > w * h * .85 && Math.max(w, h) > Math.min(w, h) * 2.5 && Math.max(w, h) < L * .12) continue;   // 벽 두께만큼 굵게 그린 치수 눈금은 남겨요
     const r = [c.x0 - 3, c.y0 - 3, c.x1 - c.x0 + 6, c.y1 - c.y0 + 6];
     g.fillRect(...r); g2.fillRect(...r.map(v => v * s));
   }
@@ -594,7 +601,7 @@ async function textNames() {
 async function finishAuto() {
   S.busy = true; show('A');
   prog(2, 'run'); await tick();
-  const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
+  cleanAround(true); const A = MirijipAuto.analyze(S.plan, S.mmPerPx);
   // 이미지에서 직접 맞춘 축척으로 찾은 벽이 말이 안 되는 크기면(예: 0.8m × 0.9m) 결과를 만들지 않고 숫자 화면으로 돌아가요
   if (!S.page && !S.scaleAuto && !S.scaleFrom) {
     const d = wallSizeMm(A.wall, S.mmPerPx);
@@ -669,7 +676,7 @@ function buildHouse(meta) {
   } catch (e) { console.warn(e); }
   // 3D 화면에 '!'로 띄울 곳을 집 데이터에 함께 적어 둬요
   try {
-    const F = MirijipMeasure.facts(house, ms.length ? ms : undefined), C = MirijipConfirm.checks(house.rooms.map((r, i) => ({ name: r.name, guessed: !!(S.rooms[i] && S.rooms[i].guessed) })), F, MirijipMeasure.roomIssues(house, F), S.scaleFrom);
+    const F = MirijipMeasure.facts(house, ms.length ? ms : undefined), C = MirijipConfirm.checks(house.rooms.map((r, i) => ({ name: r.name, posMm: r.posMm, guessed: !!(S.rooms[i] && S.rooms[i].guessed) })), F, MirijipMeasure.roomIssues(house, F), S.scaleFrom, house.fixtures);
     house.rooms.forEach((r, i) => { if (C.rooms[i].length) r.check = C.rooms[i]; });
     if (C.whole.length) house.check = C.whole;
     if (S.scaleFrom) house.guessArea = S.guessArea;   // 집 크기를 맞출 때 쓴 전용면적: 3D에서 면적을 고치면 이 값과 견줘 다시 맞춰요
