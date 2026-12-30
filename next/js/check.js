@@ -235,7 +235,7 @@
       const b = el('button', 'go', '저장'); b.type = 'submit'; f.append(b);
       f.onsubmit = async e => { e.preventDefault(); b.disabled = true; try { await C.commit({ note: ['집 정보 고침'], mut: h => { h.name = n.value.trim() || h.name; h.complex = cx.value.trim(); h.ceilingM = +ce.value || h.ceilingM; h.exclusiveAreaM2 = +ar.value || null; } }); } catch (err) { console.error(err); b.disabled = false; } };
       const p = el('p', 'ftip', '집 모양이 많이 다르면 '), a = el('a', '', '평면도 부분을 직접 골라 다시 만들기'); a.href = 'create.html?pick=1'; p.append(a); box.append(d, p);
-      const all = button('dimbtn', '✏️ 벽·문·창문·이름표 고치기', () => { const m = matchMedia('(max-width:760px),(max-height:500px)').matches; if (m && $('sheet').classList.contains('open')) $('grip').click(); open({ i: null, c: [{ k: 'miss', t: '평면도와 다른 곳을 그려서 고쳐 주세요.' }], free: true }); });
+      const all = button('dimbtn', '✏️ 평면도에 그려서 고치기', () => { const m = matchMedia('(max-width:760px),(max-height:500px)').matches; if (m && $('sheet').classList.contains('open')) $('grip').click(); open({ i: null, c: [{ k: 'miss', t: '평면도와 다른 곳을 그려서 고쳐 주세요.' }], free: true }); });
       box.prepend(all);
     } }
     build();
@@ -248,6 +248,7 @@
         const w = pins.clientWidth, h = pins.clientHeight;
         pinEls.forEach(({ o, b }) => { const p = H.rooms[o.i].posMm; T.set(C.wx(p[0]), 1.5, C.wz(p[1])).project(C.camera); const vis = T.z < 1 && Math.abs(T.x) < 1 && Math.abs(T.y) < 1 && (1 - T.y) / 2 * h > 118; b.hidden = !vis; b.classList.toggle('on', !!cur && cur.i === o.i); if (vis) b.style.transform = `translate(${((T.x + 1) / 2 * w).toFixed(1)}px,${((1 - T.y) / 2 * h).toFixed(1)}px)`; });
       },
+      close: () => { if (!card.hidden) close(); },
       open: i => { const o = list.find(q => q.i === i); if (o) open(o); }, count: () => list.length
     };
   }
