@@ -2,7 +2,7 @@
 #   python pack.py <npz 폴더> <사이트의 models 폴더> [Poly Haven 질감 폴더(oak.png, carpet.png)]
 # kit.bin: 'MSK1' + 머리글 길이(4바이트) + 머리글 JSON + 데이터. 위치 int16, 법선 int8, 질감 좌표 int16, 색 uint8, 면 uint16.
 import sys, json, glob, os, numpy as np
-src, out = sys.argv[1], sys.argv[2]; FILE = 'kit2.bin' if src.rstrip('/').endswith('2') else 'kit.bin';   # <npz>2 폴더는 kit2.bin으로 os.makedirs(out, exist_ok=True)
+src, out = sys.argv[1], sys.argv[2]; FILE = 'kit' + (src.rstrip('/')[-1] if src.rstrip('/')[-1] in '23' else '') + '.bin';   # <npz>2 폴더는 kit2.bin, <npz>3 폴더는 kit3.bin으로 os.makedirs(out, exist_ok=True)
 buf, head = bytearray(), {}
 def put(a):
     while len(buf) % 4: buf.append(0)
