@@ -67,8 +67,11 @@
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const button = (cls, text, on) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
     // 벽을 고친 뒤 넓이가 재졌으면 '벽이 덜 막혔어요'는 저절로 풀려요
+    function tidy() {
     H.rooms.forEach((r, i) => { const F = C.FACTS.rooms[i]; if (r.check) { r.check = r.check.filter(c => !(c.k === 'open' && F && (F.areaM2 != null || F.group != null))); if (!r.check.length) delete r.check; } });
     if (H.check && C.FACTS.rooms.filter(f => f.areaM2 == null && f.group == null && f.inside == null && !/실외기|발코니|복도/.test(f.name)).length < 3) { H.check = H.check.filter(c => c.k !== 'walls'); if (!H.check.length) delete H.check; }
+    }
+    tidy();
     let list = [], cur = null, pinEls = [], first = C.fresh, timer = 0;
     const T = new THREE.Vector3();
     function build() {
@@ -249,6 +252,8 @@
         pinEls.forEach(({ o, b }) => { const p = H.rooms[o.i].posMm; T.set(C.wx(p[0]), 1.5, C.wz(p[1])).project(C.camera); const vis = T.z < 1 && Math.abs(T.x) < 1 && Math.abs(T.y) < 1 && (1 - T.y) / 2 * h > 118; b.hidden = !vis; b.classList.toggle('on', !!cur && cur.i === o.i); if (vis) b.style.transform = `translate(${((T.x + 1) / 2 * w).toFixed(1)}px,${((1 - T.y) / 2 * h).toFixed(1)}px)`; });
       },
       close: () => { if (!card.hidden) close(); },
+      // 벽·이름표를 그 자리에서 고친 뒤: 남은 곳만 다시 보여주고, 고르던 중이면 다음 곳으로
+      refresh: next => { const was = !card.hidden; tidy(); first = false; if (was) close(); else build(); if (!was || next == null) return; if (list.length) open(list[Math.min(+next || 0, list.length - 1)]); else toast('✓ 확인을 모두 끝냈어요'); },
       open: i => { const o = list.find(q => q.i === i); if (o) open(o); }, count: () => list.length
     };
   }

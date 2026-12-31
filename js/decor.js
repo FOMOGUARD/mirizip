@@ -139,9 +139,10 @@
       pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w, e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
     }
     const topRect = (p, z) => C.get().f.filter(e => e.r && inR(e.r, p, 0) && C.Z.at(...e.p) === z).pop();
-    function tapFloor(e) {   // 바닥을 톡: 작은 단추 먼저. 창이 떠 있으면 바로 그 자리로 옮겨요
-      const p = C.floorPoint(e); if (!p) return hidePop(); const z = C.Z.at(...p), q = C.Z.list[z]; if (!q || (q.edge && !q.names.length)) return hidePop();
-      const o = topRect(p, z), go = () => openFloor(z, p, o && o.r); if (!card.hidden) return go(); showPop(e, (q.name || '이 공간') + ' 바닥', [['바닥재 바꾸기', go]]);
+    const spot = e => { const p = C.floorPoint(e); if (!p) return null; const z = C.Z.at(...p), q = C.Z.list[z]; return !q || (q.edge && !q.names.length) ? null : { p, z, q }; };
+    function tapFloor(e) {   // 바닥을 꾹: 작은 단추 먼저. 창이 떠 있으면 바로 그 자리로 옮겨요
+      const s = spot(e); if (!s) return hidePop(); const { p, z, q } = s;
+      const o = topRect(p, z), go = () => openFloor(z, p, o && o.r); if (!card.hidden) return go(); showPop(e, (q.name || '이 공간') + ' 바닥', [['바닥재 바꾸기', go], ['벽 세우기', () => C.build(p)]]);
     }
     function tapCurtain(i, e, behind) {   // behind = 커튼에 가린 창·벽을 고치러 가기
       if (!card.hidden) return openCurtain(i); showPop(e, CUR[style(i).t], [['바꾸기', () => openCurtain(i)], ['없애기', () => { putCur(i, { t: 'none' }); C.toast('커튼을 없앴어요', { label: '되돌리기', go: C.undo }); log('curtain_remove'); }], ...(behind ? [['창·벽', behind]] : [])]);
@@ -167,7 +168,7 @@
       const both = el('div', 'dcgrids'), grid = (t, ids) => { const g = el('div', 'dcgrid'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', t); ids.forEach(m => { const b = button('', '', () => { putFloor({ m, c: undefined }); drawFloor(); log('floor_pick', { m }); }); b.dataset.m = m; b.setAttribute('aria-pressed', !!e && e.m === m); b.append(sw(m), el('span', '', FLOORS[m].n)); g.append(b); }); const s = el('div'); s.append(el('p', 'dclab', t), g); both.append(s); };
       grid('마루', WOODS); grid('타일·매트', TILES); const sx = scrollOf('.dcgrids'); card.append(both); both.scrollLeft = sx;
       const row = el('div', 'dcrow'); if (e) { row.append(button('dcb', '↻ 방향 돌리기', () => { putFloor({ t: e.t ? undefined : 1 }); drawFloor(); }), colorIn(e.c || hex(FLOORS[e.m].c), c => { putFloor({ c }); drawFloor(); })); }
-      if (C.mode() === 'ov') { if (now.r && e) row.append(button('dcb', '다시 그리기', () => pickRect(e))); row.append(button('dcb', now.r ? '공간 전체로' : '일부만 깔기', () => { if (now.r) openFloor(now.z, now.p); else pickRect(); })); }
+      { if (now.r && e) row.append(button('dcb', '다시 그리기', () => pickRect(e))); row.append(button('dcb', now.r ? '공간 전체로' : '일부만 깔기', () => { if (now.r) openFloor(now.z, now.p); else pickRect(); })); }
       card.append(row);
       const foot = el('div', 'chkfoot'), back = button('', now.r ? '이 부분 지우기' : '원래 바닥으로', () => { putFloor(null); if (now.r) openFloor(now.z, now.p); else drawFloor(); }); back.disabled = !e; foot.append(back, button('go', '완료', close)); card.append(foot); show();
     }
@@ -212,7 +213,7 @@
     // 되돌리기로 값이 바뀌면 떠 있는 창도 맞춰요
     function sync() { lists(); if (card.hidden || !now || picking) return; if (now.k === 'c') drawCurtain(); else { if (now.r && !mine(C.get()) && now.had) now.r = null; drawFloor(); } if (now && now.k === 'f') now.had = !!mine(C.get()); }
     lists();
-    return { tapFloor, tapCurtain, openCurtain, openFloor, hidePop, close, sync, style, busy: () => !card.hidden, picking: () => picking };
+    return { tapFloor, floorAt: e => !!spot(e), tapCurtain, openCurtain, openFloor, hidePop, close, sync, style, busy: () => !card.hidden, picking: () => picking };
   }
   const api = { FLOORS, CUR, zones, floorCanvas, painter, curtain, defCur, curOf, move, clean, start };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirissokDecor = api;
