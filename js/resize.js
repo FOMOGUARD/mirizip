@@ -23,8 +23,9 @@
   // C: view, camera, sel() 고른 것, can(f), tall(f) 높이도 바꿀 수 있는지, toPlan, world(x,y,z), ray(e, 높이) → [mm, mm], solid(x,y), other(f) → 다른 붙박이까지 넣은 solid, live(f), done(f), tip(f, 글)
   function start(C) {
     const box = document.createElement('div'); box.className = 'grips'; box.hidden = true; C.view.appendChild(box);
-    const NAME = { r: '오른쪽', l: '왼쪽', b: '앞쪽', t: '뒤쪽', h: '높이' }, G = {}, V = new THREE.Vector3(); let drag = null, raf = 0;
-    const lift = f => Math.min(f.h / 100, .9), pt = (f, a, b, z) => { const [x, y] = C.toPlan(f, a, b); C.world(V, x, y, z).project(C.camera); return V.z < 1 ? [(V.x + 1) / 2 * C.view.clientWidth, (1 - V.y) / 2 * C.view.clientHeight] : null; };
+    const NAME = { r: '오른쪽', l: '왼쪽', b: '앞쪽', t: '뒤쪽', h: '높이' }, G = {}, V = new THREE.Vector3(); let drag = null, raf = 0, VW = 0, VH = 0;
+    const put = (g, t) => { if (g._t !== t) { g._t = t; g.style.transform = t; } };   // 매 장면마다 불려서, 바뀐 것만 고쳐요
+    const lift = f => Math.min(f.h / 100, .9), pt = (f, a, b, z) => { const [x, y] = C.toPlan(f, a, b); C.world(V, x, y, z).project(C.camera); return V.z < 1 ? [(V.x + 1) / 2 * VW, (1 - V.y) / 2 * VH] : null; };
     const edge = (f, k) => { const [, a, b] = SIDES.find(s => s[0] === k); return [a * f.w * 5, b * f.d * 5]; };
     const size = f => `가로 ${f.w} · 깊이 ${f.d}${C.tall(f) ? ` · 높이 ${f.h}` : ''}cm`;
     function apply(f, o) { Object.assign(f, o); f.x = Math.round(f.x); f.y = Math.round(f.y); if (!raf) raf = requestAnimationFrame(() => { raf = 0; C.live(f); C.tip(f, size(f)); }); }
@@ -59,15 +60,15 @@
     });
     addEventListener('keydown', e => { if (e.key === 'Escape' && drag) end(null, true); });
     function place() {
-      const f = C.sel(); if (!f || !C.can(f)) { if (drag) end(null, true); box.hidden = true; return; }
+      const f = C.sel(); if (!f || !C.can(f)) { if (drag) end(null, true); if (!box.hidden) box.hidden = true; return; } VW = C.view.clientWidth; VH = C.view.clientHeight;
       const z = lift(f), c = pt(f, 0, 0, z); if (!c) { box.hidden = true; return; } box.hidden = false;
       SIDES.forEach(([k]) => {
         const p = pt(f, ...edge(f, k), z), g = G[k]; g.hidden = !p || (drag && drag.k !== k); if (g.hidden) return;
         // 작은 가구는 손잡이가 서로 겹치지 않게 바깥으로 조금 밀어요
         let dx = p[0] - c[0], dy = p[1] - c[1], n = Math.hypot(dx, dy) || 1; const m = Math.max(n + 9, 32); dx *= m / n; dy *= m / n;
-        g.style.transform = `translate(${Math.round(c[0] + dx)}px,${Math.round(c[1] + dy)}px) rotate(${Math.round(Math.atan2(dy, dx) * 180 / Math.PI)}deg)`;
+        put(g, `translate(${Math.round(c[0] + dx)}px,${Math.round(c[1] + dy)}px) rotate(${Math.round(Math.atan2(dy, dx) * 180 / Math.PI)}deg)`);
       });
-      const q = C.tall(f) && pt(f, 0, 0, f.h / 100); G.h.hidden = !q || (drag && drag.k !== 'h'); if (q) G.h.style.transform = `translate(${Math.round(q[0])}px,${Math.round(q[1])}px) rotate(-90deg)`;
+      const q = C.tall(f) && pt(f, 0, 0, f.h / 100); G.h.hidden = !q || (drag && drag.k !== 'h'); if (q) put(G.h, `translate(${Math.round(q[0])}px,${Math.round(q[1])}px) rotate(-90deg)`);
     }
     function fit(f) { const o = fill(f, C.other(f)); if (o.w === f.w && o.d === f.d) return false; Object.assign(f, { w: o.w, d: o.d, x: Math.round(o.x), y: Math.round(o.y) }); C.live(f); C.done(f); return true; }
     return { place, fit, cancel: () => end(null, true), busy: () => !!drag };

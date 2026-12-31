@@ -37,7 +37,7 @@ const HOOK = `window.__f = {
     // 톡 누르기 → 옮기기·없애기
     for (const doll of [true, false]) { await E(v => __f.doll(v), doll); await wait(900); const nm = tag + (doll ? '미니어처 ' : '전체보기 ');
       let done = 0; for (const k of ['fxbasin', 'fxtub', 'fxtoilet', 'fxcab', 'fxtall', 'fxcounter']) { const i = kinds.indexOf(k); if (i < 0) continue; const s = await E(i => __f.at(i), i); if (!s) { console.log('-    ' + nm + k + ' 가려져 못 누름'); continue; }
-        await down(...s); await wait(60); await up(); await wait(250);
+        { const d = down(...s); if (!phone) await d; await wait(60); await Promise.all([d, up()]); } await wait(250);   // 휴대폰: 화면이 그려지기를 기다렸다 떼면 꾹 누른 것이 돼요
         await E(() => { const w = document.getElementById('wallTap'), b = w && !w.hidden && w.children[2]; if (b && b.textContent !== '방 치수') b.click(); });   // 벽에 가려진 붙박이는 벽 단추 줄의 그 이름을 눌러요
         const t = await E(() => document.getElementById('fxPop').hidden ? '' : document.getElementById('fxPopName').textContent); ok(nm + k + ' 톡 누르면 이름과 단추', !!t, t); if (!t) continue; if (!done) await shot('2-pop-' + (doll ? 'mini' : 'all'));
         await E(() => document.getElementById('fxPopGo').click()); ok(nm + k + ' 없애기', (await E(() => __f.off())).join() === '' + i); await E(() => __f.undo()); ok(nm + k + ' 되돌리기', !(await E(() => __f.off().length)));

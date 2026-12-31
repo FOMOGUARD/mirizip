@@ -1165,6 +1165,7 @@ function fitMiniature() {
     t.addScaledVector(right, (x0 + x1) / 2 * half * camera.aspect).addScaledVector(fwd, ((y0 + y1) / 2 + topPx) * half / dir.y);
     d *= Math.max((x1 - x0) / 2 / .95, (y1 - y0) / 2 / (.9 - topPx));
   }
+  orbit.maxDistance = Math.min(90, Math.max(30, d * 1.2));   // 넓은 집은 세로로 긴 휴대폰에서 30m로는 다 안 들어와 양옆이 잘렸어요
   orbit.target.copy(t); camera.position.copy(t).addScaledVector(dir, d); camera.lookAt(t); orbit.update(); viewShift();
 }
 function fitOverview() {
@@ -2868,7 +2869,9 @@ cv.addEventListener('pointerdown', e => {
   // 탭·천천히 끌기·길게 누르기일 때만 아래에서 가구를 골라요.
   if (hit) tapAt = null;
   const q = fPend = { f, fx, ex: !!ex, held, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moveT: 0, selected: f === selF, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
-  q.timer = setTimeout(() => { if (fPend === q) pickupFPend({ clientX: q.lx, clientY: q.ly, pointerId: q.id }); }, held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs);
+  // 화면이 버벅이면 손을 뗀 소식이 시계보다 늦게 와요. 시계가 울린 뒤 두 장면쯤 더 기다렸다 잡아서, 톡 누른 것이 꾹 누르기가 되지 않게 해요
+  const hold = (held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs) - 30;
+  q.timer = setTimeout(() => { if (fPend === q) q.timer = setTimeout(() => { if (fPend === q) pickupFPend({ clientX: q.lx, clientY: q.ly, pointerId: q.id }); }, 30); }, hold);
 }, { capture: true });
 cv.addEventListener('pointermove', e => {
   if (fPend && e.pointerId === fPend.id) {
