@@ -552,3 +552,9 @@ body .view:has(.joy:not([hidden])) .meas{bottom:12px;left:calc(124px + env(safe-
 @media(min-width:761px) and (max-width:1100px) and (min-height:501px){.home .hl,.bar .lbl{display:none}.furnbar{bottom:84px}}
 /* '집에 놓기'는 스크롤하지 않아도 늘 보이게 아래에 붙여 둬요 */
 #fForm #fSubmit{position:sticky;bottom:-14px;z-index:2;box-shadow:0 0 0 6px var(--bg),0 18px 0 var(--bg)}
+/* 현관 입구의 '중문 달기' 단추 */
+.gatechip{position:absolute;left:0;top:0;z-index:1;display:flex;align-items:center;color:var(--ink)}
+.gatechip::before{content:"";position:absolute;inset:6px 0;border-radius:16px;background:var(--bg);border:1px solid var(--line);box-shadow:0 2px 8px rgb(0 0 0/.25);z-index:-1}
+.gatechip[hidden]{display:none}
+.gatechip button{min-height:44px;padding:0 2px 0 10px;border:0;background:none;color:var(--acc);font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.gatechip .x{min-width:32px;padding:0 10px 0 6px;color:var(--mute);font-weight:500}
