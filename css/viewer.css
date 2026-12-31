@@ -149,7 +149,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
-.ftool{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1px;padding:2px 4px;width:max-content;max-width:min(94vw,460px);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
+.ftool{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1px;padding:2px 4px;width:max-content;max-width:min(94vw,560px);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
 .ftool .fic{display:inline-flex;font-size:15px;line-height:1}.ftool .fic svg{width:18px;height:18px}
 .ftool:has(.fnote:not([hidden])){flex-wrap:wrap;border-radius:14px}
 .ftool[hidden],.extbox[hidden]{display:none}
@@ -316,7 +316,7 @@ details.fold[open]>summary{margin-bottom:4px}
    이름 말줄임 + '✓ 잘 들어가요' 전체 문구 + 아이콘 버튼 4개(40px, 높이 44px 유지) = 폭 최대 292px.
    크기·걸림 상세는 아래 시트에서 봐요. */
 @media(max-width:760px),(max-height:500px){
-.ftool{flex-direction:row;flex-wrap:nowrap;gap:0;max-width:min(94vw,292px);padding:1px 2px}
+.ftool{flex-direction:row;flex-wrap:nowrap;gap:0;max-width:min(94vw,336px);padding:1px 2px}
 .ftool:has(.fnote:not([hidden])){flex-wrap:wrap}
 .ftool .finfo{max-width:132px;padding:0 4px 0 6px;gap:3px;font-size:11px}
 .ftool .finfo b{max-width:58px}
@@ -448,3 +448,24 @@ details.fold[open]>summary{margin-bottom:4px}
 .dccolors+.dcline{margin-top:2px}
 .decoron .vtoast{bottom:auto;top:122px}
 }
+
+/* 붙박이 크기 손잡이: 보이는 것은 작지만 손가락이 닿는 넓이는 44px이에요 */
+.grips{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.grips[hidden]{display:none}
+.grip3{position:absolute;left:-22px;top:-22px;width:44px;height:44px;min-height:0;padding:0;border:0;background:none;pointer-events:auto;touch-action:none;cursor:ew-resize;display:grid;place-items:center}
+.grip3[hidden]{display:none}
+.grip3 i{display:block;width:12px;height:28px;border-radius:7px;background:#fff;border:2.5px solid #2346c8;box-shadow:0 1px 5px rgb(0 0 0/.35)}
+.grip3.up{cursor:ns-resize}.grip3.up i{border-color:#e8590c}
+.grips.on .grip3 i{background:#2346c8}.grips.on .grip3.up i{background:#e8590c}
+.grip3:focus-visible{outline:3px solid #2346c8;outline-offset:-4px;border-radius:12px}
+
+/* 허물기: 표시해 두었다가 한 번에 */
+.fxpop#wallTap .dig{color:#c92a2a}
+.digbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(400px,calc(100% - 16px));z-index:4;padding:10px 12px;border-radius:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 20px rgb(0 0 0/.2)}
+.digbar[hidden]{display:none}
+.digtop{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.digtxt{display:block;font-size:15px;font-weight:700}.digwarn{display:block;font-size:12.5px;color:var(--mute)}
+.digacts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.digbar button{font:inherit;font-weight:700;font-size:14px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.digbar .go{background:#c92a2a;border-color:#c92a2a;color:#fff}.digbar button:disabled{opacity:.45}
+.digging .chkbar,.digging .chkpins,.digging .furnbar,.digging .hint,.digging .vtoast{display:none}

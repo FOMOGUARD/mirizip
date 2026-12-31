@@ -77,6 +77,35 @@
     a.areaM2 = null; a.extM2 = null; a.src = 'geo'; delete a.check; h.rooms.splice(drop, 1);
   }
 
+  // ---------- 허물기: 누른 자리의 벽 한 칸(60cm쯤)만 골라내요 ----------
+  // 네모들이 덮는 곳을 집에서 지워요. 창문·문은 가운데가 덮이면 통째로 빠져요
+  function carve(h, rects) {
+    const over = (r, b) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1], cut = (r, b) => over(r, b) ? [[r[0], r[1], Math.max(r[0], b[0]), r[3]], [Math.min(r[2], b[2]), r[1], r[2], r[3]], [Math.max(r[0], b[0]), r[1], Math.min(r[2], b[2]), b[1]], [Math.max(r[0], b[0]), b[3], Math.min(r[2], b[2]), r[3]]].filter(q => q[2] - q[0] >= 20 && q[3] - q[1] >= 20) : [r];
+    rects.forEach(b => { h.walls = [].concat(...(h.walls || []).map(r => cut(r, b))); OPENS.forEach(k => { h[k] = (h[k] || []).filter(o => { const r = o.rectMm, x = (r[0] + r[2]) / 2, y = (r[1] + r[3]) / 2; return !(x > b[0] && x < b[2] && y > b[1] && y < b[3]); }); }); });
+    return h;
+  }
+  // whole: 만나는 벽 사이를 한 번에. 벽 줄로 읽히지 않는 덩어리·기둥·모서리는 누른 자리 둘레만 잘라요
+  function piece(h, X, Y, hint, whole) {
+    const q = piece0(h, X, Y, hint, whole), thin = (h.walls || []).filter(r => Math.min(r[2] - r[0], r[3] - r[1]) < 20);
+    if (q) thin.forEach(t => { const r = q.r, hz = t[2] - t[0] > t[3] - t[1], i = hz ? 0 : 1, j = 1 - i; if (t[i] < r[i + 2] && t[i + 2] > r[i] && t[j] <= r[j + 2] + 5 && t[j + 2] >= r[j] - 5) { r[j] = Math.min(r[j], t[j]); r[j + 2] = Math.max(r[j + 2], t[j + 2]); } });   // 벽에 붙은 종이처럼 얇은 조각도 함께
+    if (q) return q; const t = thin.find(r => X >= r[0] - 100 && X <= r[2] + 100 && Y >= r[1] - 100 && Y <= r[3] + 100); return t ? { r: t.slice(), on: 'wall', L: null } : null;
+  }
+  function piece0(h, X, Y, hint, whole) {
+    const S = items(h), near = S.map(q => ({ q, d: Math.hypot(Math.max(q.r[0] - X, X - q.r[2], 0), Math.max(q.r[1] - Y, Y - q.r[3], 0)) })).sort((a, b) => a.d - b.d)[0]; if (!near || near.d > 160) return null;
+    const n = near.q.r; X = Math.min(n[2] - 1, Math.max(n[0] + 1, X)); Y = Math.min(n[3] - 1, Math.max(n[1] + 1, Y));
+    const L = lineAt(h, X, Y, hint), pos = L && (L.hz ? X : Y), mk = (hz, a, b, u, v) => (hz ? [a, u, b, v] : [u, a, v, b]).map(Math.round);
+    const thick = (hz, a, b, c, t) => { const o = t.slice(); for (let v = a + 10; v < b; v += 40) { const q = across(S, hz, v, c); if (q && q[1] - q[0] <= MAX_T) { o[0] = Math.min(o[0], q[0]); o[1] = Math.max(o[1], q[1]); } } return o; };
+    if (L && pos >= L.cell[0] - 1 && pos <= L.cell[1] + 1) {
+      let [a, b] = L.sel; if (L.on === 'wall' && !whole) { const len = b - a, k = Math.max(1, Math.round(len / 600)), w = len / k, i = Math.min(k - 1, Math.max(0, Math.floor((L.pos - a) / w))); [a, b] = [a + i * w, a + (i + 1) * w]; }
+      return { r: mk(L.hz, a, b, ...thick(L.hz, a, b, L.c, [L.t0, L.t1])), on: L.on, L };
+    }
+    // 모서리·기둥·덩어리: 누른 자리에서 가로세로 60cm까지만, 손가락만 한 자투리는 함께
+    const wall = S.filter(q => q.k === 'wall'), span = (q, v) => { let [a, b] = q; if (b - a > 700) { const lo = a, hi = b; a = Math.max(lo, v - 300); b = Math.min(hi, a + 600); a = Math.max(lo, b - 600); if (a - lo < 150) a = lo; if (hi - b < 150) b = hi; } return [a, b]; };
+    let ex = along(wall, true, Y, 3).find(q => q[0] <= X && q[1] >= X), ey = along(wall, false, X, 3).find(q => q[0] <= Y && q[1] >= Y); if (!ex || !ey) return null;
+    if (L) { const t = [L.t0, L.t1], e = pos < L.cell[0] ? [Math.max(L.cell[0] - 450, (L.hz ? ex : ey)[0]), L.cell[0]] : [L.cell[1], Math.min(L.cell[1] + 450, (L.hz ? ex : ey)[1])]; if (e[1] - e[0] >= 20) return { r: mk(L.hz, e[0], e[1], t[0], t[1]), on: 'wall', L: null }; }
+    ex = span(ex, X); ey = span(ey, Y); return { r: [ex[0], ey[0], ex[1], ey[1]].map(Math.round), on: 'wall', L: null };
+  }
+
   // ---------- 화면 ----------
   const KINDS = [['open', '벽 트기', '허물기'], ['big', '통창', '바닥까지'], ['window', '창문', '허리 높이'], ['door', '문', '드나드는 곳'], ['wall', '벽', '막기']];
   const COLOR = { '': 0x2346c8, open: 0xd6336c, big: 0x1c7ed6, window: 0x1c7ed6, door: 0xe8590c, wall: 0x7a5c3a };
@@ -86,14 +115,47 @@
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const button = (cls, text, on) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
     const NAME = { wall: '벽', windows: '창문', doors: '문', entryDoors: '현관문' };
-    let L = null, sel = [0, 0], kind = '';
+    let L = null, sel = [0, 0], kind = '', marks = null, whole = false;
     const sideAt = (side) => { const m = (L.sel[0] + L.sel[1]) / 2, v = side < 0 ? L.t0 - 150 : L.t1 + 150; return C.roomAt(...(L.hz ? [m, v] : [v, m])); };
     // 고른 범위를 3D에 색으로 보여줘요
     function paint() {
       G.clear(); if (!L) return; const h = C.height(), add = (a, b, pad, op) => { const len = (b - a) / 1000, t = (L.t1 - L.t0) / 1000 + pad, g = new THREE.Mesh(new THREE.BoxGeometry(L.hz ? len : t, h + .03, L.hz ? t : len), new THREE.MeshBasicMaterial({ color: COLOR[kind], transparent: true, opacity: op, depthTest: false, depthWrite: false })); g.renderOrder = 20; const m = (a + b) / 2; g.position.set(L.hz ? C.wx(m) : C.wx(L.c), h / 2, L.hz ? C.wz(L.c) : C.wz(m)); G.add(g); };
       add(sel[0], sel[1], .03, .42); add(sel[0], sel[0] + 60, .09, .95); add(sel[1] - 60, sel[1], .09, .95);
     }
-    function close() { C.view.classList.remove('wallon'); hidePop(); if (!L && card.hidden) return; L = null; G.clear(); card.hidden = true; card.textContent = ''; C.cover(0, false); }
+    // ---------- 허물기: 벽을 칸칸이, 붙박이와 창문도 톡톡 눌러 표시했다가 한 번에 지워요 ----------
+    const bar = el('div', 'digbar'), txt = el('span', 'digtxt'), warn = el('small', 'digwarn'), D = new THREE.Group(); bar.hidden = true; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '벽 허물기'); C.scene.add(D);
+    const size = button('', '', () => { whole = !whole; digSync(); }), undo = button('', '하나 빼기', () => { marks.pop(); digSync(); }), quit = button('', '그만두기', digEnd), run = button('go', '허물기', digRun);
+    const top = el('div', 'digtop'), acts = el('div', 'digacts'), say = el('div'); say.append(txt, warn); top.append(say, size); acts.append(quit, undo, run); bar.append(top, acts); C.view.append(bar);
+    function dig(first) { hidePop(); close(); C.quiet(); C.over(); marks = []; whole = false; C.view.classList.add('digging'); bar.hidden = false; if (first) digWall(...first); digSync(); if (typeof mjT === 'function') mjT('wall_dig_open'); }
+    function digEnd() { if (!marks) return; marks = null; D.clear(); bar.hidden = true; C.view.classList.remove('digging'); C.cover(0, false); }
+    function digSync() {
+      D.clear(); const fx = marks.filter(m => m.fx != null).length, wl = marks.length - fx;
+      marks.forEach(m => m.rs.forEach(r => { const g = new THREE.Mesh(new THREE.BoxGeometry((r[2] - r[0]) / 1000 + .03, m.h + .03, (r[3] - r[1]) / 1000 + .03), new THREE.MeshBasicMaterial({ color: 0xe03131, transparent: true, opacity: .5, depthTest: false, depthWrite: false })); g.renderOrder = 20; g.position.set(C.wx((r[0] + r[2]) / 2), m.h / 2, C.wz((r[1] + r[3]) / 2)); D.add(g); }));
+      txt.textContent = marks.length ? `${[wl && `벽·창 ${wl}칸`, fx && `붙박이 ${fx}개`].filter(Boolean).join(', ')} 골랐어요` : '지울 벽이나 붙박이를 톡톡 누르세요';
+      warn.textContent = marks.some(m => m.out) ? '바깥벽을 허물면 그 방 넓이를 잴 수 없어요' : marks.length ? '다시 누르면 빠져요' : ''; size.textContent = whole ? '벽 한 줄씩' : '한 칸씩'; size.setAttribute('aria-pressed', whole); size.setAttribute('aria-label', `고르는 크기: ${size.textContent}. 누르면 바뀌어요`);
+      undo.disabled = run.disabled = !marks.length; C.cover(bar.offsetHeight, false);
+    }
+    const inR = (r, x, y, p = 25) => x >= r[0] - p && x <= r[2] + p && y >= r[1] - p && y <= r[3] + p;
+    function digWall(X, Y, hint) {
+      const old = marks.findIndex(m => m.fx == null && inR(m.rs[0], X, Y)); if (old >= 0) { marks.splice(old, 1); return true; }
+      const h = carve(JSON.parse(JSON.stringify(C.house)), marks.filter(m => m.fx == null).map(m => m.rs[0])), q = piece(h, X, Y, hint, whole); if (!q) return false;
+      const m = q.r[0] + q.r[2], n = q.r[1] + q.r[3], side = s => q.L.hz ? C.roomAt(m / 2, s < 0 ? q.r[1] - 150 : q.r[3] + 150) : C.roomAt(s < 0 ? q.r[0] - 150 : q.r[2] + 150, n / 2);
+      marks.push({ rs: [q.r], h: C.height(), out: !!q.L && (!side(-1) || !side(1)) }); return true;
+    }
+    // 누른 것: { x, y, hz } 벽, 또는 { fx, rs, h } 붙박이
+    function digTap(o) {
+      if (o.fx != null) { const i = marks.findIndex(m => m.fx === o.fx); if (i >= 0) marks.splice(i, 1); else marks.push({ fx: o.fx, rs: o.rs, h: o.h }); } else digWall(o.x, o.y, o.hz);
+      digSync();
+    }
+    async function digRun() {
+      const fx = marks.filter(m => m.fx != null).map(m => m.fx), rs = marks.filter(m => m.fx == null).map(m => m.rs[0]), note = marks.length + '곳을 허물었어요';
+      if (!rs.length) { digEnd(); C.dropFx(fx, note); return; }   // 붙박이만이면 다시 열지 않아도 돼요
+      [size, undo, quit, run].forEach(b => { b.disabled = true; }); txt.textContent = '허무는 중이에요…'; warn.textContent = '';
+      try { await C.commit({ walls: true, note: [note], cutFx: fx, mut: h => { carve(h, rs); } }); }
+      catch (e) { console.error(e); size.disabled = quit.disabled = false; digSync(); warn.textContent = '허물지 못했어요. 새로고침 후 다시 해 주세요.'; }
+    }
+    addEventListener('keydown', e => { if (e.key === 'Escape' && marks) digEnd(); });
+    function close() { digEnd(); C.view.classList.remove('wallon'); hidePop(); if (!L && card.hidden) return; L = null; G.clear(); card.hidden = true; card.textContent = ''; C.cover(0, false); }
     function hidePop() { pop.hidden = true; if (card.hidden) { L = null; G.clear(); } }
     // 벽을 톡 누르면 작은 단추 먼저: 실수로 눌러도 화면이 가려지지 않게요
     // other: 벽 뒤에 가려진 붙박이({ name, go }). 그쪽을 고르려던 것일 수 있어 단추를 함께 보여줘요
@@ -102,7 +164,7 @@
       const wasOpen = !card.hidden; L = q; sel = q.sel.slice(); kind = ''; paint();
       if (wasOpen) { open(); return true; }   // 창이 떠 있을 때 다른 벽을 누르면 바로 그 벽으로 옮겨요
       const r = C.view.getBoundingClientRect(); pop.textContent = '';
-      pop.append(el('span', '', NAME[q.on]), button('', '고치기', () => open()), other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '방 치수', () => { hidePop(); C.dims(e); })); const x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.append(x);
+      pop.append(el('span', '', NAME[q.on]), button('', '고치기', () => open()), other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '방 치수', () => { hidePop(); C.dims(e); })); const x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.append(button('dig', '허물기', () => dig([X, Y, hint]))); pop.append(x);
       pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w, e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
       return true;
     }
@@ -160,8 +222,8 @@
       }
       sync(); C.focus(...(L.hz ? [(L.sel[0] + L.sel[1]) / 2, L.c] : [L.c, (L.sel[0] + L.sel[1]) / 2]), card.offsetHeight); requestAnimationFrame(draw);
     }
-    return { tap, close, hidePop, busy: () => !card.hidden };
+    return { tap, close, hidePop, dig, digTap, digEnd, digging: () => !!marks, busy: () => !card.hidden };
   }
-  const api = { start, lineAt, suggest, put, join };
+  const api = { start, lineAt, suggest, put, join, piece, carve };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirijipWalls = api;
 })(typeof self !== 'undefined' ? self : this);
