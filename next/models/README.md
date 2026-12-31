@@ -2,6 +2,7 @@
 
 - `kit.bin`: 미리쏙이 직접 만든 가구 31가지와 소품 45가지(냄비·컵·꽃병·책 등). 만드는 코드는 `tools/models/kit.py`(Blender)와 `tools/models/pack.py`예요. 외부 3D 모델은 들어 있지 않아요.
 - `kit2.bin`: 새로 만든 가구·가전·아기용품 58가지와 소품 16가지. 화면을 빨리 띄우려고 따로 받아요. `kit.py`가 `<npz 폴더>2`에 만든 것을 `pack.py`로 묶어요(시험: `tools/test-kit2.js`).
+- `kit3.bin`: 국민템 9가지(컬러 패널 냉장고·세탁건조 타워·이동식 TV·높은 책장·범퍼침대·접이식 갈이대·놀이 테이블·모빌·꼬꼬닭)와 소품 3가지(텀블러·침대 모빌·꼬꼬닭). 실제 제품은 크기와 종류의 특징만 참고해 직접 디자인했고, 상표·로고·고유 무늬는 넣지 않았어요. `<npz 폴더>3`을 `pack.py`로 묶어요.
 - `oak.jpg`, `carpet.jpg`: Poly Haven의 CC0(출처 표시 없이 상업 이용 가능) 질감을 밝은 회색조로 고친 것.
   - oak: https://polyhaven.com/a/white_oak_veneer (Jenelle van Heerden)
   - carpet: https://polyhaven.com/a/poly_wool_herringbone (colormass, Rico Cilliers)
