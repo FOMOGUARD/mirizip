@@ -734,6 +734,8 @@ const MirijipAuto = (() => {
     const { W, H, mn, sat, gray } = P, px = mm => mm / mmPerPx, N = W * H, free = new Uint8Array(N), k = Math.max(3, Math.round(px(90)) | 1);
     for (let y = bb[1]; y < bb[3]; y++) for (let x = bb[0]; x < bb[2]; x++) { const i = y * W + x; if (!wall[i] && !out[i]) free[i] = 1; }
     for (const o of opens) for (let y = o.rect[1]; y < o.rect[3]; y++) free.fill(0, y * W + o.rect[0], y * W + o.rect[2]);
+    // 집의 맨 바깥 선에 닿은 칸은 외벽 너머 종이라, 바닥 넓이 셈에서 빼요
+    { const { lab, comps } = components(free, W, H), e = px(60), off = new Set(comps.filter(c => c.n < N * .05 && (c.x0 <= bb[0] + e || c.y0 <= bb[1] + e || c.x1 >= bb[2] - e || c.y1 >= bb[3] - e)).map(c => c.id)); if (off.size) for (let i = 0; i < N; i++) if (off.has(lab[i])) free[i] = 0; }
     let dark = new Uint8Array(N), lite = new Uint8Array(N), nf = 0; const hs = new Uint32Array(256), hm = new Uint32Array(256), soft = softSat(P, free, Math.max(1, Math.round(px(30))));
     for (let i = 0; i < N; i++) if (free[i]) { nf++; if (soft[i] <= 4 && gray[i] >= 60 && gray[i] <= 150) dark[i] = 1; else if (soft[i] <= 4.2 && mn[i] >= 170 && mn[i] <= 247) lite[i] = 1; if (mn[i] > 150 && mn[i] < 243) hs[sat[i]]++; }
     dark = open(dark, W, H, k);
@@ -1203,6 +1205,8 @@ const MirijipAuto = (() => {
   // 방 나누기: 벽과 문·창 자리를 막고 집 안쪽을 덩어리로 나눠요.
   // 이름을 읽은 방은 그 이름을, 못 읽은 방은 설비를 보고 이름을 붙여요.
   function rooms(A, ocr, mmPerPx) {
+    // 2m가 넘거나 폭이 1m 넘는 욕조는 없어요. 복도나 드레스룸 바닥을 욕조로 보면 그 칸이 욕실이 돼 버려요
+    A.fx = A.fx.filter(f => f.sure || f.kind !== 'tub' || Math.max(f.rect[2] - f.rect[0], f.rect[3] - f.rect[1]) * mmPerPx <= 2000 && Math.min(f.rect[2] - f.rect[0], f.rect[3] - f.rect[1]) * mmPerPx <= 1050);
     const { P, wall, out, opens, fx, bb } = A, { W, H } = P; let bar = wall.slice();
     // 두 줄로 쓴 이름(현관 / 창고, 실외기 / 실)은 하나로 합쳐요
     ocr = ocr.map(r => ({ ...r }));
@@ -1340,6 +1344,19 @@ const MirijipAuto = (() => {
     for (let i = res.length - 1; i >= 0; i--) if (res[i].shared && !/\d$/.test(res[i].name) && res.some((q, j) => j !== i && q.name === res[i].name && !q.shared)) res.splice(i, 1);
     joinSame(res, opens, lab, W, H, rr);
     dropFragments(res, mmPerPx);
+    // 이름 없는 칸에 문이 세 곳 넘게 나 있으면 방이 아니라 복도예요. 거실·주방 쪽의 '문'은 문이 아니라 트인 곳이라 이어 줘요
+    for (const r of res.filter(q => q.guessed && /^(방|다용도실|침실|팬트리|드레스룸)/.test(q.name) || q.name === '현관' && !q.shared && q.area > 6)) {
+      const face = o => { const q = o.rect, hz = q[2] - q[0] > q[3] - q[1], mx = (q[0] + q[2]) >> 1, my = (q[1] + q[3]) >> 1, d = Math.round(Math.min(q[2] - q[0], q[3] - q[1]) / 2 + 250 / mmPerPx); return (hz ? [[mx, my - d], [mx, my + d]] : [[mx - d, my], [mx + d, my]]).map(([x, y]) => x >= 0 && y >= 0 && x < W && y < H ? lab[y * W + x] : 0); };
+      const ds = opens.filter(o => o.kind === 'door' && !o.joins && face(o).includes(r.cid)), live = res.filter(q => /거실|주방|식당/.test(q.name)).map(q => q.cid);
+      if (ds.length < 3 || r.name !== '현관' && opens.some(o => o.kind === 'window' && face(o).includes(r.cid) && face(o).includes(0))) continue;
+      const gate = ds.filter(o => face(o).some(v => live.includes(v))).sort((a, b) => b.lenMm - a.lenMm)[0]; if (!gate) continue;
+      gate.joins = true; const id = face(gate).find(v => v !== r.cid);
+      if (r.name === '현관') {   // 이름은 남기고 거실과 이어진 곳으로 봐요(현관 바닥의 경계는 hallSplit이 따로 찾아요)
+        res.forEach(q => { if (q.cid === id || q === r) { q.shared = true; q.area = null; } }); r.cid = id; A.hallGate = gate.rect.slice(); continue;
+      }
+      res.forEach(q => { if (q.cid === r.cid && q !== r) q.cid = id; });
+      res.splice(res.indexOf(r), 1);
+    }
     // 읽은 이름이 가까이 있으면 짐작한 이름은 빼요 (같은 방이 선 때문에 둘로 나뉜 경우)
     const nearR = 1800 / mmPerPx;
     for (let i = res.length - 1; i >= 0; i--) {
@@ -1375,16 +1392,6 @@ const MirijipAuto = (() => {
     for (const e of ocr.filter(o => o.pantry)) {
       const near = r => Math.max(r.box[0] - e.x, e.x - r.box[2], r.box[1] - e.y, e.y - r.box[3]) * mmPerPx, c = res.filter(r => r.guessed && r.area < 5 && near(r) > 0 && near(r) < 1500).sort((a, b) => near(a) - near(b))[0];
       if (c) { c.name = '팬트리'; c.guessed = false; }
-    }
-    // 이름 없는 칸에 문이 세 곳 넘게 나 있으면 방이 아니라 복도예요. 거실·주방 쪽의 '문'은 문이 아니라 트인 곳이라 이어 줘요
-    for (const r of res.filter(q => q.guessed && /^(방|다용도실|침실|팬트리|드레스룸)/.test(q.name))) {
-      const face = o => { const q = o.rect, hz = q[2] - q[0] > q[3] - q[1], mx = (q[0] + q[2]) >> 1, my = (q[1] + q[3]) >> 1, d = Math.round(Math.min(q[2] - q[0], q[3] - q[1]) / 2 + 250 / mmPerPx); return (hz ? [[mx, my - d], [mx, my + d]] : [[mx - d, my], [mx + d, my]]).map(([x, y]) => x >= 0 && y >= 0 && x < W && y < H ? lab[y * W + x] : 0); };
-      const ds = opens.filter(o => o.kind === 'door' && !o.joins && face(o).includes(r.cid)), live = res.filter(q => /거실|주방|식당/.test(q.name)).map(q => q.cid);
-      if (ds.length < 3 || opens.some(o => o.kind === 'window' && face(o).includes(r.cid) && face(o).includes(0))) continue;
-      const gate = ds.filter(o => face(o).some(v => live.includes(v))).sort((a, b) => b.lenMm - a.lenMm)[0]; if (!gate) continue;
-      gate.joins = true; const id = face(gate).find(v => v !== r.cid);
-      res.forEach(q => { if (q.cid === r.cid && q !== r) q.cid = id; });
-      res.splice(res.indexOf(r), 1);
     }
     // 욕실이 한 곳도 없는 집은 없어요. 이름을 못 읽은 작은 칸 가운데 바깥 창이 없는 곳이 욕실이에요(서울양원 14A: 어두운 타일이라 글자도 변기도 놓쳤어요)
     if (!res.some(r => /욕실|화장실/.test(r.name))) {
@@ -1485,20 +1492,24 @@ const MirijipAuto = (() => {
     const add = [];
     // 발코니 옆면처럼 트인 곳이 다른 옅은 그림(난간 그림자, 실외기 자리)과 ㄱ자로 이어지면 통째로 버려져서, 가로 줄과 세로 줄을 따로 봐요
     const q0 = Math.max(3, Math.round(px(140))), line = hz => components(runs(runs(m, W, H, q0, hz, true), W, H, q0, hz, false), W, H).comps.filter(c => hz ? c.x1 - c.x0 > c.y1 - c.y0 : c.y1 - c.y0 > c.x1 - c.x0);
-    for (const c of components(m, W, H).comps.concat(line(false), line(true))) {
+    // 하얀 창틀은 종이만큼 밝아서 위 조건에 안 걸려요. 밝기를 안 보고 한 번 더 찾되, 벽 사이를 곧게 막는 것만 써요
+    const first = components(m, W, H).comps.concat(line(false), line(true)); for (let i = 0; i < m.length; i++) m[i] = near[i] && !out[i] && !bar[i] ? 1 : 0;
+    const second = line(false).concat(line(true)).filter(c => Math.max(c.x1 - c.x0, c.y1 - c.y0) > px(600)); second.forEach(c => { c.white = true; });
+    for (const c of first.concat(second)) {
       const w = c.x1 - c.x0, h = c.y1 - c.y0, L = Math.max(w, h), D = Math.min(w, h);
       if (L < px(300) || L > px(5000) || D > px(350)) continue;
       const hz = w >= h, cx = (c.x0 + c.x1) >> 1, cy = (c.y0 + c.y1) >> 1;
       const pads = [-1, 1].map(d => { let n = 0; for (let k = 2; k < px(400); k++) { const x = hz ? cx : cx + d * k, y = hz ? cy + d * k : cy; if (x < 0 || y < 0 || x >= W || y >= H || out[y * W + x]) n++; } return n; });
       const o = pads[0] > pads[1] ? 1 : -1, T = Math.max(th, D);   // 집 안쪽으로 두께를 줘요
       // 양 끝에 벽이 닿아 있을 때만: 집 밖으로 삐져나온 문 그림·화살표에는 만들지 않아요
-      const hits = [-1, 1].filter(d => { for (let k = 0; k < px(250); k++) for (let a = -T; a <= T; a++) { const x = hz ? (d < 0 ? c.x0 - k : c.x1 - 1 + k) : cx + a, y = hz ? cy + a : (d < 0 ? c.y0 - k : c.y1 - 1 + k); if (x >= 0 && y >= 0 && x < W && y < H && wall[y * W + x]) return true; } return false; }).length;
+      const reach = [0, 0], hits = [-1, 1].filter(d => { for (let k = 0; k < px(420); k++) for (let a = -T; a <= T; a++) { const x = hz ? (d < 0 ? c.x0 - k : c.x1 - 1 + k) : cx + a, y = hz ? cy + a : (d < 0 ? c.y0 - k : c.y1 - 1 + k); if (x >= 0 && y >= 0 && x < W && y < H && wall[y * W + x]) { reach[d < 0 ? 0 : 1] = Math.max(0, k - 1); return true; } } return false; }).length;
       if (hits < 2) continue;
       // 안쪽이 바로 벽이나 이미 찾은 창이면 트인 곳이 아니라 벽 겉의 색띠예요
       { let n = 0, bad = 0; for (let a = hz ? c.x0 : c.y0; a < (hz ? c.x1 : c.y1); a++) for (let k = D + 1; k < D + px(350); k += 2) { const b = hz ? (o > 0 ? c.y0 + k : c.y1 - 1 - k) : (o > 0 ? c.x0 + k : c.x1 - 1 - k), i = hz ? b * W + a : a * W + b; n++; if (bar[i] || out[i]) bad++; } if (bad > n * .4) continue; }
       const rect = hz ? [c.x0, o > 0 ? c.y0 : c.y1 - T, c.x1, o > 0 ? c.y0 + T : c.y1] : [o > 0 ? c.x0 : c.x1 - T, c.y0, o > 0 ? c.x0 + T : c.x1, c.y1];
+      if (hz) { rect[0] -= reach[0]; rect[2] += reach[1]; } else { rect[1] -= reach[0]; rect[3] += reach[1]; }   // 둥글게 그린 창 끝까지
       if (opens.concat(add).some(f => f.rect[0] < rect[2] && f.rect[2] > rect[0] && f.rect[1] < rect[3] && f.rect[3] > rect[1])) continue;
-      add.push({ rect, kind: 'window', lenMm: L * mmPerPx, sealed: true });
+      add.push({ rect, kind: 'window', lenMm: (L + reach[0] + reach[1]) * mmPerPx, sealed: true, ...(c.white ? { white: true } : {}) });
     }
     return opens.concat(add);
   }
@@ -1551,7 +1562,9 @@ const MirijipAuto = (() => {
     for (const o of found) if (o.kind !== 'entry' && o.lenMm >= 700 && o.lenMm <= 1400 && swing.some(r => { const ix = Math.min(r[2], o.rect[2]) - Math.max(r[0], o.rect[0]), iy = Math.min(r[3], o.rect[3]) - Math.max(r[1], o.rect[1]), hz = o.rect[2] - o.rect[0] > o.rect[3] - o.rect[1]; return hz ? iy > -near && iy < near && ix > (o.rect[2] - o.rect[0]) * .6 : ix > -near && ix < near && iy > (o.rect[3] - o.rect[1]) * .6; })) o.kind = 'entry';
     const opens = seal(P, wall, out, found, mmPerPx);
     const fx = tonedFixtures(P, wall, out, opens, mmPerPx, bb) || fixtures(P, wall, out, opens, mmPerPx, bb);
-    return { P, wall, bb, out, opens, fx };
+    // 집의 맨 바깥 선에 붙은 것은 벽 너머 종이예요. 붙박이와 바깥 선 사이에는 외벽이 있어야 해요
+    const e = 60 / mmPerPx, inn = fx.filter(f => f.sure || f.rect[0] > bb[0] + e && f.rect[1] > bb[1] + e && f.rect[2] < bb[2] - e && f.rect[3] < bb[3] - e);
+    return { P, wall, bb, out, opens, fx: inn };
   }
   // 욕실인데 세면대를 못 찾았으면, 따뜻한 색 바닥과 구별되는 무채색(회백색) 덩어리를 세면대로 찾아요
   function findBasins(P, wall, rooms, fx, mmPerPx) {
@@ -1593,8 +1606,8 @@ const MirijipAuto = (() => {
     }
   }
   // 방 이름으로 설비 걸러내기: 현관·창고·발코니 바닥 타일이나 방 이름 글씨를 변기·조리대로 잘못 본 것을 빼요
-  const WETN = /욕실|화장실|샤워|파우더/, KITN = /주방|식당|부엌|다용도|세탁|키친/, NOFX = /현관|창고|발코니|실외기|피난|침실|거실|알파|드레스|팬트리|방\s*\d/;
-  function sane(fx, rooms, mmPerPx) {
+  const WETN = /욕실|화장실|샤워|파우더/, KITN = /주방|식당|부엌|다용도|세탁|키친/, NOFX = /현관|창고|발코니|실외기|피난|대피|침실|거실|알파|드레스|팬트리|방\s*\d/;
+  function sane(fx, rooms, mmPerPx, A) {
     const named = rooms.filter(r => r.name && !/^방 \d+$/.test(r.name));
     if (!named.length) return fx;
     // 변기는 욕실 안에만 있어요. 욕실 상자(조금 넓혀서) 밖에 있는 변기 모양은 가구·타일 오인식으로 보고 빼고,
@@ -1615,10 +1628,28 @@ const MirijipAuto = (() => {
       }
       fx = fx.filter(f => f.kind !== 'toilet' || keepToilet.has(f));
     }
+    // 드레스룸 안의 진한 회색 칸은 설비 공간(PS)이 아니라 붙박이장이에요. 맞붙은 조각은 하나로 이어요
+    if (A && A.lab) {
+      const cid = f => { const x = Math.round((f.rect[0] + f.rect[2]) / 2), y = Math.round((f.rect[1] + f.rect[3]) / 2), dr = rooms.filter(r => r.name === '드레스룸'); let b = 0; for (const r of dr) if (Math.hypot(r.x - x, r.y - y) * mmPerPx < 2600 && (!r.box || x >= r.box[0] - 9 && x <= r.box[2] + 9 && y >= r.box[1] - 9 && y <= r.box[3] + 9)) b = 1; return b && !rooms.some(r => r.name !== '드레스룸' && r.box && !r.shared && x > r.box[0] && x < r.box[2] && y > r.box[1] && y < r.box[3]); };
+      const g = fx.filter(f => f.kind === 'shaft' && cid(f)).map(f => f.rect.slice());
+      if (g.length) {
+        const old = fx.filter(f => f.kind === 'shaft' && cid(f)), T = 260 / mmPerPx;
+        for (let again = true; again;) { again = false; for (let i = 0; i < g.length && !again; i++) for (let j = i + 1; j < g.length && !again; j++) for (const ax of [0, 1]) { const a = g[i], b = g[j], c = 1 - ax, ov = Math.min(a[c + 2], b[c + 2]) - Math.max(a[c], b[c]), gap = Math.max(a[ax], b[ax]) - Math.min(a[ax + 2], b[ax + 2]); if (gap < T && ov > Math.min(a[c + 2] - a[c], b[c + 2] - b[c]) * .6 && Math.max(a[c + 2], b[c + 2]) - Math.min(a[c], b[c]) < 750 / mmPerPx) { g[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; g.splice(j, 1); again = true; break; } } }
+        fx = fx.filter(f => !old.includes(f)).concat(g.filter(r => Math.min(r[2] - r[0], r[3] - r[1]) * mmPerPx > 250).map(r => ({ kind: 'cabinet', rect: r, parts: [r.slice()], toned: true })));
+      }
+    }
     const lim = 1300 / mmPerPx;   // 이름 글씨가 설비 바로 곁(1.3m 안)에 있을 때만 그 방 이름으로 판단해요
     return fx.filter(f => {
       if (f.sure || !['toilet', 'tub', 'basin', 'counter'].includes(f.kind)) return true;
       const cx = (f.rect[0] + f.rect[2]) / 2, cy = (f.rect[1] + f.rect[3]) / 2;
+      if (f.kind !== 'counter') {
+        const w = (f.rect[2] - f.rect[0]) * mmPerPx, h = (f.rect[3] - f.rect[1]) * mmPerPx;
+        if (f.kind === 'tub' && (Math.max(w, h) > 2000 || Math.min(w, h) > 1050)) return false;   // 이만한 욕조는 없어요. 점선이나 붙박이장이 둘러싼 바닥이에요
+        // 설비가 실제로 놓인 칸의 이름을 봐요. 욕실이 따로 있는데 욕실이 아닌 칸(드레스룸·현관·팬트리)에 있으면 잘못 본 거예요
+        const id = A && A.lab ? A.lab[Math.round(cy) * A.P.W + Math.round(cx)] : 0, here = id ? rooms.filter(r => r.cid === id) : [];
+        if (here.length) return here.some(r => WETN.test(r.name)) || !here.some(r => NOFX.test(r.name) || KITN.test(r.name));
+        if (id && f.kind === 'basin' && wetRooms.length && !fx.some(o => (o.kind === 'toilet' || o.kind === 'tub') && A.lab[Math.round((o.rect[1] + o.rect[3]) / 2) * A.P.W + Math.round((o.rect[0] + o.rect[2]) / 2)] === id)) return false;
+      }
       let best = null, bd = Infinity;
       for (const r of named) { const d = Math.hypot(r.x - cx, r.y - cy); if (d < bd) { bd = d; best = r; } }
       if (!best || bd > lim) return true;
@@ -1670,12 +1701,41 @@ const MirijipAuto = (() => {
     const near = (q, lim) => { const c = [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2], d = Math.min(...gw.map(r => Math.hypot(r.posMm[0] - c[0], r.posMm[1] - c[1])));
       return d < lim && !others.some(r => Math.hypot(r.posMm[0] - c[0], r.posMm[1] - c[1]) < d); };
     const len = q => Math.max(q[2] - q[0], q[3] - q[1]);
-    if (!h.entryDoors.length) {
+    // 대피공간·발코니처럼 현관과 먼 곳의 틈을 현관문으로 본 것은, 현관 곁에 맞는 틈이 있으면 그쪽으로 바꿔요
+    if (!h.entryDoors.length || !h.entryDoors.some(o => near(o.rectMm, 2600))) {
       const w = h.windows.find(o => len(o.rectMm) >= 750 && len(o.rectMm) <= 1300 && near(o.rectMm, 1800));
-      if (w) { h.windows = h.windows.filter(o => o !== w); h.entryDoors.push({ rectMm: w.rectMm }); }
+      if (w) { h.windows = h.windows.filter(o => o !== w).concat(h.entryDoors.map(o => ({ rectMm: o.rectMm, sillM: .9 }))); h.entryDoors = [{ rectMm: w.rectMm }]; }
     }
-    h.doors = h.doors.filter(o => !(len(o.rectMm) > 1100 && near(o.rectMm, 1500)));
+    const sill = h.doors.filter(o => len(o.rectMm) > 1100 && near(o.rectMm, 1500));
+    h.doors = h.doors.filter(o => !sill.includes(o));
+    // 그 턱이 현관 타일과 마루의 경계예요
+    if (sill.length === 1 && !h.splits) { const q = sill[0].rectMm, hz = q[2] - q[0] > q[3] - q[1], c = Math.round(hz ? (q[1] + q[3]) / 2 : (q[0] + q[2]) / 2); h.splits = [hz ? [q[0], c - 24, q[2], c + 24] : [c - 24, q[1], c + 24, q[3]]]; }
     return h;
+  }
+  // 현관 바닥(타일)과 복도 마루의 경계: 벽이 없어도 바닥색이 벽에서 벽까지 한 줄로 바뀌는 곳이에요.
+  // 그 줄로 막았을 때 현관만 담긴 1.2~6㎡ 칸이 되는 경우에만 써요. 아니면 경계를 만들지 않아요
+  function hallSplit(A, rooms, mm) {
+    const r = rooms.find(q => q.name === '현관' && q.shared); if (!r || !A.lab) return null;
+    const { P, lab } = A, { W, H } = P, x0 = Math.round(r.x), y0 = Math.round(r.y), id = lab[y0 * W + x0]; if (!id) return null;
+    const med = l => l.sort((a, b) => a - b)[l.length >> 1], nearIt = (r, seen) => { const p = Math.round(250 / mm); for (let y = Math.max(0, r[1] - p); y < r[3] + p; y += 2) for (let x = Math.max(0, r[0] - p); x < r[2] + p; x += 2) if (seen.has(y * W + x)) return true; return false; }, step = Math.max(1, Math.round(60 / mm)); let best = null;
+    // 가운데가 벽에 걸리면(현관 옆 욕실 벽) 양옆 2m 안에서 열린 쪽으로 비켜 가요
+    const shift = (at, c) => { for (let k = 1; k < 2000 / mm; k++) for (const v of [c + k, c - k]) if (v > 0 && lab[at(v)] === id && lab[at(v + 3)] === id) return v; return -1; };
+    // 한 줄(가로로 갈 때는 세로줄)의 벽에서 벽까지와 그 가운데 색
+    const line = (hz, t, c) => { const at = v => hz ? v * W + t : t * W + v, lim = hz ? H : W; if (t < 0 || t >= (hz ? W : H) || lab[at(c)] !== id && !((c = shift(at, c)) >= 0)) return null; let a = c, b = c; while (a > 0 && lab[at(a - 1)] === id) a--; while (b < lim - 1 && lab[at(b + 1)] === id) b++; const v = []; for (let k = a; k <= b; k++) { const g = P.gray[at(k)]; if (g > 110) v.push(g * 1000 + P.warm[at(k)]); } return v.length < 5 ? null : { a, b, g: med(v) / 1000 }; };
+    for (const hz of [true, false]) for (const dir of [1, -1]) {
+      const p0 = hz ? x0 : y0, c = hz ? y0 : x0, base = []; for (let k = -3; k <= 3; k++) { const l = line(hz, p0 + k * step, c); if (l) base.push(l.g); }
+      if (base.length < 4) continue; const g0 = med(base);
+      for (let k = 2; k * step * mm < 2600; k++) {
+        const l = line(hz, p0 + dir * k * step, c); if (!l) break; if (Math.abs(l.g - g0) < 9) continue;
+        let same = 0; for (let j = 1; j <= 8; j++) { const q = line(hz, p0 + dir * (k + j) * step, c); if (q && Math.abs(q.g - g0) >= 9) same++; } if (same < 7) continue;
+        const t = p0 + dir * k * step, len = (l.b - l.a) * mm; if (len < 800 || len > 2800) break;
+        const cut = hz ? [t - 1, l.a - 2, t + 2, l.b + 3] : [l.a - 2, t - 1, l.b + 3, t + 2], seen = new Set([y0 * W + x0]), st = [y0 * W + x0]; let bad = false; const max = 6e6 / (mm * mm);
+        while (st.length && !bad) { const i = st.pop(), x = i % W, y = (i - x) / W; if (seen.size > max) bad = true; for (const j of [i - 1, i + 1, i - W, i + W]) { const X = j % W, Y = (j - X) / W; if (lab[j] !== id || seen.has(j) || X >= cut[0] && X < cut[2] && Y >= cut[1] && Y < cut[3]) continue; seen.add(j); st.push(j); } }
+        const m2 = seen.size * mm * mm / 1e6; if (bad || m2 < 1.2 || rooms.some(q => q !== r && seen.has(Math.round(q.y) * W + Math.round(q.x))) || A.hallGate && nearIt(A.hallGate, seen)) continue;
+        if (!best || len < best.len) best = { len, cut }; break;
+      }
+    }
+    return best && best.cut;
   }
   // 창문 두 줄(안쪽 창·바깥 창) 사이의 기둥 벽을 문으로 잘못 본 것 빼기: 문 양 끝 모두 양옆에 창이 붙어 있으면 문이 아니에요
   function dropPierDoors(h) {
@@ -1701,7 +1761,7 @@ const MirijipAuto = (() => {
     // 실외기실·발코니·세탁실의 어두운 타일 바닥은 설비 공간(PS)이 아니에요
     const TILE = rooms.filter(r => r.box && !r.shared && /실외기|발코니|세탁|다용도/.test(r.name));
     A.fx = A.fx.filter(f => f.kind !== 'shaft' || !TILE.some(r => { const x = (f.rect[0] + f.rect[2]) / 2, y = (f.rect[1] + f.rect[3]) / 2; return x > r.box[0] && x < r.box[2] && y > r.box[1] && y < r.box[3]; }));
-    if (!A.sch) A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx) });
+    if (!A.sch) A = Object.assign({}, A, { fx: sane(A.fx, rooms, mmPerPx, A) });
     const { P, wall, bb, opens, fx } = A, R = v => Math.round(v * mmPerPx), rr = r => [R(r[0]), R(r[1]), R(r[2]), R(r[3])];
     const pad = Math.round(400 / mmPerPx);
     const fl = [Math.max(0, bb[0] - pad), Math.max(0, bb[1] - pad), Math.min(P.W, bb[2] + pad), Math.min(P.H, bb[3] + pad)];
@@ -1712,6 +1772,7 @@ const MirijipAuto = (() => {
     const heights = { tub: .55, toilet: .42, basin: .85, counter: .87, cabinet: 2.1, misc: .9, shaft: 0 };
     const live = rooms.find(r => r.name === '거실') || rooms[0];
     // 벽 틈의 가는 선이 창틀인지: 한쪽이 바깥이나 발코니·실외기실일 때만이에요(욕조 테두리·붙박이장 문은 창이 아니에요)
+    const hall = A.sch ? null : hallSplit(A, rooms, mmPerPx);
     const airy = (x, y) => { x = Math.round(x / mmPerPx); y = Math.round(y / mmPerPx); return x < 0 || y < 0 || x >= P.W || y >= P.H || A.out[y * P.W + x] || rooms.some(r => r.box && !r.shared && /실외기|발코니|세탁|다용도/.test(r.name) && x >= r.box[0] && x < r.box[2] && y >= r.box[1] && y < r.box[3]); };
     const okWin = q => { const hz = q[2] - q[0] > q[3] - q[1], cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2; return [300, 600].some(d => hz ? airy(cx, q[1] - d) || airy(cx, q[3] + d) : airy(q[0] - d, cy) || airy(q[2] + d, cy)); };
     const tidy = h => A.sch ? h : dropPierDoors(fixEntry(frameWindows(h, okWin)));
@@ -1729,7 +1790,7 @@ const MirijipAuto = (() => {
       // areaM2는 확장 전 면적(PDF 표 값, 없으면 바닥 넓이에서 확장 부분을 뺀 값), extM2는 점선 바깥 확장 면적이에요
       rooms: rooms.map(r => ({ name: r.name, areaM2: r.area ? Math.round((r.fromPdf ? r.area : r.area - (r.ext || 0)) * 100) / 100 : null, extM2: r.ext > .3 ? Math.round(r.ext * 100) / 100 : null, src: r.fromPdf ? 'pdf' : 'geo', widthMm: r.widthMm || null, posMm: [R(r.x), R(r.y)], rectMm: r.box ? rr(r.box) : null, shared: !!r.shared })),
       start: { posMm: live ? [R(live.x), R(live.y)] : [R((bb[0] + bb[2]) / 2), R((bb[1] + bb[3]) / 2)], lookAtMm: [R((bb[0] + bb[2]) / 2), R(bb[1] + (bb[3] - bb[1]) * .3)] },
-      ...(A.sch && A.sch.splits.length ? { splits: A.sch.splits.map(rr) } : {})
+      ...(A.sch && A.sch.splits.length ? { splits: A.sch.splits.map(rr) } : hall ? { splits: [rr(hall)] } : {})
     });
   }
   // 따로 쓰는 글자 읽기 도구(PDF 쪽 고르기에서 주택형 표시 읽기용). 자동 분석용 도구와 섞이지 않게 새로 만들어요.

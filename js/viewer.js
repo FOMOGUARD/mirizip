@@ -442,6 +442,13 @@ function realFloor(im) {
       byName[L] = byName[L] && byName[L] !== k ? 3 : k;     // 한 칸에 마루 방·타일 방이 같이 있으면(3) 색 투표로 정해요
     });
     rooms.forEach(r => { if (!r.posMm) return; const gx = Math.floor((r.posMm[0] - fr[0]) / C), gy = Math.floor((r.posMm[1] - fr[1]) / C); if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) edgeL.delete(lab[gy * GW + gx]); });   // 방 이름이 있는 칸은 틈으로 밖과 이어져도 집 안이에요
+    // 침실 바닥까지 타일색으로 읽히는 회색 마루(동탄2 A58): 색으로는 마루와 타일을 못 가리니, 이름이 섞인 칸은 마루로 칠해요
+    { let a = 0, b = 0; for (let L = 1; L <= nc; L++) if (byName[L] === 1) { a += vote[L * 3 + 1]; b += vote[L * 3 + 2]; }
+      if (b > a * 3) {
+        for (let L = 1; L <= nc; L++) if (byName[L] === 3) byName[L] = 1;
+        wr = wg = wb = wn = tr = tg = tb = tn = 0;   // 마루색과 타일색도 방 이름대로 다시 재요
+        for (let i = 0; i < n; i += 3) { if (cls[i] !== 2) continue; const k = byName[lab[cellOf(i)]], r = d[i * 4], g = d[i * 4 + 1], q = d[i * 4 + 2]; if (k === 1) { wr += r; wg += g; wb += q; wn++; } else if (k === 2) { tr += r; tg += g; tb += q; tn++; } }
+      } }
     for (let L = 1; L <= nc; L++) { const w = vote[L * 3 + 1], t = vote[L * 3 + 2]; pick[L] = byName[L] === 1 || byName[L] === 2 ? byName[L] : (w || t ? (w >= t ? 1 : 2) : 0); }
     for (let i = 0; i < n; i++) { const L = lab[cellOf(i)]; if (!L) continue; if (edgeL.has(L)) { cls[i] = 0; outE[i] = 1; continue; } if (pick[L] && byName[L] !== 3) cls[i] = pick[L]; }
     // 마루와 타일이 함께 있는 칸(현관·거실·주방)에 남은 진한 자국(붙박이장·디딤턱 그림)은 옆 바닥을 이어 칠해요
