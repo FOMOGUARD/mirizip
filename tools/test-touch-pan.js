@@ -22,10 +22,10 @@ eq('천천히 끌기(14px/200ms)는 가구 옮기기', intentFn(20, 200, false),
 eq('고른 가구도 빠른 스와이프는 시점 이동', intentFn(20, 40, true), 'pan');
 eq('고른 가구는 조금만 천천히 끌어도 옮기기', intentFn(20, 100, true), 'drag');
 eq('아직 안 움직였으면 판단 보류(탭·길게 누르기 대기)', intentFn(5, 0, false), 'wait');
-eq('길게 누르면 가구 잡기 타이머', v.includes('F_GESTURE.holdMs') && v.includes('pickupFPend({ clientX: q.lx'), true);
-eq('스와이프로는 가구 선택이 안 바뀜(판단 전 selectF 없음)', /const q = fPend =/.test(v) && v.includes("if (intent === 'pan') clearFPend();"), true);
-eq('탭하면 가구 고르기', v.includes('dist < 10 && performance.now() - q.t < 450'), true);
-eq('마우스는 기존처럼 바로 가구 잡기', v.includes("e.pointerType === 'mouse' || mode !== 'ov'"), true);
+eq('길게 누르면 가구 잡기 타이머', v.includes('F_GESTURE.lockHoldMs : F_GESTURE.holdMs') && v.includes('return pickupFPend(e)'), true);
+eq('스와이프로는 가구 선택이 안 바뀜(판단 전 selectF 없음)', /q = fPend = \{/.test(v) && v.includes("if (intent === 'pan') clearFPend();"), true);
+eq('톡 누르면 아무것도 안 고름', v.includes('톡 누르기는 아무것도 고치지 않아요') && !/dblTap/.test(v), true);
+eq('마우스도 휴대폰과 같은 규칙으로 가구 잡기', v.includes("if (!held && e.pointerType === 'mouse')"), false);
 eq('휴대폰 가구 바는 낮은 가로 한 줄(세로 카드 아님)', css.includes('.ftool{flex-direction:row;flex-wrap:nowrap;gap:0;max-width:min(94vw,336px);padding:1px 2px}') && !css.includes('width:72px'), true);
 eq('이름 말줄임 + 잘 들어가요 문구 전체 표시(짤림 없음)', css.includes('.ftool .finfo{max-width:132px;') && css.includes('.ftool .finfo .st{margin-left:0;padding-left:0;max-width:none;overflow:visible;'), true);
 eq('모바일은 아이콘 버튼만(라벨 숨김) 40px·높이 44px', css.includes('.ftool .flab{display:none}') && css.includes('.ftool button{flex:none;width:40px;min-height:44px;'), true);
@@ -35,6 +35,6 @@ eq('길게 누르기 선택·콜아웃 차단(CSS)', css.includes('-webkit-touch
 eq('입력칸은 선택 예외', css.includes('input,textarea,select,[contenteditable]{-webkit-user-select:text'), true);
 eq('contextmenu·selectstart 차단(JS)', v.includes("document.addEventListener('contextmenu', noSelect);") && v.includes("document.addEventListener('selectstart', noSelect);"), true);
 eq('세게 밀어도 집을 잃지 않게 중심 범위 제한', v.includes('function clampOverviewTarget()') && v.includes('orbit.update(); clampOverviewTarget();'), true);
-eq('안내 문구가 톡 누르기·길게 누르기를 알려줌', v.includes('가구는 톡 눌러 고르고, 길게 눌러 옮기기') && v.includes('mirijip-mhint4'), true);
+eq('안내 문구가 꾹 누르기를 알려줌', v.includes('가구·벽·바닥은 꾹 누르면 고칠 수 있어요') && v.includes('mirijip-mhint5'), true);
 eq('조이스틱·3D·손잡이 터치가 앱 화면을 끌어내리지 않게 막음(passive 아님)', v.includes('for (const el of [joy, cv, grip])') && v.includes('el.addEventListener(t, holdTouch, { passive: false })'), true);
 console.log(bad ? bad + '개 실패' : '\n모두 통과'); process.exit(bad ? 1 : 0);

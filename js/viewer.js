@@ -679,7 +679,10 @@ function buildDoors(pix) {
     if (d.leaf === false) return;                          // 검수한 집: 문짝 없는 통로라고 정해 둔 곳
     const leafW = L - 80;
     // 검수한 집은 평면도에서 확인한 경첩 위치(hinge)와 여는 쪽(nv)을 그대로 써요
-    if (d.hinge && d.nv && d.u) { const hinge = d.hinge, nv = d.nv, u = d.u; door3D(r, hinge, u, nv, leafW); return; }
+    if (!d.swing && d.hinge && d.nv && d.u) { const hinge = d.hinge, nv = d.nv, u = d.u; door3D(r, hinge, u, nv, leafW); return; }
+    if (d.swing) {   // 직접 고친 문: [경첩이 있는 끝(0·1), 열리는 쪽(-1·1)]. 자리를 숫자로 적지 않아서 치수를 바꿔도 따라가요
+      const [k, n] = d.swing; door3D(r, horiz ? [k ? r[2] - 40 : r[0] + 40, n > 0 ? r[3] : r[1]] : [n > 0 ? r[2] : r[0], k ? r[3] - 40 : r[1] + 40], horiz ? [k ? -1 : 1, 0] : [0, k ? -1 : 1], horiz ? [0, n] : [n, 0], leafW); return;
+    }
     const cands = [];
     for (const n of [-1, 1]) for (const h of [0, 1]) {
       // 경첩점, 문이 닫혔을 때 방향 u, 열리는 쪽 n
@@ -701,8 +704,8 @@ function buildDoors(pix) {
     }
     cands.sort((a, b) => b.score - a.score);
     let c = cands[0];
-    if (pix && c.score < .5) return;                       // 평면도에 문이 안 그려진 곳은 문 없는 통로예요
-    if (!pix) {
+    if (pix && c.score < .5 && !d.leaf) return;            // 평면도에 문이 안 그려진 곳은 문 없는 통로예요 (직접 단 문은 빼고)
+    if (!pix || c.score < .5) {
       // 추정: 방(침실·욕실 등) 쪽으로 열리고, 경첩은 벽 모서리 쪽
       const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
       const inside = n => { const p = horiz ? [cx, cy + n * 700] : [cx + n * 700, cy]; const rm = roomAt(p[0], p[1]); return rm && !OPENSPACE.test(rm.name) ? 2 : (isWall(p[0], p[1]) ? 0 : 1); };
@@ -715,11 +718,11 @@ function buildDoors(pix) {
     door3D(r, hinge, u, nv, leafW);
   });
   function door3D(r, hinge, u, nv, leafW) {
-    swings.push({ hinge, u, nv, R: leafW });
+    swings.push({ hinge, u, nv, R: leafW, r });
     // 열린 문짝 (90도로 활짝 연 모습, 두께 40mm)
     const a0 = [hinge[0] + u[0] * 5, hinge[1] + u[1] * 5], a1 = [hinge[0] + u[0] * 45 + nv[0] * leafW, hinge[1] + u[1] * 45 + nv[1] * leafW];
     const lr = [Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.max(a0[0], a1[0]), Math.max(a0[1], a1[1])];
-    const leaf = box(lr, .01, HEAD - .01, M.leaf, doorG); leaf.userData.leaf = true;
+    const leaf = box(lr, .01, HEAD - .01, M.leaf, doorG); leaf.userData.leaf = true; leaf.userData.at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
     const hx = [hinge[0] + nv[0] * (leafW - 60) + u[0] * 25, hinge[1] + nv[1] * (leafW - 60) + u[1] * 25];
     // 레버 손잡이: 문짝 양면으로 튀어나오게, 문짝에 붙여서 같이 숨겨져요
     const hr = u[0] ? [hx[0] - 45, hx[1] - 50, hx[0] + 45, hx[1] + 50] : [hx[0] - 50, hx[1] - 45, hx[0] + 50, hx[1] + 45];
@@ -1336,8 +1339,8 @@ MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(f
 placeMeas();
 // 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
 if (MOB.matches) try {
-  if (!localStorage.getItem('mirijip-mhint4')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
-    localStorage.setItem('mirijip-mhint4', '1');
+  if (!localStorage.getItem('mirijip-mhint5')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
+    localStorage.setItem('mirijip-mhint5', '1');
     // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
     // 안내는 한 번에 하나만: 치수 안내가 떠 있으면 그것을 닫은 뒤에 이 한 줄을 보여줘요.
     const show = () => {
@@ -2169,7 +2172,8 @@ function saveF() {
   try { localStorage.setItem(FKEY, s); }
   catch (e) { const w = $('fSelWarn'); if (w) { w.textContent = '이 브라우저에 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요.'; w.className = 'fwarn'; } }
 }
-function rebuildF(f) { furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
+function rebuildF(f) { if (f.key && f.h0 !== f.h) furn.forEach(o => { if (o.on === f.key && o.lift && Math.abs(o.lift - f.h0 / 100) < .05) { o.lift = f.h / 100; placeF(o); } }); f.h0 = f.h;   // 받치는 가구의 높이를 바꾸면 위에 올린 TV·스탠드도 따라가요
+  furnG.remove(f.g); f.g = buildFurn(f); furnG.add(f.g); placeF(f); }
 function startEdit(f) {
   editing = f; fCat.value = FTYPES[f.type].cat; fillTypes(f.type); fW.value = f.w; fD.value = f.d; fH.value = f.h; fName.value = f.name;
   fColor.value = f.color || hex(defCol(FTYPES[f.type])); colorTouched = !!f.color; markPreset(); fErr('');
@@ -2219,7 +2223,7 @@ addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redoF(); }
 });
 function addF(data, select = true) {
-  const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
+  const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.h0 = f.h; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
   if (select) selF = f; refreshF(); saveF(); return f;
 }
 function selectF(f) { if (f !== selF) { dupFrom = null; if (typeof fNote === 'function') fNote(''); } selF = f; refreshF(); }
@@ -2524,7 +2528,7 @@ $('t-prop').onclick = () => setProps(!propsOn); $('t-prop').setAttribute('aria-p
 let stageAll = { items: [] }; const stageG = new WeakMap();   // stageG: 예시 가구 → 화면에 그린 모양
 // all: 옮길 예시 묶음, mine: 이미 놓은 내 가구(이것과 겹치는 예시는 빼요)
 function adoptStage(src, all = stageAll, mine = null) {
-  const { items } = all, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lock: true, lift: f.lift, ex: 1 }));
+  const { items } = all, art = f => FTYPES[f.type].m === 'art', out = items.map(f => ({ type: f.type, name: shortName(FTYPES[f.type]), w: f.w, d: f.d, h: f.h, x: f.x, y: f.y, ang: f.ang, color: f.color || null, lift: f.lift, ex: 1 }));   // 꾹 눌러야 잡히니 고정해 두지 않아요. 고른 뒤 바로 돌리고 늘리고 지울 수 있어요
   const under = (x, y, y0) => out.find(o => !o.lift && !art(o) && Math.abs(o.h / 100 - y0) < .1 && insideF(o, x, y));   // 이 높이에서 밑을 받치는 가구
   let n = 0; const tie = (o, p) => { p.key = p.key || 'k' + ++n; o.on = p.key; };
   out.forEach(o => {
@@ -2535,7 +2539,7 @@ function adoptStage(src, all = stageAll, mine = null) {
   // 하나씩 addF로 넣으면 그때마다 다시 그리고 저장하니 한 번에 넣어요
   if (mine) { const hit = out.filter(o => clash(o, mine) && (samples(o).some(([x, y]) => insideF(mine, x, y)) || samples(mine).some(([x, y]) => insideF(o, x, y))));
     const gone = new Set(hit); out.forEach(o => { if (o.on && hit.some(h => h.key === o.on)) gone.add(o); }); for (let i = out.length; i--;) if (gone.has(out[i])) out.splice(i, 1); }
-  out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
+  out.forEach(o => { o.id = fid++; o.h0 = o.h; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
   out.filter(o => o.type === 'rug').forEach(o => { let n = 0; while (conflicts(o).length && n++ < 12) { if (o.w >= o.d) o.w -= 10; else o.d -= 10; } if (n) rebuildF(o); });
   refreshF(); if (typeof mjT === 'function') mjT('stage_adopt', { n: out.length });
@@ -2911,20 +2915,23 @@ cv.addEventListener('pointerdown', e => {
   }
   tapAt = { x: e.clientX, y: e.clientY }; const q0 = editAt(e); if (!q0) return;
   const f = q0.f ? q0.f : q0.ex || null, on = !!q0.f && !!selF && (q0.f === selF || baseOf(q0.f) === baseOf(selF)), held = !on || !!baseOf(f).lock;
-  if (!held && e.pointerType === 'mouse') { tapAt = null; if (startFDrag(f, e)) { e.stopImmediatePropagation(); e.preventDefault(); } return; }   // 고른 가구는 마우스로 바로 끌어요
-  const ms = held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs, move = !!f, q = fPend = { f, q0, on, fx: move || q0.wh || q0.fx == null ? -1 : q0.fx, ex: !!q0.ex, held, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moveT: 0, selected: on, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
+  const ms = held ? F_GESTURE.lockHoldMs : F_GESTURE.holdMs, move = !!f, q = fPend = { f, q0, on, fx: move || q0.wh || q0.fx == null ? -1 : q0.fx, ex: !!q0.ex, held, id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), ts: e.timeStamp, ms, moveT: 0, selected: on, camPos: camera.position.clone(), camTgt: orbit.target.clone(), timer: 0 };
   if (held) q.ring = setTimeout(() => { if (fPend === q) ringOn(e, ms); }, 140);
   // 화면이 버벅이면 손을 뗀 소식이 시계보다 늦게 와요. 시계가 울린 뒤 두 장면쯤 더 기다렸다 잡아서, 톡 누른 것이 꾹 누르기가 되지 않게 해요
-  q.timer = setTimeout(() => { if (fPend === q) q.timer = setTimeout(() => { if (fPend === q) fire(q); }, 30); }, ms - 30);
+  q.timer = setTimeout(() => { if (fPend === q) q.timer = setTimeout(() => requestAnimationFrame(() => setTimeout(() => { if (fPend === q) fire(q); }, 0)), 30); }, ms - 30);   // 밀기 소식은 장면을 그리기 직전에 몰려와서, 한 장면을 더 보고 정해요
 }, { capture: true });
 // 꾹 누르기가 끝났을 때: 가구는 바로 잡아 끌고, 나머지는 작은 단추를 띄워요. 붙박이는 단추가 뜬 채로 끌면 그대로 옮겨져요
 let held1 = null;
+// 화면이 버벅여 움직임이 한꺼번에 와도, 처음 밀기 시작한 때가 꾹 누른 시간을 채운 뒤인지 봐요
+function heldLong(e, q) { const L = e.getCoalescedEvents ? e.getCoalescedEvents() : [], m = (L.length ? L : [e]).find(v => Math.hypot(v.clientX - q.x, v.clientY - q.y) > F_GESTURE.lockSlopPx) || e; return m.timeStamp - q.ts >= q.ms; }
 function fire(q) {
   const e = { clientX: q.lx, clientY: q.ly, pointerId: q.id }; if (q.f) { hidePops(); return pickupFPend(e); }
-  clearFPend(); backView(q); tapAt = null; drag = null; orbit.enabled = false; held1 = { ...q, x: q.lx, y: q.ly }; openEdit(q.q0, e);
+  clearFPend(); backView(q); tapAt = null; drag = null; orbit.enabled = false; held1 = { ...q, x: q.lx, y: q.ly }; try { cv.setPointerCapture(q.id); } catch (err) { }   // 뜬 단추가 마우스를 가려도 이어서 끌 수 있게
+  openEdit(q.q0, e);
 }
 cv.addEventListener('pointermove', e => {
   if (wallUI.moving(e)) { e.stopImmediatePropagation(); return; }
+  if (fPend && e.pointerId === fPend.id && fPend.held && heldLong(e, fPend)) fire(fPend);
   if (held1 && e.pointerId === held1.id) {   // 붙박이 단추가 뜬 채로 끌면 옮겨요
     e.stopImmediatePropagation(); const q = held1; if (q.fx < 0 || Math.hypot(e.clientX - q.x, e.clientY - q.y) < 10) return;
     held1 = null; hidePops(); const f = adoptFx(q.fx); if (f && !startFDrag(f, e, true)) saveF(); return;
@@ -2958,8 +2965,8 @@ cv.addEventListener('pointermove', e => {
 function curtainFor(pt) { const x = pt.x * 1000 + CX, y = pt.z * 1000 + CY, i = windows.findIndex(w => { const r = w.rectMm; return x > r[0] - 60 && x < r[2] + 60 && y > r[1] - 60 && y < r[3] + 60; }); return i >= 0 && { name: decorUI.style(i).t === 'none' ? '커튼 달기' : '커튼', go: () => decorUI.openCurtain(i) }; }
 const fEnd = e => {
   if (wallUI.release(e.type === 'pointercancel')) { orbit.enabled = mode === 'ov'; return; }
+  const pend = fPend && e.pointerId === fPend.id ? fPend : null; if (pend) { if (e.type === 'pointerup' && pend.held && e.timeStamp - pend.ts >= pend.ms && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) <= F_GESTURE.lockSlopPx) fire(pend); else clearFPend(); }   // 화면이 느려 시계가 늦었어도, 실제로 꾹 누른 시간이 찼으면 열어요 (그사이 밀었으면 시점 조작이라 안 열어요)
   if (held1 && e.pointerId === held1.id) { held1 = null; orbit.enabled = mode === 'ov'; return; }
-  const pend = fPend && e.pointerId === fPend.id ? fPend : null; if (pend) clearFPend();
   const t = tapAt, tap = t && !fDrag && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 5; tapAt = null;
   if (wallUI.digging()) { if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8) digAt(e); return; }
   if (tap) {   // 톡 누르기는 아무것도 고치지 않아요: 떠 있는 단추를 접고, 고른 가구를 놓아요
@@ -3032,15 +3039,15 @@ function dragTip(f, text) {
   const x = Math.max(6, Math.min(W - w - 6, (b[0] + b[2]) / 2 - w / 2));
   fDragTip.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
-// 붙박이를 고르면 네 변에 손잡이가 떠서, 숫자 없이 끌어서 늘리고 줄여요 (js/resize.js)
-const canGrip = f => !fDrag && !f.lock && !measuring && (isFx(f) || FTYPES[f.type].cat === 6), pxBox = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+// 가구나 붙박이를 고르면 네 변과 윗면에 손잡이가 떠서, 숫자 없이 끌어서 늘리고 줄여요 (js/resize.js)
+const canGrip = f => !fDrag && !f.lock && !measuring, pxBox = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
 const gripRay = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), gripWall = (x, y) => isWall(x, y) || windows.some(w => pxBox(w.rectMm, x, y)) || entry.some(d => pxBox(d.rectMm, x, y));
 const grips = MirissokResize.start({
-  view, camera, sel: () => selF, can: canGrip, toPlan, maxH: () => Math.round(H * 100), tall: f => FTYPES[f.type].cat === 6 || /^(cabinet|tall|low|shaft)$/.test(FTYPES[f.type].kind),
+  view, camera, sel: () => selF, can: canGrip, toPlan, maxH: () => Math.round(H * 100), tall: f => isFx(f) || FTYPES[f.type].cat === 6 ? FTYPES[f.type].cat === 6 || /^(cabinet|tall|low|shaft)$/.test(FTYPES[f.type].kind) : f.h >= 12 && FTYPES[f.type].m !== 'rug',
   world: (v, x, y, z) => v.set(wx(x), z, wz(y)),
   ray: (e, z) => { gripRay.constant = -z; const p = new THREE.Vector3(); return rayAt(e).ray.intersectPlane(gripRay, p) && [p.x * 1000 + CX, p.z * 1000 + CY]; },
   solid: gripWall,
-  other: f => { const fr2 = [].concat(...fixtures.map(q => q.parts && q.parts.length ? q.parts : [q.rectMm])), near = furn.filter(o => o !== f && isFx(o)).map(o => { const v = o.ang % 180 === 90, a = (v ? o.d : o.w) * 5, b = (v ? o.w : o.d) * 5; return [o.x - a, o.y - b, o.x + a, o.y + b]; }), all = fr2.concat(near).filter(r => !pxBox(r, f.x, f.y)); return (x, y) => gripWall(x, y) || all.some(r => pxBox(r, x, y)); },
+  other: f => { const fr2 = [].concat(...fixtures.map(q => q.parts && q.parts.length ? q.parts : [q.rectMm])), near = furn.filter(o => o !== f && (isFx(o) || (!isFx(f) && !f.lift && !o.lift && o.on !== f.key && f.on !== o.key && clash(f, o)))).map(o => { const v = o.ang % 180 === 90, a = (v ? o.d : o.w) * 5, b = (v ? o.w : o.d) * 5; return [o.x - a, o.y - b, o.x + a, o.y + b]; }), all = fr2.concat(near).filter(r => !pxBox(r, f.x, f.y)); return (x, y) => gripWall(x, y) || all.some(r => pxBox(r, x, y)); },
   live: f => { rebuildF(f); paintF(f); }, done: () => { refreshF(); saveF(); }, tip: (f, t) => dragTip(f, t)
 });
 $('fFit').onclick = () => { if (!selF || selF.lock) return; toast(grips.fit(selF) ? '벽까지 채웠어요. 마음에 안 들면 되돌리기를 눌러 주세요' : '더 채울 자리가 없어요. 흰 손잡이를 끌어 크기를 바꿀 수 있어요'); };
@@ -3079,7 +3086,7 @@ function toolSpot() {
     const sr = sheet.getBoundingClientRect(), vr = view.getBoundingClientRect();
     if (LAND.matches) R = Math.max(L + tw, Math.min(R, sr.left - vr.left - 6)); else B = Math.max(T + th, Math.min(B, sr.top - vr.top - 6));
   }
-  if (canGrip(selF)) [0, 1].forEach(i => { box[i] -= 26; box[i + 2] += 26; });   // 크기 손잡이도 가리지 않게
+  const gb = canGrip(selF) && grips.bounds(); if (gb) [0, 1].forEach(i => { box[i] = Math.min(box[i], gb[i]) - 18; box[i + 2] = Math.max(box[i + 2], gb[i + 2]) + 18; });   // 크기 손잡이도 가리지 않게
   const avoid = [box]; if (dupFrom && dupFrom !== selF && furn.includes(dupFrom)) { const o = screenBox(dupFrom); if (o) avoid.push(o); }
   const all = avoid.reduce((u, q) => [Math.min(u[0], q[0]), Math.min(u[1], q[1]), Math.max(u[2], q[2]), Math.max(u[3], q[3])]);
   const cxF = (box[0] + box[2]) / 2, cyF = (box[1] + box[3]) / 2;
@@ -3159,7 +3166,7 @@ function adoptFx(i) {
     if (key) { if (k) o.on = key; else o.key = key; } return o;
   });
   putFxOff(fxOff.concat(i));
-  out.forEach(o => { o.id = fid++; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
+  out.forEach(o => { o.id = fid++; o.h0 = o.h; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   out.forEach(o => { if (conflicts(o).some(t => /벽/.test(t))) o.seat = [o.x, o.y, o.ang]; });   // 도면에서 벽에 살짝 물려 그려진 것은 제자리에 있는 동안 '벽에 걸려요'를 띄우지 않아요
   selF = out[0]; refreshF(); if (typeof mjT === 'function') mjT('fixture_adopt', { kind });
   return out[0];
@@ -3214,7 +3221,9 @@ let wpCur = null;
 function wallHit(e) {
   const t = []; [wallG, upper, doorG].forEach(g => { if (g.visible) g.traverse(o => { if (o.isMesh && o.visible && o.userData.cur == null) t.push(o); }); });
   const h = rayAt(e).intersectObjects(t, false)[0]; if (!h) return null;
-  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); h.hz = Math.abs(n.y) > .6 ? null : Math.abs(n.z) > Math.abs(n.x); return h;
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); h.hz = Math.abs(n.y) > .6 ? null : Math.abs(n.z) > Math.abs(n.x);
+  const at = h.object.userData.at || (h.object.parent.userData || {}).at; if (at) { h.point.set(wx(at[0]), h.point.y, wz(at[1])); h.hz = null; } return h;   // 열린 문짝을 누르면 그 문이에요
+
 }
 function curtainHit(e) { if (!upper.visible) return null; const t = []; curG.forEach(q => { if (q && q.g) q.g.traverse(o => { if (o.isMesh && o.visible) t.push(o); }); }); const h = rayAt(e).intersectObjects(t, false)[0]; return h ? { i: h.object.userData.cur, d: h.distance } : null; }
 function openWallEdit(e) {
@@ -3281,7 +3290,7 @@ function buildDims() {
   dimG.clear();
   FACTS.lines.forEach(({ ax, sp, room }) => {
     {
-      const r = rooms[room];
+      const r = rooms[room], n0 = dimG.children.length;
       sp.name = r.name;
       const len = sp.len / 1000, c = (sp.from + sp.to) / 2, mat = new THREE.MeshBasicMaterial({ color: ACC, depthTest: false });
       const at3 = (v, a) => ax === 'x' ? [wx(v), wz(a)] : [wx(a), wz(v)];
@@ -3293,12 +3302,14 @@ function buildDims() {
         const tri = new THREE.Mesh(new THREE.ConeGeometry(.045, .14, 3), mat); tri.renderOrder = 11; const [X, Z] = at3(v + dir * 70, sp.at);
         tri.position.set(X, .05, Z); tri.rotation.set(ax === 'x' ? 0 : -dir * Math.PI / 2, 0, ax === 'x' ? dir * Math.PI / 2 : 0); dimG.add(tri);
       });
-      const lb = dimLabel(sp.len.toLocaleString()); const [X, Z] = at3(c, sp.at); lb.position.set(X, .12, Z); lb.userData.span = { ax, sp }; lb.userData.len = sp.len; dimG.add(lb);
+      const lb = dimLabel(sp.len.toLocaleString()); const [X, Z] = at3(c, sp.at); lb.position.set(X, .12, Z); lb.userData.span = { ax, sp }; lb.userData.len = sp.len; dimG.add(lb); lb.userData.parts = dimG.children.slice(n0); lb.userData.at = ax === 'x' ? [(sp.from + sp.to) / 2, sp.at] : [sp.at, (sp.from + sp.to) / 2];
     }
   });
 }
 // 숫자끼리 화면에서 겹치면 긴 치수를 남기고 짧은 쪽은 잠깐 숨겨요 (확대하면 다시 보여요)
 const dimTmp = new THREE.Vector3();
+// 1·3인칭에서는 지금 있는 방 것만 보여요 (벽 너머 숫자와 '!'가 비쳐 헷갈리지 않게)
+const nearSee = p => mode === 'ov' || reach([P.x * 1000 + CX, P.z * 1000 + CY], p);
 function declutterDims() {
   if (!dimOn) return;
   const W = cv.clientWidth, Hh = cv.clientHeight, boxes = [];
@@ -3306,6 +3317,7 @@ function declutterDims() {
   // 방 이름표가 실제로 놓인 네모(sizeLabels가 비켜 놓은 자리)와 겹치는 치수 숫자는 숨겨요
   const lb = labels.visible && mode === 'ov' && labels.userData.rects ? labels.userData.rects : [];
   sps.forEach(s => {
+    const on = nearSee(s.userData.at); s.userData.parts.forEach(o => { o.visible = on; }); if (!on) return;
     s.getWorldPosition(dimTmp); const d = dimTmp.distanceTo(camera.position); dimTmp.project(camera);
     const x = (dimTmp.x + 1) / 2 * W, y = (1 - dimTmp.y) / 2 * Hh, hh = Hh * .0375 / 2 * .7, hw = hh * 2.7;
     const hit = boxes.some(b => Math.abs(b[0] - x) < b[2] + hw && Math.abs(b[1] - y) < b[3] + hh) || lb.some(c => Math.abs(c.x - x) < c.w / 2 + hw && Math.abs(c.y - y) < c.h / 2 + hh);
@@ -3435,7 +3447,7 @@ const stageHit = () => hasStage() && stageAll.items.some(f => f.h >= 5 && !f.lif
 function adoptHouse() {
   const id = MirijipStore.newId(), old = { FKEY, LKEY, FXKEY }; localId = KEY = id; FKEY = 'mirijip-furn:' + id; CLKEY = 'mirijip-cleared:' + id; FOKEY = 'mirijip-furnok:' + id; LKEY = 'mirijip-layouts:' + id; FXKEY = 'mirijip-fxoff:' + id;
   const mv = (a, b) => { try { const v = localStorage.getItem(a); if (v != null) localStorage.setItem(b, v); } catch (e) { } }; for (const k in old) mv(old[k], { FKEY, LKEY, FXKEY }[k]);
-  history.replaceState(null, '', 'viewer.html?local=' + id); return id;
+  return id;
 }
 const steps = (back, fwd) => { houseBack = back ? () => hop('prev', 'next') : null; houseFwd = fwd ? () => hop('next', 'prev') : null; histBtns(); };
 function applyNow(h, { note, cutFx, next }) {
@@ -3445,7 +3457,8 @@ function applyNow(h, { note, cutFx, next }) {
   setHouse(h); if (cutFx.length) { putFxOff(fxOff.concat(cutFx)); refreshF(); lastS = serF(); try { localStorage.setItem(FKEY, lastS); } catch (e) { } }
   undoS.push(HOUSE); redoS = []; steps(true, false);
   if (checkUI) checkUI.refresh(next); $('editNote').hidden = false; $('editTxt').textContent = `바꿨어요: ${txt}.`; toast(`✓ ${txt}`, { label: '되돌리기', go: () => houseBack && houseBack() });
-  queue(async () => { const rec = isNew ? { id, created: Date.now() } : await MirijipStore.get(id); await MirijipStore.save({ ...rec, house: h, image: await floorBlob(rec), prev: { prev: trail(rec.prev), ...was }, next: null }); }).catch(saveFail);
+  queue(async () => { const rec = isNew ? { id, created: Date.now() } : await MirijipStore.get(id); await MirijipStore.save({ ...rec, house: h, image: await floorBlob(rec), prev: { prev: trail(rec.prev), ...was }, next: null });
+    if (isNew) history.replaceState(null, '', 'viewer.html?local=' + id); }).catch(saveFail);   // 다 저장한 뒤에 주소를 바꿔요 (그 전에 새로고침해도 빈 집이 안 뜨게)
 }
 // 되돌리기는 열 번까지 이어서 할 수 있어요
 function trail(p, n = 9) { return !p ? null : n < 1 ? null : { ...p, prev: trail(p.prev, n - 1) }; }
@@ -4369,6 +4382,8 @@ function digAt(e) {
 }
 const wallUI = MirijipWalls.start({
   dropFx: (list, note) => { putFxOff(fxOff.concat(list)); refreshF(); saveF(); toast(note, { label: '되돌리기', go: undoF }); },
+  // 그 문이 지금 열리는 모양: [경첩 끝, 여는 쪽], 문짝이 없으면 null
+  swing: r => { const s = swings.find(q => q.r.join() === r.join()); return s ? [s.u[0] + s.u[1] < 0 ? 1 : 0, s.nv[0] + s.nv[1]] : null; }, showDoors: () => { if (!doorsOn_) setDoors(true); },
   view, scene, house: house0, rooms, wx, wz, roomAt, commit: commitEdit, dims: openWallEdit, height: () => H * wallG.scale.y, camera, toast, mats: wallMats, fr,
   ray: (e, y) => { gripRay.constant = -y; const p = new THREE.Vector3(); return rayAt(e).ray.intersectPlane(gripRay, p) && [p.x * 1000 + CX, p.z * 1000 + CY]; }, hits: (e, list) => rayAt(e).intersectObjects(list, false)[0],
   // 벽을 처음 띄울 자리: 전체 보기는 화면 가운데, 1·3인칭은 사람 앞 1.6m
@@ -4409,7 +4424,7 @@ function putFx(type, i) {
 }
 const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   view, camera, rooms, house: house0, FACTS, fr, img, wx, wz, id: localId, fresh: params.get('fresh') === '1', next: params.get('next'),
-  mode: () => mode, overview: () => { if (mode !== 'ov') setMode('ov'); }, go: i => { touched = true; goRoom(i); if (MOB.matches) { const o = camera.position.clone().sub(orbit.target); if (o.length() < 9) camera.position.copy(orbit.target).add(o.setLength(9)); } }, fit: () => { touched = false; fitOverview(); },
+  see: nearSee, mode: () => mode, overview: () => { if (mode !== 'ov') setMode('ov'); }, go: i => { touched = true; goRoom(i); if (MOB.matches) { const o = camera.position.clone().sub(orbit.target); if (o.length() < 9) camera.position.copy(orbit.target).add(o.setLength(9)); } }, fit: () => { touched = false; fitOverview(); },
   cover: (h, room) => { if (h !== cardH || room !== cardRoom) { cardH = h; cardRoom = room; viewShift(); } }, quiet: () => { closeWallEdit(); wallUI.close(); decorUI.close(); if (dimOn) setDims(false); if (selF) selectF(null); closeMenu(); }, badDims, commit: commitEdit,
   // 다시 열지 않고 확인만 끝낸 것: 집 데이터에서 표시만 지워 저장해요
   save: () => queue(async () => { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: cp(house0) }); })

@@ -34,16 +34,17 @@ const HOOK = `window.__f = {
     }
     if (!phone) { ok(tag + '붙박이만 옮기면 예시 가구는 그대로', (await E(() => __f.stage())) === stage, ''); await shot('1-all');
       for (let i = 0; i < n; i++) await E(() => __f.undo()); ok(tag + '되돌리면 처음과 같음', !(await E(() => __f.off().length + __f.furn().length))); }
-    // 톡 누르기 → 옮기기·없애기
+    // 톡 누르면 아무 일도 없고, 꾹 누르면 옮기기·없애기
     for (const doll of [true, false]) { await E(v => __f.doll(v), doll); await wait(900); const nm = tag + (doll ? '미니어처 ' : '전체보기 ');
       let done = 0; for (const k of ['fxbasin', 'fxtub', 'fxtoilet', 'fxcab', 'fxtall', 'fxcounter']) { const i = kinds.indexOf(k); if (i < 0) continue; const s = await E(i => __f.at(i), i); if (!s) { console.log('-    ' + nm + k + ' 가려져 못 누름'); continue; }
-        { const d = down(...s); if (!phone) await d; await wait(60); await Promise.all([d, up()]); } await wait(250);   // 휴대폰: 화면이 그려지기를 기다렸다 떼면 꾹 누른 것이 돼요
-        await E(() => { const w = document.getElementById('wallTap'), b = w && !w.hidden && w.children[2]; if (b && b.textContent !== '방 치수') b.click(); });   // 벽에 가려진 붙박이는 벽 단추 줄의 그 이름을 눌러요
-        const t = await E(() => document.getElementById('fxPop').hidden ? '' : document.getElementById('fxPopName').textContent); ok(nm + k + ' 톡 누르면 이름과 단추', !!t, t); if (!t) continue; if (!done) await shot('2-pop-' + (doll ? 'mini' : 'all'));
+        { const d = down(...s); if (!phone) await d; await wait(60); await Promise.all([d, up()]); } await wait(250); ok(nm + k + ' 톡 눌러서는 안 열림', await E(() => document.getElementById('fxPop').hidden && document.getElementById('wallTap').hidden)); await down(...s); await wait(650); await up(); await wait(250);   // 휴대폰: 화면이 그려지기를 기다렸다 떼면 꾹 누른 것이 돼요
+        const front = await E(() => document.getElementById('wallTap').hidden); await E(() => { const w = document.getElementById('wallTap'), b = w && !w.hidden && [...w.querySelectorAll('button')].find(q => !/^(고치기|더 고치기|방 치수|허물기|좌우 바꾸기|안팎 바꾸기|문 없애기|문 달기|✕)$/.test(q.textContent)); if (b) b.click(); });   // 벽에 가려진 붙박이는 벽 단추 줄의 그 이름을 눌러요
+        const t = await E(() => document.getElementById('fxPop').hidden ? '' : document.getElementById('fxPopName').textContent); ok(nm + k + ' 꾹 누르면 이름과 단추', !!t, t); if (!t) continue; if (!done) await shot('2-pop-' + (doll ? 'mini' : 'all'));
         await E(() => document.getElementById('fxPopGo').click()); ok(nm + k + ' 없애기', (await E(() => __f.off())).join() === '' + i); await E(() => __f.undo()); ok(nm + k + ' 되돌리기', !(await E(() => __f.off().length)));
-        // 꾹 눌러 끌기
-        const c0 = await E(() => __f.cam()); await down(...s); await wait(650); const f0 = (await E(() => __f.furn())).find(f => f.src === i && !f.on); for (let q = 1; q <= 10; q++) { await move(s[0] + 4 * q, s[1] + 3 * q); await wait(16); } await up(); await wait(400);
-        const f1 = (await E(() => __f.furn())).find(f => f.src === i && !f.on), c1 = await E(() => __f.cam()); ok(nm + k + ' 꾹 눌러 잡힘', !!f0 && !!f1); ok(nm + k + ' 끄는 동안 시점은 그대로', c0.every((v, q) => Math.abs(v - c1[q]) < .05), JSON.stringify([c0, c1]));
+        // 꾹 눌러 끌기 (벽에 가려진 것은 벽이 먼저 눌려서 빼요)
+        if (!front) { done++; continue; }
+        const c0 = await E(() => __f.cam()); await down(...s); await wait(650); for (let q = 1; q <= 10; q++) { await move(s[0] + 4 * q, s[1] + 3 * q); await wait(16); } await up(); await wait(400);
+        const f1 = (await E(() => __f.furn())).find(f => f.src === i && !f.on), c1 = await E(() => __f.cam()); ok(nm + k + ' 꾹 눌러 끌면 옮겨짐', !!f1); ok(nm + k + ' 끄는 동안 시점은 그대로', c0.every((v, q) => Math.abs(v - c1[q]) < .05), JSON.stringify([c0, c1]));
         if (!done) await shot('3-moved-' + (doll ? 'mini' : 'all')); await E(() => __f.undo()); ok(nm + k + ' 되돌리기 한 번이면 제자리', !(await E(() => __f.off().length + __f.furn().length))); await E(() => __f.redo()); ok(nm + k + ' 다시하기', (await E(() => __f.off())).join() === '' + i); await E(() => __f.undo()); done++; }
       ok(nm + '누를 수 있는 붙박이가 있음', done > 0, JSON.stringify(await E(() => __f.why(0)))); }
     // 돌리기, 지우기, 다시 열기, 원래대로

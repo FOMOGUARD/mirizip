@@ -77,7 +77,7 @@
     function build() {
       list = []; const by = {}; (H.check || []).forEach(c => (by[c.k] = by[c.k] || []).push(c)); Object.values(by).forEach(c => list.push({ i: null, c }));
       H.rooms.forEach((r, i) => { if (r.check && r.check.length && r.posMm) list.push({ i, c: r.check }); });
-      pins.textContent = ''; pinEls = list.filter(o => o.i != null).map(o => { const b = button('chkpin', '!', () => open(o)); b.setAttribute('aria-label', H.rooms[o.i].name + ' 확인하기'); pins.appendChild(b); return { o, b }; });
+      pins.textContent = ''; pinEls = list.filter(o => o.i != null).map(o => { const b = button('chkpin', '!', () => open(o, true)); b.setAttribute('aria-label', H.rooms[o.i].name + ' 확인하기'); pins.appendChild(b); return { o, b }; });
       drawBar();
     }
     function drawBar() {
@@ -138,8 +138,8 @@
       return [cx - W / 2, cy - h / 2, cx + W / 2, cy + h / 2];
     }
 
-    function open(o) {
-      cur = o; first = false; clearTimeout(timer); C.quiet(); C.overview(); if (o.i != null) C.go(o.i); else C.fit(); drawBar();
+    function open(o, stay) {   // stay: 1·3인칭에서 그 방 '!'를 눌렀으면 보던 자리 그대로
+      cur = o; first = false; clearTimeout(timer); C.quiet(); if (stay && C.mode() !== 'ov') { } else if (C.overview(), o.i != null) C.go(o.i); else C.fit(); drawBar();
       const r = o.i != null ? H.rooms[o.i] : null, F = o.i != null ? C.FACTS.rooms[o.i] : null, k = list.indexOf(o), scale = o.c.find(c => c.k === 'scale'), miss = o.c.some(c => c.k === 'miss'), walls = o.free || o.c.some(c => c.k === 'walls');
       card.textContent = ''; card.hidden = false; card.scrollTop = 0;
       const head = el('div', 'chkhead'); head.append(el('i', 'chkdot', '!'), el('b', '', r ? r.name : scale ? '집 크기' : o.free ? '평면도 고치기' : walls ? '빠진 벽' : '빠진 방'));
@@ -245,11 +245,11 @@
     if (C.next != null && list.length) setTimeout(() => open(list[Math.min(+C.next || 0, list.length - 1)]), 700);
     else if (C.next != null) toast('✓ 확인을 모두 끝냈어요');
     return {
-      // 매 프레임: '!'를 방 이름표 위에 맞춰요. 전체 보기에서만 보여요
+      // 매 프레임: '!'를 방 이름표 위에 맞춰요. 1·3인칭에서는 지금 있는 방 것만 보여요
       place() {
-        const on = C.mode() === 'ov'; pins.hidden = !on; if (!on) return;
+        if (pins.hidden) pins.hidden = false;
         const w = pins.clientWidth, h = pins.clientHeight;
-        pinEls.forEach(({ o, b }) => { const p = H.rooms[o.i].posMm; T.set(C.wx(p[0]), 1.5, C.wz(p[1])).project(C.camera); const vis = T.z < 1 && Math.abs(T.x) < 1 && Math.abs(T.y) < 1 && (1 - T.y) / 2 * h > 118; b.hidden = !vis; b.classList.toggle('on', !!cur && cur.i === o.i); if (vis) b.style.transform = `translate(${((T.x + 1) / 2 * w).toFixed(1)}px,${((1 - T.y) / 2 * h).toFixed(1)}px)`; });
+        pinEls.forEach(({ o, b }) => { const p = H.rooms[o.i].posMm; T.set(C.wx(p[0]), 1.5, C.wz(p[1])).project(C.camera); const vis = T.z < 1 && Math.abs(T.x) < 1 && Math.abs(T.y) < 1 && (1 - T.y) / 2 * h > 118 && C.see(p); b.hidden = !vis; b.classList.toggle('on', !!cur && cur.i === o.i); if (vis) b.style.transform = `translate(${((T.x + 1) / 2 * w).toFixed(1)}px,${((1 - T.y) / 2 * h).toFixed(1)}px)`; });
       },
       close: () => { if (!card.hidden) close(); },
       // 벽·이름표를 그 자리에서 고친 뒤: 남은 곳만 다시 보여주고, 고르던 중이면 다음 곳으로

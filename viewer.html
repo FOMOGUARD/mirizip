@@ -43,7 +43,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=6">
+<link rel="stylesheet" href="css/viewer.css?v=7">
 </head>
 <body>
 <div class="app">
@@ -130,7 +130,7 @@
     <p class="sharednote" id="sharedNote" hidden></p>
     <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
     <div class="mine" id="mineBox" data-tab="info" hidden></div>
-    <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="wallBtn">🧱 벽·창문 바로 고치기</button> <button type="button" class="dimbtn" id="buildBtn">➕ 벽 세우기</button> <button type="button" class="dimbtn" id="digBtn">🔨 허물기</button><br>3D에서 벽이나 창문을 <b>꾹 누르면</b> 트거나, 통창·창문·문으로 바꿀 수 있어요.</p>
+    <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="wallBtn">🧱 벽·창문 바로 고치기</button> <button type="button" class="dimbtn" id="buildBtn">➕ 벽 세우기</button> <button type="button" class="dimbtn" id="digBtn">🔨 허물기</button><br>3D에서 벽이나 창문을 <b>꾹 누르면</b> 트거나, 통창·창문·문으로 바꿀 수 있어요. 문을 꾹 누르면 여는 방향을 바꾸거나 없앨 수 있어요.</p>
     <p class="ftip dimtip" data-tab="info"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button><br>도면과 다르면 숫자를 <b>꾹 눌러</b> 바로 고칠 수 있어요. 벽을 꾹 누르고 <b>방 치수</b>를 골라도 돼요.</p>
     <div class="big" data-tab="info"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" data-tab="info" hidden><b id="extNow"></b><span id="extTxt"></span></div>
@@ -167,7 +167,7 @@
         <p id="fSelWarn" class="fwarn"></p>
         <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
       </div>
-      <p class="ftip">가구를 <b>꾹 누르면</b> 골라지고, 그대로 끌면 옮겨져요. 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌리고, 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
+      <p class="ftip">가구를 <b>꾹 누르면</b> 골라지고, 그대로 끌면 옮겨져요. 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌리고, <b>손잡이</b>를 끌면 크기가 바뀌어요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
       <div class="fhist"><button class="go" id="fUndo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>되돌리기</button><button class="go" id="fRedo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>다시하기</button><span>Ctrl+Z로도 돼요</span></div>
       <ul class="flist" id="fList"></ul>
 
@@ -226,15 +226,15 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="js/config.js"></script>
-<script src="js/store.js?v=4"></script>
+<script src="js/store.js?v=5"></script>
 <script src="js/measure.js?v=4"></script>
 <script src="js/person.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
-<script src="js/check.js?v=3"></script>
-<script src="js/wall-edit.js?v=2"></script>
-<script src="js/decor.js?v=1"></script>
-<script src="js/resize.js?v=1"></script>
-<script src="js/viewer.js?v=20261231-stretch1"></script>
+<script src="js/check.js?v=4"></script>
+<script src="js/wall-edit.js?v=3"></script>
+<script src="js/decor.js?v=2"></script>
+<script src="js/resize.js?v=2"></script>
+<script src="js/viewer.js?v=20261231-hold1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

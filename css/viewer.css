@@ -461,6 +461,7 @@ details.fold[open]>summary{margin-bottom:4px}
 
 /* 허물기: 표시해 두었다가 한 번에 */
 .fxpop#wallTap .dig{color:#c92a2a}
+@media (max-width:480px){.fxpop#wallTap{gap:0;padding-left:10px;max-width:calc(100vw - 12px)}.fxpop#wallTap button{padding:8px 7px}}
 .digbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(400px,calc(100% - 16px));z-index:4;padding:10px 12px;border-radius:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 20px rgb(0 0 0/.2)}
 .digbar[hidden]{display:none}
 .digtop{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
