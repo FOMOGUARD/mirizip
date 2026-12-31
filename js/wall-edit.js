@@ -15,23 +15,25 @@
     S.forEach(q => { const d = Math.hypot(Math.max(q.r[0] - X, X - q.r[2], 0), Math.max(q.r[1] - Y, Y - q.r[3], 0)); if (d < bd) { bd = d; best = q; } });
     if (!best) return null;
     X = Math.min(best.r[2] - 1, Math.max(best.r[0] + 1, X)); Y = Math.min(best.r[3] - 1, Math.max(best.r[1] + 1, Y));
+    // 도면을 읽을 때 벽보다 두껍게 잡힌 창문·문과 두꺼운 외벽도 고칠 수 있게, 누른 것의 두께까지는 한 줄로 봐요
+    const bw = best.r[2] - best.r[0], bd2 = best.r[3] - best.r[1], thin = Math.min(bw, bd2), M = thin > MAX_T && thin <= 900 && (best.k !== 'wall' ? Math.max(bw, bd2) > thin * 1.2 : thin <= 600 && Math.max(bw, bd2) >= thin * 2) ? thin + 1 : MAX_T;
     const wide = along(S, true, Y, JOIN).find(q => q[0] <= X && q[1] >= X), tall = along(S, false, X, JOIN).find(q => q[0] <= Y && q[1] >= Y);
     const W = wide ? wide[1] - wide[0] : 0, D = tall ? tall[1] - tall[0] : 0;
-    let hz = hint == null ? W >= D : hint; if (hint != null && (hz ? D : W) > MAX_T && (hz ? W : D) <= MAX_T) hz = !hz;   // 벽 끝 단면을 눌렀으면 긴 쪽이 벽 방향이에요
+    let hz = hint == null ? W >= D : hint; if (hint != null && (hz ? D : W) > M && (hz ? W : D) <= M) hz = !hz;   // 벽 끝 단면을 눌렀으면 긴 쪽이 벽 방향이에요
     const pos = hz ? X : Y, c0 = hz ? Y : X;
-    let t = null; for (const d of [0, 60, -60, 150, -150, 260, -260, 400, -400]) { const q = across(S, hz, pos + d, c0); if (q && q[1] - q[0] <= MAX_T && (!t || q[1] - q[0] < t[1] - t[0] - 5)) t = q; if (t && !d) break; }
+    let t = null; for (const d of [0, 60, -60, 150, -150, 260, -260, 400, -400]) { const q = across(S, hz, pos + d, c0); if (q && q[1] - q[0] <= M && (!t || q[1] - q[0] < t[1] - t[0] - 5)) t = q; if (t && !d) break; }
     if (!t) return null;
     // 벽 줄의 가운데: 한쪽에 짧은 돌기가 붙은 벽은 돌기를 피해 가장 길게 이어지는 줄을 써요
     const runAt = v => along(S, hz, v, JOIN).find(q => q[0] <= pos + 1 && q[1] >= pos - 1), size = q => q ? q[1] - q[0] : 0;
     let c = (t[0] + t[1]) / 2, run = runAt(c); [.25, .75, .1, .9].forEach(k => { const v = t[0] + (t[1] - t[0]) * k, r = runAt(v); if (size(r) > size(run) * 1.25) { run = r; c = v; } }); if (!run) return null;
     // 다른 벽이 와서 만나는 자리(그 줄에서 벽이 두께 방향으로 길게 이어지는 곳): 그 사이가 한 칸이에요
     const i = hz ? 0 : 1, j = 1 - i, cuts = [...new Set([].concat(...S.map(q => [q.r[i], q.r[i + 2]])).filter(v => v > run[0] && v < run[1]).concat(run))].sort((p, q) => p - q), meet = [];
-    for (let k = 0; k + 1 < cuts.length; k++) { const q = across(S, hz, (cuts[k] + cuts[k + 1]) / 2, c, JOIN); if (q && q[1] - q[0] > MAX_T) { const p = meet[meet.length - 1]; if (p && cuts[k] - p[1] < 5) p[1] = cuts[k + 1]; else meet.push([cuts[k], cuts[k + 1]]); } }
+    for (let k = 0; k + 1 < cuts.length; k++) { const q = across(S, hz, (cuts[k] + cuts[k + 1]) / 2, c, JOIN); if (q && q[1] - q[0] > M) { const p = meet[meet.length - 1]; if (p && cuts[k] - p[1] < 5) p[1] = cuts[k + 1]; else meet.push([cuts[k], cuts[k + 1]]); } }
     const cells = []; let at = run[0]; meet.concat([[run[1], run[1]]]).forEach(q => { if (q[0] - at >= 200) cells.push([at, q[0]]); at = Math.max(at, q[1]); });
     if (!cells.length) return null;
     const dist = q => Math.max(q[0] - pos, pos - q[1], 0), cell = cells.slice().sort((a, b) => dist(a) - dist(b))[0];
     if (dist(cell) > MAX_T) return null;
-    const L = { hz, t0: Math.round(t[0]), t1: Math.round(t[1]), c, cell: cell.map(Math.round), pos: Math.min(cell[1], Math.max(cell[0], pos)) };
+    const L = { hz, max: M, t0: Math.round(t[0]), t1: Math.round(t[1]), c, cell: cell.map(Math.round), pos: Math.min(cell[1], Math.max(cell[0], pos)) };
     L.opens = S.filter(q => q.k !== 'wall' && q.r[j] <= c && q.r[j + 2] >= c && q.r[i] < cell[1] - 1 && q.r[i + 2] > cell[0] + 1).map(q => ({ k: q.k, o: q.o, from: Math.max(L.cell[0], q.r[i]), to: Math.min(L.cell[1], q.r[i + 2]) })).sort((a, b) => a.from - b.from);
     const hit = L.opens.find(q => L.pos >= q.from && L.pos <= q.to); L.on = hit ? hit.k : 'wall'; L.hit = hit || null;
     if (hit) L.sel = [hit.from, hit.to];
@@ -40,7 +42,7 @@
   }
 
   // 종류마다 처음에 고를 만한 범위: 문은 90cm, 창문은 1.8m까지, 트기와 통창은 고른 칸 전체
-  const MIN = { open: 200, big: 600, window: 400, door: 600, wall: 50 };
+  const MIN = { open: 200, big: 600, window: 400, door: 600, slide: 700, wall: 50 };
   function suggest(L, kind) {
     const [a, b] = L.sel, len = b - a, want = kind === 'door' ? 900 : kind === 'window' && !L.hit ? 1800 : len; if (len <= want) return [a, b];
     const m = kind === 'door' ? L.pos : (a + b) / 2, s = Math.round(Math.min(b - want, Math.max(a, m - want / 2))); return [s, s + want];
@@ -53,7 +55,7 @@
     if (to - from < MIN[kind]) return `조금 더 넓게 골라 주세요(${MIN[kind] / 10}cm 이상).`;
     const { hz, c } = L, i = hz ? 0 : 1, j = 1 - i, S = items(h), mk = (a, b, u = L.t0, v = L.t1) => (hz ? [a, u, b, v] : [u, a, v, b]).map(Math.round);
     // 고른 범위 안에서 벽 두께가 조금 달라지는 곳까지 함께 지워요
-    let t0 = L.t0, t1 = L.t1; for (let a = from + 20; a < to; a += 60) { const q = across(S, hz, a, c); if (q && q[1] - q[0] <= MAX_T) { t0 = Math.min(t0, q[0]); t1 = Math.max(t1, q[1]); } }
+    let t0 = L.t0, t1 = L.t1; for (let a = from + 20; a < to; a += 60) { const q = across(S, hz, a, c); if (q && q[1] - q[0] <= (L.max || MAX_T)) { t0 = Math.min(t0, q[0]); t1 = Math.max(t1, q[1]); } }
     const band = mk(from, to, t0, t1), hits = r => r[0] < band[2] && r[2] > band[0] && r[1] < band[3] && r[3] > band[1];
     const cut = r => hits(r) ? [[r[0], r[1], Math.max(r[0], band[0]), r[3]], [Math.min(r[2], band[2]), r[1], r[2], r[3]], [Math.max(r[0], band[0]), r[1], Math.min(r[2], band[2]), band[1]], [Math.max(r[0], band[0]), band[3], Math.min(r[2], band[2]), r[3]]].filter(q => q[2] - q[0] >= 20 && q[3] - q[1] >= 20) : [r];
     h.walls = [].concat(...(h.walls || []).map(cut));
@@ -67,9 +69,14 @@
     const r = mk(from, to);
     if (kind === 'wall') h.walls.push(r);
     else if (kind === 'door') h.doors.push({ rectMm: r, leaf: true });
+    else if (kind === 'slide') h.doors.push({ rectMm: slim(r, hz, c), slide: 1 });
     else if (kind !== 'open') h.windows.push({ rectMm: r, sillM: kind === 'big' ? 0 : opt.sillM == null ? .9 : opt.sillM, ...(opt.bare ? { bare: true } : {}) });
     return '';
   }
+  // 중문은 벽이 두꺼워도 문틀 두께(최대 20cm)로만 서요
+  const slim = (r, hz, c) => { const j = hz ? 1 : 0, o = r.slice(); if (o[j + 2] - o[j] > 200) { const m = Math.min(r[j + 2] - 60, Math.max(r[j] + 60, c)); o[j] = Math.round(m - 60); o[j + 2] = Math.round(m + 60); } return o; };
+  // 현관과 집 안 사이의 벽을 텄을 때: 타일과 마루가 섞이지 않게 바닥 경계만 남겨요
+  function border(h, L, from, to) { const c = Math.round(L.c); (h.splits = h.splits || []).push(L.hz ? [Math.round(from), c - 24, Math.round(to), c + 24] : [c - 24, Math.round(from), c + 24, Math.round(to)]); }
   // 벽을 튼 두 곳을 한 방으로: 남길 방에 합치고 다른 이름표는 빼요. 넓이는 3D에서 다시 재요
   function join(h, keep, drop) {
     const a = h.rooms[keep], b = h.rooms[drop]; if (!a || !b || a === b) return;
@@ -94,7 +101,7 @@
     const S = items(h), near = S.map(q => ({ q, d: Math.hypot(Math.max(q.r[0] - X, X - q.r[2], 0), Math.max(q.r[1] - Y, Y - q.r[3], 0)) })).sort((a, b) => a.d - b.d)[0]; if (!near || near.d > 160) return null;
     const n = near.q.r; X = Math.min(n[2] - 1, Math.max(n[0] + 1, X)); Y = Math.min(n[3] - 1, Math.max(n[1] + 1, Y));
     const L = lineAt(h, X, Y, hint), pos = L && (L.hz ? X : Y), mk = (hz, a, b, u, v) => (hz ? [a, u, b, v] : [u, a, v, b]).map(Math.round);
-    const thick = (hz, a, b, c, t) => { const o = t.slice(); for (let v = a + 10; v < b; v += 40) { const q = across(S, hz, v, c); if (q && q[1] - q[0] <= MAX_T) { o[0] = Math.min(o[0], q[0]); o[1] = Math.max(o[1], q[1]); } } return o; };
+    const thick = (hz, a, b, c, t) => { const o = t.slice(); for (let v = a + 10; v < b; v += 40) { const q = across(S, hz, v, c); if (q && q[1] - q[0] <= (L.max || MAX_T)) { o[0] = Math.min(o[0], q[0]); o[1] = Math.max(o[1], q[1]); } } return o; };
     if (L && pos >= L.cell[0] - 1 && pos <= L.cell[1] + 1) {
       let [a, b] = L.sel; if (L.on === 'wall' && !whole) { const len = b - a, k = Math.max(1, Math.round(len / 600)), w = len / k, i = Math.min(k - 1, Math.max(0, Math.floor((L.pos - a) / w))); [a, b] = [a + i * w, a + (i + 1) * w]; }
       return { r: mk(L.hz, a, b, ...thick(L.hz, a, b, L.c, [L.t0, L.t1])), on: L.on, L };
@@ -132,9 +139,12 @@
   // 집에 벽을 더해요. 이미 벽·창문·문이 있는 곳은 비켜서, 겹친 벽이 깜빡이거나 문을 막지 않아요. 넣은 조각들을 돌려줘요
   function raise(h, r) { let out = [r.map(Math.round)]; items(h).forEach(q => { out = [].concat(...out.map(p => minus(p, q.r))); }); out = out.filter(q => Math.max(q[2] - q[0], q[3] - q[1]) >= 50); h.walls = (h.walls || []).concat(out); return out; }
 
+  // 벽 사이 트인 곳에 중문을 달아요. 벽·창문·문과 겹친 곳은 빼고 가장 넓은 한 짝만
+  function addSlide(h, r) { const g = { walls: (h.walls || []).slice(), windows: h.windows, doors: h.doors, entryDoors: h.entryDoors }, got = raise(g, r).sort((a, b) => Math.max(b[2] - b[0], b[3] - b[1]) - Math.max(a[2] - a[0], a[3] - a[1]))[0]; if (!got || Math.max(got[2] - got[0], got[3] - got[1]) < MIN.slide) return null; (h.doors = h.doors || []).push({ rectMm: got, slide: 1 }); return got; }
+
   // ---------- 화면 ----------
-  const KINDS = [['open', '벽 트기', '허물기'], ['big', '통창', '바닥까지'], ['window', '창문', '허리 높이'], ['door', '문', '드나드는 곳'], ['wall', '벽', '막기']];
-  const COLOR = { '': 0x2346c8, open: 0xd6336c, big: 0x1c7ed6, window: 0x1c7ed6, door: 0xe8590c, wall: 0x7a5c3a };
+  const KINDS = [['open', '벽 트기', '허물기'], ['big', '통창', '바닥까지'], ['window', '창문', '허리 높이'], ['door', '문', '여닫이'], ['slide', '중문', '유리문'], ['wall', '벽', '막기']];
+  const COLOR = { '': 0x2346c8, open: 0xd6336c, big: 0x1c7ed6, window: 0x1c7ed6, door: 0xe8590c, slide: 0x0c8599, wall: 0x7a5c3a };
   const m2 = v => (v / 1000).toFixed(2).replace(/0$/, '') + 'm';
   function start(C) {
     const $ = id => document.getElementById(id), card = $('wallCard'), pop = $('wallTap'), G = new THREE.Group(); C.scene.add(G);
@@ -182,7 +192,7 @@
     }
     addEventListener('keydown', e => { if (e.key === 'Escape') { if (marks) digEnd(); if (B) buildEnd(); } });
     // ---------- 벽 세우기: 이 집과 똑같은 벽이 떠 있고, 끌어서 옮기고 양 끝 손잡이로 늘려서 세워요 ----------
-    let B = null, hold = null, made = 0, gh = null, line = null; const BG = new THREE.Group(), V = new THREE.Vector3(); C.scene.add(BG);
+    let B = null, glass = false, hold = null, made = 0, gh = null, line = null; const BG = new THREE.Group(), V = new THREE.Vector3(); C.scene.add(BG);
     const bb = el('div', 'digbar build'), bt = el('span', 'digtxt'), bw = el('small', 'digwarn'), turn = button('', '↻ 돌리기', () => { B = { ...B, hz: !B.hz, c: mid([B.from, B.to]), from: B.c - (B.to - B.from) / 2, to: B.c + (B.to - B.from) / 2 }; fitIn(settle(C.house, B)); }), full = button('', '벽까지', () => { const [a, b] = ends(C.house, B); if (a == null || b == null || b - a > 9000) { bw.textContent = '맞은편 벽을 못 찾았어요. 끝을 끌어 맞춰 주세요'; return; } B = { ...B, from: a, to: b }; bsync(); }), bq = button('', '그만두기', buildEnd), bg = button('go', '세우기', buildRun);
     { const t = el('div', 'digtop'), a = el('div', 'digacts two'), s = el('div'), m = el('div', 'digmini'); s.append(bt, bw); m.append(turn, full); t.append(s, m); a.append(bq, bg); bb.append(t, a); bb.hidden = true; bb.setAttribute('role', 'group'); bb.setAttribute('aria-label', '벽 세우기'); C.view.append(bb); }
     const knobs = [0, 1].map(k => { const g = el('button', 'grip3 wk'); g.type = 'button'; g.hidden = true; g.setAttribute('aria-label', `벽 ${k ? '뒤' : '앞'}쪽 끝. 끌거나 화살표 키로 길이를 바꿔요`); g.innerHTML = '<i></i>'; C.view.append(g);
@@ -191,20 +201,33 @@
       g.addEventListener('keydown', e => { const n = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!n || !B) return; e.preventDefault(); e.stopPropagation(); stretch(k, (k ? B.to : B.from) + n * (e.shiftKey ? 100 : 10), 0); }); return g; });
     function fitIn(q) { const i = q.hz ? 0 : 1, lo = C.fr[i], hi = C.fr[i + 2], len = Math.min(hi - lo, q.to - q.from); let a = Math.min(hi - len, Math.max(lo, q.from)); B = { ...q, from: a, to: a + len, c: Math.min(C.fr[3 - i], Math.max(C.fr[1 - i], q.c)) }; bsync(); }
     function stretch(k, v, near = 120) { const [a, b] = ends(C.house, B), w = k ? b : a, i = B.hz ? 0 : 1; v = Math.min(C.fr[i + 2], Math.max(C.fr[i], v)); if (w != null && (Math.abs(v - w) < near || (k ? v > w : v < w))) v = w; else v = Math.round(v / 10) * 10; B = k ? { ...B, to: Math.max(B.from + 100, v) } : { ...B, from: Math.min(B.to - 100, v) }; bsync(); }
-    function build(at) {
-      hidePop(); close(); C.quiet(); const t = usual(C.house), p = at || C.front(), d = C.camera.getWorldDirection(V), hz = Math.abs(d.z) >= Math.abs(d.x); made = 0;
-      B = { hz, c: hz ? p[1] : p[0], from: (hz ? p[0] : p[1]) - 600, to: (hz ? p[0] : p[1]) + 600, t, t0: t }; C.view.classList.add('digging'); bb.hidden = false; const raw = B; fitIn(settle(C.house, raw)); if (bg.disabled) fitIn(raw); if (bg.disabled) turn.click();   // 처음 뜨는 자리가 이미 벽이면, 벽에 맞추지 않은 그 자리나 돌린 모양으로 띄워요
-      if (typeof mjT === 'function') mjT('wall_build_open');
+    // slide가 참이면 벽 대신 중문을 세워요. 현관 바닥 경계가 있으면 그 자리에, 벽에서 벽까지 맞춰서 떠요
+    function build(at, slide) {
+      hidePop(); close(); C.quiet(); glass = !!slide; bb.setAttribute('aria-label', glass ? '중문 놓기' : '벽 세우기'); bg.textContent = glass ? '여기에 달기' : '세우기'; const t = glass ? 120 : usual(C.house), p = at || C.front(), d = C.camera.getWorldDirection(V), hz = Math.abs(d.z) >= Math.abs(d.x); made = 0;
+      B = { hz, c: hz ? p[1] : p[0], from: (hz ? p[0] : p[1]) - 600, to: (hz ? p[0] : p[1]) + 600, t, t0: t }; C.view.classList.add('digging'); bb.hidden = false; if (glass && !at) B = gateLine() || B; const raw = B; if (glass) { const [a, b] = ends(C.house, B); if (a != null && b != null && b - a >= 700 && b - a <= 3000) Object.assign(B, { from: a, to: b }); } fitIn(settle(C.house, raw)); if (glass) C.focus(...(B.hz ? [mid([B.from, B.to]), B.c] : [B.c, mid([B.from, B.to])]), bb.offsetHeight); if (bg.disabled) fitIn(raw); if (bg.disabled) turn.click();   // 처음 뜨는 자리가 이미 벽이면, 벽에 맞추지 않은 그 자리나 돌린 모양으로 띄워요
+      if (typeof mjT === 'function') mjT(glass ? 'slide_open' : 'wall_build_open');
+    }
+    // 현관과 집 안을 가르는 바닥 경계의 자리. 없으면 현관 이름에서 가장 가까운, 벽 사이가 0.7~3m로 트인 줄
+    function gateLine() {
+      const r = C.rooms.find(q => /^현관$/.test(q.name) && q.posMm); if (!r) return null; const P = r.posMm, mk = (hz, c, a, b) => ({ hz, c, from: a, to: b, t: 120, t0: 120 });
+      const sp = (C.house.splits || []).map(q => { const hz = q[2] - q[0] > q[3] - q[1]; return { hz, q, d: Math.hypot((q[0] + q[2]) / 2 - P[0], (q[1] + q[3]) / 2 - P[1]) }; }).filter(o => o.d < 3000).sort((a, b) => a.d - b.d)[0];
+      const put = (hz, c, m) => { const o = mk(hz, c, m - 100, m + 100), [a, b] = ends(C.house, o); return a != null && b != null && b - a >= 700 && b - a <= 3000 ? mk(hz, c, a, b) : null; };
+      if (sp) { const q = sp.q; return put(sp.hz, sp.hz ? (q[1] + q[3]) / 2 : (q[0] + q[2]) / 2, sp.hz ? (q[0] + q[2]) / 2 : (q[1] + q[3]) / 2); }
+      const E = (C.house.entryDoors || []).map(o => o.rectMm).sort((a, b) => Math.hypot(mid([a[0], a[2]]) - P[0], mid([a[1], a[3]]) - P[1]) - Math.hypot(mid([b[0], b[2]]) - P[0], mid([b[1], b[3]]) - P[1]))[0]; if (!E) return null;
+      const hz = E[2] - E[0] > E[3] - E[1], m = hz ? mid([E[0], E[2]]) : mid([E[1], E[3]]), e = hz ? mid([E[1], E[3]]) : mid([E[0], E[2]]), s = (hz ? P[1] : P[0]) > e ? 1 : -1; let last = null;
+      for (let k = 900; k < 3200; k += 100) { const o = put(hz, e + s * k, m); if (!o) break; last = o; } return last;   // 현관문에서 집 안으로 들어가며, 양쪽 벽이 끝나기 바로 앞
     }
     function buildEnd() { if (!B) return; B = hold = null; ghost(); bb.hidden = true; knobs.forEach(g => { g.hidden = true; }); C.view.classList.remove('digging'); C.cover(0, false); }
     function ghost() {
       BG.children.forEach(o => { if (o.geometry) o.geometry.dispose(); }); BG.clear(); gh = null; if (!B) return; const r = box4(B), h = C.height(), g = new THREE.BoxGeometry((r[2] - r[0]) / 1000 + .004, h + .004, (r[3] - r[1]) / 1000 + .004);
-      gh = new THREE.Mesh(g, C.mats); gh.castShadow = true; line = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x2346c8, depthTest: false, transparent: true, opacity: .9 })); line.renderOrder = 21;
+      gh = new THREE.Mesh(g, glass ? new THREE.MeshBasicMaterial({ color: 0xbfe6ee, transparent: true, opacity: .35, depthWrite: false }) : C.mats); gh.castShadow = !glass; line = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0x2346c8, depthTest: false, transparent: true, opacity: .9 })); line.renderOrder = 21;
       const tint = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: .3, depthTest: false, depthWrite: false })); tint.renderOrder = 20; BG.add(gh, tint, line); BG.position.set(C.wx((r[0] + r[2]) / 2), h / 2, C.wz((r[1] + r[3]) / 2)); BG.updateMatrixWorld(true);
     }
     function bsync() {
       ghost(); if (!B) return; const h = { walls: C.house.walls.slice(), windows: C.house.windows, doors: C.house.doors, entryDoors: C.house.entryDoors }, r = box4(B), got = raise(h, r), area = q => (q[2] - q[0]) * (q[3] - q[1]), left = got.reduce((a, q) => a + area(q), 0) / area(r);
-      bt.textContent = `길이 ${m2(B.to - B.from)} · 두께 ${Math.round(B.t / 10)}cm`; bw.textContent = left < .02 ? '이미 벽이 있는 자리예요. 다른 곳으로 옮겨 주세요' : left < .97 ? '벽·창문·문이 있는 곳은 빼고 세워요' : made ? `${made}개 세웠어요. 이어서 세울 수 있어요` : '벽을 끌어 옮기고, 양 끝을 끌어 늘리세요'; bg.disabled = left < .02; C.cover(bb.offsetHeight, false);
+      bt.textContent = `길이 ${m2(B.to - B.from)} · 두께 ${Math.round(B.t / 10)}cm`; const short = glass && Math.max(0, ...got.map(q => B.hz ? q[2] - q[0] : q[3] - q[1])) < 700;
+      if (glass) { bt.textContent = `중문 폭 ${m2(B.to - B.from)}`; bw.textContent = left < .02 ? '이미 벽·창문·문이 있는 자리예요. 트인 곳으로 옮겨 주세요' : short ? '중문은 70cm보다 넓어야 해요' : '끌어서 옮기고, 양 끝을 끌어 폭을 맞추세요'; bg.disabled = left < .02 || short; C.cover(bb.offsetHeight, false); return; }
+      bw.textContent = left < .02 ? '이미 벽이 있는 자리예요. 다른 곳으로 옮겨 주세요' : left < .97 ? '벽·창문·문이 있는 곳은 빼고 세워요' : made ? `${made}개 세웠어요. 이어서 세울 수 있어요` : '벽을 끌어 옮기고, 양 끝을 끌어 늘리세요'; bg.disabled = left < .02; C.cover(bb.offsetHeight, false);
     }
     function grab(e) { if (!B || !gh) return false; const q = C.hits(e, [gh]); if (!q) return false; const y = q.point.y, p = C.ray(e, y); if (!p) return false; hold = { id: e.pointerId, k: 2, y, off: [mid([B.from, B.to]) - p[B.hz ? 0 : 1], B.c - p[B.hz ? 1 : 0]] }; return true; }
     function moving(e) {
@@ -216,6 +239,10 @@
     function goto(e) { const p = B && C.ray(e, 0); if (!p) return; const f = C.fr; if (p[0] < f[0] || p[0] > f[2] || p[1] < f[1] || p[1] > f[3]) return; const len = B.to - B.from, i = B.hz ? 0 : 1; fitIn(settle(C.house, { ...B, from: p[i] - len / 2, to: p[i] + len / 2, c: p[1 - i] })); }
     async function buildRun() {
       const r = box4(B), len = m2(B.to - B.from), i = B.hz ? 0 : 1;
+      if (glass) {
+        try { await C.commit({ note: [`중문 ${len} 달았어요. 꾹 누르면 닫거나 바꿀 수 있어요`], mut: h => { addSlide(h, r); } }); buildEnd(); C.showDoors(); if (typeof mjT === 'function') mjT('slide_add'); }
+        catch (e) { console.error(e); bw.textContent = '달지 못했어요. 새로고침 후 다시 해 주세요.'; } return;
+      }
       try { await C.commit({ note: [`벽 ${len} 세웠어요`], mut: h => { raise(h, r); } }); } catch (e) { console.error(e); bw.textContent = '세우지 못했어요. 새로고침 후 다시 해 주세요.'; return; }
       // 다음 벽은 옆으로 한 걸음 비켜서 떠요 (사람이 보고 있는 쪽으로)
       made++; const d = C.camera.position, near = B.hz ? d.z - C.wz(B.c) : d.x - C.wx(B.c), c = B.c + (near >= 0 ? 700 : -700), lim = [C.fr[1 - i], C.fr[3 - i]]; fitIn({ ...B, t: B.t0, c: c < lim[0] || c > lim[1] ? B.c - (near >= 0 ? 700 : -700) : c }); if (typeof mjT === 'function') mjT('wall_build');
@@ -239,11 +266,16 @@
     }
     // 문: 경첩 쪽(좌우)과 여는 쪽(안팎)을 바꾸거나, 문짝만 없애거나 다시 달아요. 단추는 떠 있어서 마음에 들 때까지 이어서 누를 수 있어요
     function doorPop(q, e, other) {
-      const r = q.hit.o.rectMm.slice(), len = Math.max(r[2] - r[0], r[3] - r[1]), s = C.swing(r); if (!s && (len < 550 || len > 1150)) return false;
+      const r = q.hit.o.rectMm.slice(), len = Math.max(r[2] - r[0], r[3] - r[1]), sl = q.hit.o.slide, s = !sl && C.swing(r); if (!sl && !s && (len < 550 || len > 1150)) return false;
       const set = (note, fn) => async () => {
         try { await C.commit({ note: [note], mut: h => { const d = (h.doors || []).find(o => o.rectMm.join() === r.join()); if (d) fn(d); } }); if (typeof mjT === 'function') mjT('door_edit'); C.showDoors(); if (!pop.hidden) { L = lineAt(C.house, ...(q.hz ? [q.pos, q.c] : [q.c, q.pos]), q.hz) || L; doorPop(L.on === 'doors' ? L : q, e, other); } }
         catch (er) { console.error(er); C.toast('문을 바꾸지 못했어요. 새로고침 후 다시 해 주세요'); }
       }, swing = v => d => { d.swing = v; d.leaf = true; };
+      const line = [q.hz ? r[0] : r[1], q.hz ? r[2] : r[3]], gone = h => { h.doors = h.doors.filter(o => o.rectMm.join() !== r.join()); border(h, q, line[0], line[1]); };
+      if (sl) {
+        const off = async () => { hidePop(); try { await C.commit({ note: ['중문을 없앴어요'], mut: gone }); if (typeof mjT === 'function') mjT('slide_off'); } catch (er) { console.error(er); C.toast('중문을 없애지 못했어요. 새로고침 후 다시 해 주세요'); } };
+        showPop('중문', [q.hit.o.shut ? button('', '열기', set('중문을 열었어요', d => { delete d.shut; })) : button('', '닫기', set('중문을 닫았어요', d => { d.shut = true; })), button('', '좌우 바꾸기', set('중문이 반대쪽으로 열려요', d => { d.slide = -d.slide; delete d.shut; })), button('dig', '중문 없애기', off), other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '더 고치기', () => open())], e); return true;
+      }
       const btns = s ? [button('', '좌우 바꾸기', set('문 여는 방향을 좌우로 바꿨어요', swing([s[0] ? 0 : 1, s[1]]))), button('', '안팎 바꾸기', set('문이 반대쪽으로 열려요', swing([s[0], -s[1]]))), button('dig', '문 없애기', set('문을 없앴어요', d => { d.leaf = false; }))] : [button('', '문 달기', set('문을 달았어요', d => { d.leaf = true; }))];
       showPop(s ? '문' : '문 없는 통로', [...btns, other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '더 고치기', () => open())], e); return true;
     }
@@ -273,13 +305,13 @@
         [...row.children].forEach(b2 => b2.setAttribute('aria-pressed', b2.dataset.k === kind)); sillF.hidden = kind !== 'window'; if (jn) jn.hidden = kind !== 'open';
         if (document.activeElement !== width) width.value = Math.round(sel[1] - sel[0]); go.disabled = !kind;
         cap.textContent = kind ? '손잡이나 가운데를 끌어 자리를 맞추세요.' : '무엇으로 바꿀지 골라 주세요.';
-        note.textContent = kind === 'open' && out && !same ? '바깥쪽 벽이라, 트면 이 방의 넓이를 잴 수 없게 돼요. 밖이 보이는 큰 창이면 통창을 골라 주세요.' : kind === 'wall' ? '고른 범위를 벽으로 막아요.' : ''; say(''); paint(); draw(); C.cover(Math.max(1, card.offsetHeight - 56), false);   // 위쪽 단추 줄 아래, 카드 위의 가운데에
+        note.textContent = kind === 'slide' ? '유리 미닫이문이에요. 단 뒤에 꾹 누르면 닫거나 열고, 여는 쪽을 바꿀 수 있어요.' : kind === 'open' && out && !same ? '바깥쪽 벽이라, 트면 이 방의 넓이를 잴 수 없게 돼요. 밖이 보이는 큰 창이면 통창을 골라 주세요.' : kind === 'wall' ? '고른 범위를 벽으로 막아요.' : ''; say(''); paint(); draw(); C.cover(Math.max(1, card.offsetHeight - 56), false);   // 위쪽 단추 줄 아래, 카드 위의 가운데에
       }
       // 벽 한 칸을 옆에서 본 줄 그림
       const [c0, c1] = L.cell, u = v => (flip ? c1 - v : v - c0) / (c1 - c0), PAD = 16;
       function draw() {
         const w = strip.clientWidth || 300, hh = 58, d = Math.min(3, devicePixelRatio || 1); strip.width = w * d; strip.height = hh * d; const g = strip.getContext('2d'); g.scale(d, d); const X = v => PAD + u(v) * (w - PAD * 2), R = (a, b, c, y = 14, h = 36) => { g.fillStyle = c; const p = Math.min(X(a), X(b)); g.fillRect(p, y, Math.abs(X(b) - X(a)), h); };
-        R(c0, c1, '#d9cdbb'); L.opens.forEach(o => R(o.from, o.to, o.k === 'windows' ? '#9cc7ee' : '#f2c08d'));
+        R(c0, c1, '#d9cdbb'); L.opens.forEach(o => R(o.from, o.to, o.k === 'windows' ? '#9cc7ee' : o.o && o.o.slide ? '#8fd0d8' : '#f2c08d'));
         const col = '#' + COLOR[kind].toString(16).padStart(6, '0'); g.globalAlpha = .4; R(sel[0], sel[1], col); g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 2; const p = Math.min(X(sel[0]), X(sel[1])), wd = Math.abs(X(sel[1]) - X(sel[0])); g.strokeRect(p, 14, wd, 36);
         [p, p + wd].forEach(v => { g.fillStyle = col; g.beginPath(); g.roundRect(v - 7, 9, 14, 46, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(v - 1, 24, 2, 16); });
         if (wd > 70) { g.font = '700 14px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.strokeText(m2(sel[1] - sel[0]), p + wd / 2, 33); g.fillStyle = '#222'; g.fillText(m2(sel[1] - sel[0]), p + wd / 2, 33); }
@@ -299,14 +331,14 @@
         const s = Math.max(.05, Math.min(1.8, (+sill.value || 90) / 100)), opt = { sillM: s, bare }, test = JSON.parse(JSON.stringify(C.house)), why = put(test, L, sel[0], sel[1], kind, opt); if (why) return say(why);
         const both = kind === 'open' && jn && jn.box.checked, ki = both ? C.rooms.indexOf(keep) : -1, di = both ? C.rooms.indexOf(drop) : -1, line = L, where = same ? names[0] : out ? names.find(n => n !== '바깥') || '바깥벽' : names.join('·'), len = m2(sel[1] - sel[0]);
         no.disabled = go.disabled = true; go.textContent = '바꾸는 중이에요…';
-        const txt = { open: `${where} 벽 ${len} 텄어요`, big: `${where} 통창 ${len} 넣었어요`, window: `${where} 창문 ${len} 넣었어요`, door: `${where} 문 ${len} 넣었어요`, wall: `${where} ${len} 벽으로 막았어요` }[kind];
-        try { await C.commit({ note: [txt], mut: h => { put(h, line, sel[0], sel[1], kind, opt); if (both) join(h, ki, di); } }); close(); }
+        const txt = { open: `${where} 벽 ${len} 텄어요`, big: `${where} 통창 ${len} 넣었어요`, window: `${where} 창문 ${len} 넣었어요`, door: `${where} 문 ${len} 넣었어요`, slide: `${where} 중문 ${len} 달았어요`, wall: `${where} ${len} 벽으로 막았어요` }[kind];
+        try { await C.commit({ note: [txt], mut: h => { put(h, line, sel[0], sel[1], kind, opt); if (both) join(h, ki, di); else if (kind === 'open' && a && b && !same && [a, b].some(r => r.name === '현관')) border(h, line, sel[0], sel[1]); } }); close(); }
         catch (e) { console.error(e); no.disabled = go.disabled = false; go.textContent = '이대로 바꾸기'; say('바꾸지 못했어요. 새로고침 후 다시 해 주세요.'); }
       }
       sync(); C.focus(...(L.hz ? [(L.sel[0] + L.sel[1]) / 2, L.c] : [L.c, (L.sel[0] + L.sel[1]) / 2]), card.offsetHeight); requestAnimationFrame(draw);
     }
     return { build, building: () => !!B, grab, moving, release, goto, place, tap, close, hidePop, dig, digTap, digEnd, digging: () => !!marks, busy: () => !card.hidden };
   }
-  const api = { start, lineAt, suggest, put, join, piece, carve, usual, ends, settle, raise };
+  const api = { start, lineAt, suggest, put, addSlide, border, join, piece, carve, usual, ends, settle, raise };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirijipWalls = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -291,6 +291,7 @@ const M = {
   mirror: new THREE.MeshStandardMaterial({ color: 0xffffff, map: mirrorTex, roughness: .05, metalness: .1, emissive: 0x2c3438, emissiveIntensity: .4 }),
   tile: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tileTex, bumpMap: tileTex, bumpScale: 1.4, roughness: .22, envMapIntensity: .8 }),
   door: new THREE.MeshStandardMaterial({ color: 0x7b6a58, roughness: .7 }),
+  slide: new THREE.MeshStandardMaterial({ color: 0x3b3d41, roughness: .5, metalness: .25 }),   // 중문 틀
   sill: new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: .3 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0xd3bf9f, roughness: .55 }),   // 방문: 벽(흰색)과 구분되게 연한 나무색
   swing: new THREE.MeshBasicMaterial({ color: 0x2346c8, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide }),
@@ -650,8 +651,22 @@ function doorFrame(r, mat) {
   if (horiz) { box([r[0], r[1] - e, r[0] + f, r[3] + e], 0, HEAD, mat, upper); box([r[2] - f, r[1] - e, r[2], r[3] + e], 0, HEAD, mat, upper); box([r[0], r[1] - e, r[2], r[3] + e], HEAD - .04, HEAD, mat, upper); }
   else { box([r[0] - e, r[1], r[2] + e, r[1] + f], 0, HEAD, mat, upper); box([r[0] - e, r[3] - f, r[2] + e, r[3]], 0, HEAD, mat, upper); box([r[0] - e, r[1], r[2] + e, r[3]], HEAD - .04, HEAD, mat, upper); }
 }
+// 중문: 짙은 얇은 틀에 유리를 끼운 미닫이문. 1.1m부터는 세 짝(3연동), 그보다 좁으면 두 짝이에요
+// d.slide: 문짝이 모이는 쪽(1 앞쪽 끝, -1 뒤쪽 끝), d.shut: 닫힘. 처음에는 열려 있어서 지나다닐 길이 보여요
+function slide3D(d) {
+  const r = d.rectMm, hz = (r[2] - r[0]) >= (r[3] - r[1]), L = hz ? r[2] - r[0] : r[3] - r[1], c = hz ? (r[1] + r[3]) / 2 : (r[0] + r[2]) / 2, f = 40, n = L >= 1100 ? 3 : 2, top = HEAD - .045, at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+  const seg = (a, b, u, v) => { if (d.slide < 0) [a, b] = [L - b, L - a]; return hz ? [r[0] + a, c + u, r[0] + b, c + v] : [c + u, r[1] + a, c + v, r[1] + b]; };
+  doorFrame(hz ? [r[0], c - 55, r[2], c + 55] : [c - 55, r[1], c + 55, r[3]], M.slide); box(seg(f, L - f, -50, 50), 0, .012, M.slide, upper, false);   // 틀과 바닥 레일
+  const w = (L - f * 2) / n + 24, step = d.shut ? (L - f * 2 - w) / (n - 1) : w * .13;
+  for (let k = 0; k < n; k++) {
+    const a = f + step * k, b = a + w, u = (k - (n - 1) / 2) * 32 - 13, v = u + 26, e = 32, add = (q, y0, y1, m, sh) => { const o = box(q, y0, y1, m, doorG, sh); if (o) { o.userData.leaf = true; o.userData.at = at; } return o; };
+    add(seg(a, a + e, u, v), .014, top, M.slide); add(seg(b - e, b, u, v), .014, top, M.slide); add(seg(a + e, b - e, u, v), .014, .014 + .09, M.slide); add(seg(a + e, b - e, u, v), top - .045, top, M.slide);
+    const g = add(seg(a + e, b - e, u + 10, v - 10), .104, top - .045, M.glass, false); if (g) g.renderOrder = 2;
+    if (k === n - 1) { add(seg(b - 24, b - 10, u - 14, u), .85, 1.25, M.handle, false); add(seg(b - 24, b - 10, v, v + 14), .85, 1.25, M.handle, false); }
+  }
+}
 function buildFrames() {
-doors.forEach(d => { box(d.rectMm, HEAD, H, wallMats, upper); doorFrame(d.rectMm, M.frame); });
+doors.forEach(d => { box(d.rectMm, HEAD, H, wallMats, upper); if (d.slide) slide3D(d); else doorFrame(d.rectMm, M.frame); });
 entry.forEach(d => {
   const r = d.rectMm, horiz = (r[2] - r[0]) >= (r[3] - r[1]), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
   box(r, HEAD, H, wallMats, upper); doorFrame(r, M.dark);
@@ -678,6 +693,7 @@ function buildDoors(pix) {
   doors.forEach(d => {
     const r = d.rectMm, horiz = (r[2] - r[0]) >= (r[3] - r[1]), L = horiz ? r[2] - r[0] : r[3] - r[1];
     if (L < 550 || L > 1150) return;                       // 너무 좁거나 넓은 곳은 문 없는 통로로 봐요
+    if (d.slide) return;                                   // 중문은 slide3D가 그려요
     if (d.leaf === false) return;                          // 검수한 집: 문짝 없는 통로라고 정해 둔 곳
     const leafW = L - 80;
     // 검수한 집은 평면도에서 확인한 경첩 위치(hinge)와 여는 쪽(nv)을 그대로 써요
@@ -4457,6 +4473,7 @@ orbit.addEventListener('start', () => { wallUI.hidePop(); decorUI.hidePop(); });
 $('digBtn').onclick = () => wallUI.dig();
 $('wallBtn').onclick = () => { sheetClose(); toast('고칠 벽이나 창문을 꾹 눌러 주세요'); };
 $('buildBtn').onclick = () => wallUI.build();
+$('slideBtn').onclick = $('fSlide').onclick = () => wallUI.build(null, true);
 // ---------- '!' 확인할 곳: 내가 만든 집에서만 (js/check.js) ----------
 // '!' 확인할 곳에서 빠진 세면대·변기·싱크대를 그 방에 바로 놓아요
 function putFx(type, i) {
