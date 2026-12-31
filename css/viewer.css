@@ -392,7 +392,7 @@ details.fold[open]>summary{margin-bottom:4px}
 }
 /* 벽·창문 바로 고치기 (js/wall-edit.js) */
 #wallTap .x{color:var(--mute);font-weight:500}
-.wekinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;margin:0 0 8px}
+.wekinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:6px;margin:0 0 8px}
 .wekinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:4px 2px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;white-space:nowrap}
 .wekinds button[hidden],.wallcard [hidden]{display:none}
 .wekinds b{font-size:14px}.wekinds small{font-size:11px;color:var(--mute)}

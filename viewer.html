@@ -46,7 +46,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=9">
+<link rel="stylesheet" href="css/viewer.css?v=10">
 </head>
 <body>
 <div class="app">
@@ -133,7 +133,7 @@
     <p class="sharednote" id="sharedNote" hidden></p>
     <p class="sharednote editnote" id="editNote" hidden><span id="editTxt"></span> <button type="button" id="editUndo">되돌리기</button></p>
     <div class="mine" id="mineBox" data-tab="info" hidden></div>
-    <p class="ftip dimtip" data-tab="info"><span class="dimrow"><button type="button" class="dimbtn" id="wallBtn">🧱 벽·창문 고치기</button> <button type="button" class="dimbtn" id="buildBtn">➕ 벽 세우기</button> <button type="button" class="dimbtn" id="digBtn">🔨 허물기</button></span>3D에서 벽이나 창문을 <b>꾹 누르면</b> 트거나, 통창·창문·문으로 바꿀 수 있어요. 문을 꾹 누르면 여는 방향을 바꾸거나 없앨 수 있어요.</p>
+    <p class="ftip dimtip" data-tab="info"><span class="dimrow"><button type="button" class="dimbtn" id="wallBtn">🧱 벽·창문 고치기</button> <button type="button" class="dimbtn" id="buildBtn">➕ 벽 세우기</button> <button type="button" class="dimbtn" id="slideBtn">🚪 중문 놓기</button> <button type="button" class="dimbtn" id="digBtn">🔨 허물기</button></span>3D에서 벽이나 창문을 <b>꾹 누르면</b> 트거나, 통창·창문·문·중문으로 바꿀 수 있어요. 문을 꾹 누르면 여는 방향을 바꾸거나 없앨 수 있어요.</p>
     <p class="ftip dimtip" data-tab="info"><span class="dimrow"><button type="button" class="dimbtn" id="dimBtn" aria-pressed="false">📐 3D에 전체 치수 보기</button></span>도면과 다르면 숫자를 <b>꾹 눌러</b> 바로 고칠 수 있어요. 벽을 꾹 누르고 <b>방 치수</b>를 골라도 돼요.</p>
     <div class="big" data-tab="info"><strong id="area"></strong><span id="pyeong"></span></div>
     <div class="extbox" id="extBox" data-tab="info" hidden><b id="extNow"></b><span id="extTxt"></span></div>
@@ -145,7 +145,7 @@
     </div>
 
     <section class="furn" data-tab="furn" aria-labelledby="fTitle">
-      <div class="fhead"><h2 id="fTitle">가구 놓아보기</h2><span class="fcl"><button class="go" id="fBack" type="button" hidden>↩ 없앤 가구 되살리기</button><button class="go" id="fClear" type="button">🗑 가구 전체 없애기</button></span></div>
+      <div class="fhead"><h2 id="fTitle">가구 놓아보기</h2><span class="fcl"><button class="go" id="fBack" type="button" hidden>↩ 없앤 가구 되살리기</button><button class="go" id="fSlide" type="button">🚪 중문 놓기</button><button class="go" id="fClear" type="button">🗑 가구 전체 없애기</button></span></div>
       <form id="fForm" autocomplete="off" novalidate>
         <div class="frow">
           <label>분류<select id="fCat"></select></label>
@@ -234,11 +234,11 @@
 <script src="js/person.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
 <script src="js/check.js?v=4"></script>
-<script src="js/wall-edit.js?v=4"></script>
+<script src="js/wall-edit.js?v=5"></script>
 <script src="js/decor.js?v=3"></script>
 <script src="js/resize.js?v=2"></script>
 <script src="js/logo.js?v=3"></script>
-<script src="js/viewer.js?v=20261231-item1"></script>
+<script src="js/viewer.js?v=20261231-item2"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
