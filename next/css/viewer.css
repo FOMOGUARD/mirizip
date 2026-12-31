@@ -80,7 +80,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .sbody{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 24px;border-top:1px solid var(--line)}
 .sheet:not(.open) .sbody{visibility:hidden}
 .sheet[data-tab] .sbody>[data-tab]{display:none}
-.sheet[data-tab=furn] .sbody>[data-tab=furn],.sheet[data-tab=info] .sbody>[data-tab=info],.sheet[data-tab=save] .sbody>[data-tab=save]{display:block}
+.sheet[data-tab=furn] .sbody>[data-tab=furn],.sheet[data-tab=decor] .sbody>[data-tab=decor],.sheet[data-tab=info] .sbody>[data-tab=info],.sheet[data-tab=save] .sbody>[data-tab=save]{display:block}
 .sheet[data-tab=info] .sbody>.big[data-tab=info]{display:flex}
 .sheet[data-tab=info] .sbody>.extbox[hidden]{display:none}
 .sbody>.src{display:none}
@@ -396,3 +396,55 @@ details.fold[open]>summary{margin-bottom:4px}
 .view .westrip{position:static;display:block;width:100%;height:58px;touch-action:none;cursor:ew-resize}
 .wejoin{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 4px}.wejoin input{width:20px;height:20px;flex:none}
 .wallon .chkbar{display:none}
+
+/* 바닥재·커튼 꾸미기 (js/decor.js) */
+.decor{margin-top:18px;padding-top:4px;border-top:1px solid var(--line)}
+.dchead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:8px}
+.dchead h3{font-size:15px;margin:0}
+.decor [hidden],.fcl [hidden],.decorcard [hidden],.furnbar[hidden]{display:none}
+.decor .flist canvas,.decor .dcnone{width:32px;height:32px;border-radius:8px;flex:none;border:1px solid var(--line);box-sizing:border-box}
+.decor .dcnone{background:repeating-linear-gradient(45deg,var(--chip) 0 5px,transparent 5px 10px)}
+.fcl{display:flex;gap:6px;flex-wrap:wrap}
+#decorTap .x{color:var(--mute);font-weight:500}
+.dclab{margin:4px 0;font-size:12.5px;color:var(--mute)}
+.dcgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 8px}
+.dcgrid button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.3;cursor:pointer;white-space:nowrap}
+.view .dcgrid canvas{position:static;display:block;width:100%;height:36px;border-radius:9px;border:1px solid var(--line);box-sizing:border-box}
+.dcgrid button[aria-pressed=true]{font-weight:700;color:var(--acc)}
+.dcgrid button[aria-pressed=true] canvas{outline:3px solid var(--acc);outline-offset:-1px}
+.dcrow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 4px}
+.dcb,.dccol,.dcpick button,.dcseg button{font:inherit;font-size:13px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.dccol{display:inline-flex;align-items:center;gap:6px;position:relative}
+.dccol input{width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer}
+.dccol input::after{content:"";position:absolute;inset:0}
+.dcpick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.dcpick button[aria-pressed=true],.dcseg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.dccolors{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 6px;align-items:center}
+.dccolors>button{width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.dccolors>button::before{content:"";width:30px;height:30px;border-radius:50%;background:var(--c);border:1px solid var(--line);box-sizing:border-box}
+.dccolors>button[aria-pressed=true]::before{outline:3px solid var(--acc);outline-offset:2px}
+.dcline{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.dcline>span{flex:none;width:30px;font-size:12.5px;color:var(--mute)}
+.dcseg{display:flex;gap:6px;flex:1}.dcseg button{flex:1;padding:0 4px}
+.decoron .chkbar,.decoron .furnbar,.wallon .furnbar{display:none}
+/* 3D가 처음 열렸을 때 예시 가구를 둘지 고르는 막대 */
+.furnbar{position:absolute;right:12px;bottom:14px;z-index:2;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border-radius:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 14px rgb(0 0 0/.18);font-size:14px;font-weight:600;white-space:nowrap}
+.furnbar button{font:inherit;font-weight:700;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer}
+.furnbar .no{background:var(--acc);border-color:var(--acc);color:#fff}
+.view:has(.vtoast:not([hidden])) .furnbar,.view:has(.chkcard:not([hidden])) .furnbar,.view:has(.ftool:not([hidden])) .furnbar{display:none}
+@media(max-width:760px),(max-height:500px){
+.furnbar{right:auto;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 16px)}
+.sbody .decor{margin-top:0;border-top:0}.sbody .decor h2{display:none}
+}
+@media(max-width:480px) and (min-height:501px){.stabs button{flex-direction:column;gap:0;font-size:12.5px;line-height:1.25;padding:3px 2px}.stabs b{font-size:15px;line-height:1.2}.furnbar{font-size:13px;padding-left:12px}.furnbar button{padding:0 11px}}
+.chkfoot.one{grid-template-columns:1fr}
+@media(max-width:760px) and (min-height:501px){
+/* 휴대폰: 고르는 것을 옆으로 밀어 보게 줄여서, 위에 집이 넉넉히 보이게 해요 */
+.decorcard .chkhead{margin-top:-4px}
+.dcgrids,.dcpick,.dccolors,.dcrow{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px;overscroll-behavior-x:contain}
+.dcgrids{gap:16px}.dcgrids>div{flex:none}.dcgrids .dcgrid{display:flex;padding:3px 3px 0;margin-left:-3px}.dcgrids .dcgrid button{width:50px;flex:none}
+.dcpick button{flex:none;padding:0 14px}.dccolors>*{flex:none}.dcrow>*{flex:none}
+.dcline>span{display:none}.dcline{margin-bottom:5px}.dclab{margin:0 0 3px}
+.dccolors+.dcline{margin-top:2px}
+.decoron .vtoast{bottom:auto;top:122px}
+}
