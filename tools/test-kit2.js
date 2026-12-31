@@ -20,8 +20,15 @@ let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '  ok
     await go('KIT && kit2On && furn.length'); ok('다시 열어도 그대로', (await E('furn.map(f => f.type).join()')) === 'babyroom,lounge,crib,cart,playmat,range,sofa,vanity' && n === 8, n);
     ok('소파에 담요, 화장대에 소품', await E(`/sThrow/.test(furn[6].g.userData.propKey) && /bRabbit/.test(furn[7].g.userData.propKey)`)); await E(`(furn.filter(f => /babyroom|crib/.test(f.type)).forEach(delF), refreshF(), 0)`); ok('아기용품을 지우면 젖병도 치움', !/kSteril/.test(await has()));
     ok('오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
+  const kit3 = async () => {   // 국민템: 소품으로도 나오고, 링크로 보내도 그대로이고, 모델만 못 받아도 집은 나와요
+    const { E, go, p, errs, c } = await open(null, 'goyang-55a'); await go('KIT && kit2On && dollStageBuilt !== null');
+    ok('예시 집에 국민템 가구 7가지', await E(`['panelfridge', 'washtower', 'rolltv', 'tallshelf', 'bumperbed', 'foldchange', 'edutable'].every(t => stageAll.items.some(f => f.type === t))`));
+    ok('텀블러·모빌·꼬꼬닭 소품', await E(`(l => ['dTumbler', 'bMobile', 'bHen'].every(n => l.includes(n)))(stageAll.items.flatMap((f, i, a) => propsFor(f, a, 0).map(q => q[0])))`));
+    ok('국민템끼리 벽·가구에 안 걸림', await E(`(() => { const s = furn, it = stageAll.items, big = it.filter(f => !f.lift && f.h >= 5 && f.type !== 'art'), bad = big.filter(f => { furn = big.filter(q => q !== f); return /^(panelfridge|washtower|rolltv|tallshelf|bumperbed|foldchange)$/.test(f.type) && conflicts(f).length; }); furn = s; return !bad.length; })()`));
+    ok('국민템 오류 없음', !errs.length, errs.join(' | ')); await c.close();
+    const o = await open(null, 'goyang-55a'); await o.p.route(/kit3\.bin/, r => r.fulfill({ status: 404, body: '' })); await o.go('KIT && kit2On && dollStageBuilt !== null'); ok('kit3만 못 받아도 집이 나옴', await o.E(`stageAll.items.length > 20 && !KIT.bHen && !!KIT.lounge`)); ok('kit3가 없을 때 오류 없음', !o.errs.length, o.errs.join(' | ')); await o.c.close(); };
   const late = async () => { let send; const wait = new Promise(q => { send = q; }), { E, go, p, errs, c } = await open(async r => { await wait; r.continue(); }); await go('KIT && !kitWait && dollStageBuilt !== null'); ok('kit2가 늦어도 집부터 보여줌', !(await E('kit2On'))); const a = await E('stageAll.items.length'); send();
     await p.waitForFunction(() => __ev('kit2On')); ok('늦게 와도 바꿔 그림', a === await E('stageAll.items.length') && await E(`stageAll.items.some(f => f.type === 'lounge') && !!dollG.children.find(g => g.userData.ex && g.userData.ex.type === 'sofa').userData.prop`)); ok('늦을 때 오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
   const none = async () => { const { E, go, errs, p, c } = await open(r => r.fulfill({ status: 404, body: '' }), 'goyang-55a'); await go('KIT && !kitWait && dollStageBuilt !== null'); await p.waitForTimeout(500); ok('kit2를 못 받아도 예시 집이 나옴', await E(`!kit2On && stageAll.items.length > 20 && !fixtureProps(true)[1].some(e => !KIT[e[0]])`)); ok('못 받을 때 오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
-  await Promise.all([all(), late(), none()]); await b.close(); srv.close(); console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);
+  await Promise.all([all(), late(), none(), kit3()]); await b.close(); srv.close(); console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);
 })();

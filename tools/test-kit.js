@@ -1,8 +1,8 @@
-// 가구 모델 묶음(models/kit.bin, kit2.bin) 검사: 파일이 깨지지 않았고, 치수가 약속과 같고, 못 받아도 예전 모양으로 그리는지 봐요.
+// 가구 모델 묶음(models/kit.bin, kit2.bin, kit3.bin) 검사: 파일이 깨지지 않았고, 치수가 약속과 같고, 못 받아도 예전 모양으로 그리는지 봐요.
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 let fail = 0; const ok = (n, c, m = '') => { console.log((c ? 'OK ' : 'FAIL ') + n + (c ? '' : ' ' + m)); if (!c) fail++; };
 const all = [];
-for (const file of ['kit.bin', 'kit2.bin']) {
+for (const file of ['kit.bin', 'kit2.bin', 'kit3.bin']) {
 const b = fs.readFileSync(path.join(root, 'models/' + file)), n = b.readUInt32LE(4), head = JSON.parse(b.toString('utf8', 8, 8 + n)), base = 8 + n;
 ok(file + ' 머리글', b.toString('latin1', 0, 4) === 'MSK1'); ok('휴대폰에서 받을 만한 크기(2MB 아래)', b.length < 2e6, b.length);
 const bad = []; all.push(...Object.keys(head));
@@ -14,7 +14,7 @@ for (const k in head) { const lo = [9, 9, 9], hi = [-9, -9, -9];
   const [w, d, h] = head[k].d; if (w && (Math.abs(hi[0] - lo[0] - w) > .005 || Math.abs(hi[2] - lo[2] - d) > .005 || (k !== 'desk' && Math.abs(hi[1] - h) > .005) || lo[1] < -.002)) bad.push(k + ':크기'); }
 ok(`모델 ${Object.keys(head).length}개의 크기·면이 맞음`, !bad.length, bad.join(', '));
 }
-ok('두 묶음에 같은 이름이 없음', new Set(all).size === all.length);
+ok('세 묶음에 같은 이름이 없음', new Set(all).size === all.length);
 const js = fs.readFileSync(path.join(root, 'js/viewer.js'), 'utf8');
 ok('못 받으면 예전 모양으로', js.includes('if (!kitFurn(g, f, t, w, d, h, col)) switch (t.m)') && js.includes("clearTimeout(late); show();"));
 ok('시험판에도 models 폴더를 올림', fs.readFileSync(path.join(root, 'tools/stage.sh'), 'utf8').includes(' models '));

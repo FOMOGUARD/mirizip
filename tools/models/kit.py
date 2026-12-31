@@ -865,6 +865,93 @@ KIT2 = {   # models/kit2.bin: 화면이 뜬 뒤에 따로 받아요
  'tent': (1.2, 1.2, 1.55, m_tent), 'playkit': (.7, .32, .95, m_playkit), 'jumper': (.8, .8, .82, m_jumper), 'babybath': (.8, .46, .25, m_babybath), 'potty': (.32, .36, .3, m_potty), 'playmat': (2.0, 1.4, .04, m_playmat) }
 KIT2.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sThrow=p_throw, lRadio=p_radio, lGlobe=p_globe, lWed=p_wed, kToast=p_toaster, dWine=p_wine, dFruit=p_fruit, dBread=p_bread, kSteril=p_steril, kMilk=p_bottles, wTab=p_tablet, lCactus=p_cactus, lCandles=p_candles, bRabbit=p_rabbit, hShoes=p_shoes, bBear=lambda: bear(0, 0, 0, 1)).items()})
 KIT.update(KIT2)
+# ---------- 국민템 (models/kit3.bin) ----------
+# 어느 집에나 있는 물건의 크기와 '종류의 특징'만 살려 직접 디자인했어요. 상표·로고·고유 무늬는 넣지 않아요
+def m_panelfridge(w, d, h):   # 색 패널 4도어 냉장고: 손잡이 없이 납작한 문, 위는 크림색·아래는 고른 색
+    box(w, d - .05, h - .03, 0, .025, .03, 'gloss', 0xd9d8d4, r=.006); bx(w - .05, d - .12, .03, 0, .02, 0, 'matte', INK); s, g, y = h * .435, .0025, -d / 2 + .024
+    for a in (-1, 1):
+        box(w / 2 - 2 * g, .045, s - .075, a * w / 4, y, .045, 'Tgloss', r=.003, seg=1); box(w / 2 - 2 * g, .045, h - s - .008, a * w / 4, y, s, 'gloss', 0xf5f0e6, r=.003, seg=1)
+    bx(w - .01, .02, .03, 0, y + .012, s - .03, 'matte', 0x3a3c40); [bx(w - .004, .0452, .003, 0, y + .001, z, 'metal', 0xcfcfcb) for z in (s - .031, s - .001)]
+def m_rolltv(w, d, h):   # 둥근 받침 이동식 TV: 가는 기둥 하나에 27형 화면
+    r = min(w, d) / 2; lathe([(r - .012, 0), (r, .01), (r, .034), (r - .012, .046), (.03, .05)], 0, 0, .018, 'Tgloss', seg=44); [cyl(.017, .016, math.cos(a) * r * .78, math.sin(a) * r * .78, .017, 'x', col=INK, seg=10) for a in (.6, 1.86, 3.1, 4.4, 5.6)]
+    H = .361; zc = h - H / 2; cyl(.019, zc - .05, 0, .06, .05 + (zc - .05) / 2, role='Tgloss', seg=18); cyl(.027, .07, 0, .06, zc, 'x', 'Tgloss', seg=18, e=.008); bar((0, .055, zc), (0, .01, zc), .02, 'Tgloss', 0xffffff, 12)
+    slab(w, .03, H, 0, -.012, h - H, 'Tgloss', cr=.012, r=.004, cseg=3, rseg=1); box(w - .03, .006, H - .03, 0, .005, h - H + .015, 'fab', 0xd9cdb8, r=.002, seg=1); bx(w - .006, .002, H - .006, 0, -.0275, h - H + .003, 'gloss', 0x1d1e20); bx(w - .03, .002, H - .03, 0, -.0292, h - H + .015, 'screen')
+def m_washtower(w, d, h):   # 세탁·건조 타워: 한 몸, 가운데 조작판, 둥근 유리문 둘
+    box(w, d - .03, h - .02, 0, .015, .02, 'gloss', 0xe9e6df, r=.01); bx(w - .06, d - .1, .02, 0, .02, 0, 'matte', INK); y = -d / 2 + .016; m = h * .5
+    for z0, hh in ((.05, m - .125), (m + .065, h - m - .075)):
+        box(w - .008, .03, hh, 0, y, z0, 'Tgloss', r=.006); z = z0 + hh * .5; R = min(w * .35, hh * .4)
+        cyl(R, .016, 0, y - .012, z, 'y', 'gloss', 0x33363a, 44, .005); cyl(R * .86, .006, 0, y - .0195, z, 'y', 'gloss', 0x15171a, 40, .002); ring(R, .005, 0, y - .017, z, 'y', 'metal', 0xc9c8c4, 44); box(.018, .012, R * .5, R * .93, y - .02, z - R * .25, 'metal', 0xd8d7d3, r=.004, seg=1)
+    box(w - .008, .028, .128, 0, y, m - .069, 'gloss', 0x26282b, r=.005, seg=1); cyl(.03, .014, 0, y - .017, m - .005, 'y', 'metal', 0xd6d5d1, 24); [bx(.05, .002, .006, x, y - .0148, m - .008, 'glow', 0xdfe9f0) for x in (-w * .33, -w * .22, w * .22, w * .33)]; bx(w * .28, .003, .05, -w * .27, y, .032, 'matte', 0xc9c6be)
+def m_tallshelf(w, d, h):   # 높고 얕은 하얀 책장: 가운데 고정 선반 하나 + 옮기는 선반 넷
+    t = .02; rnd = random.Random(9); [box(t, d, h, a * (w / 2 - t / 2), 0, 0, 'Tgloss', r=.002, seg=1) for a in (-1, 1)]; box(w - 2 * t, d - .01, t, 0, .004, h - t, 'Tgloss', r=.002, seg=1); bx(w - 2 * t, .012, .06, 0, -d / 2 + .018, 0, 'Tgloss'); bx(w - 2 * t, .006, h - .03, 0, d / 2 - .006, .01, 'Tgloss')
+    ph = (h - .06 - t) / 6; iw = w / 2 - t - .012
+    for k in range(6):
+        z = .06 + ph * k; box(w - 2 * t, d - .015, t, 0, .002, z, 'Tgloss', r=.002, seg=1); z += t; mh = ph - t - .035
+        if k == 0: [box(iw * .94, d - .06, mh * .86, a * iw / 2, -.01, z, 'fab', c, r=.018, seg=1) for a, c in ((-1, 0xd9c7a8), (1, 0xe6dccb))]
+        elif k == 1: books(-iw, iw, -.01, z, mh, rnd)
+        elif k == 2: books(-iw, iw * .1, -.01, z, mh, rnd); lathe([(.035, 0), (.055, .03), (.06, .08), (.03, .13), (.022, .155), (.028, .17)], iw * .6, -.02, z, 'gloss', 0xf3ead9, 16)
+        elif k == 3: [box(.21 - .015 * q, .16, .03, -iw * .6, -.01, z + .032 * q, 'matte', BOOK[(q * 3 + 2) % 10], r=.003, seg=1) for q in range(3)]; books(-iw * .1, iw, -.01, z, mh, rnd)
+        elif k == 4: leafplant(-iw * .62, -.01, z, .15, 14, .055, .045, 0xf3ead9, 3); box(.15, .015, .19, iw * .05, .03, z, 'Dwood', OAK, r=.003, seg=1); bx(.12, .003, .16, iw * .05, .021, z + .015, 'paper', 0xf3ebdc); bear(iw * .66, -.02, z, .75)
+        else: books(-iw * .35, iw, -.01, z, mh, rnd); lathe([(.05, 0), (.06, .02), (.05, .09), (.056, .1)], -iw * .7, -.01, z, 'gloss', SAGE, 16)
+def m_foldchange(w, d, h):   # 접이식 기저귀 갈이대: 가는 금속 틀, 바퀴, 높은 천 테두리, 아래 선반 둘
+    z = h - .16; x1, y1 = w / 2 - .05, d / 2 - .035
+    for a in (-1, 1):
+        for b in (-1, 1): bar((a * x1, b * y1, .05), (a * x1, b * y1, z), .013, 'Tgloss', 0xffffff, 10); cyl(.028, .02, a * x1, b * y1, .028, 'x', col=0x55585d, seg=16); cyl(.012, .024, a * x1, b * y1, .028, 'x', col=0xd8d8d4, seg=10); box(.03, .03, .03, a * x1, b * y1, .05, 'gloss', 0xb9bcc0, r=.006, seg=1)
+        for q in (.1, z * .62): bar((a * x1, -y1, q), (a * x1, y1, q), .011, 'Tgloss', 0xffffff, 8)
+    for q, c in ((.1, 0xd8d4ca), (z * .5, 0xd8d4ca)):   # 천 선반
+        slab(2 * x1 - .02, 2 * y1, .012, 0, 0, q, 'fab', c, cr=.02, r=.003, cseg=2, rseg=1); [bx(2 * x1 - .02, .006, .07, 0, b * y1, q, 'fab', c) for b in (-1, 1)]
+    [box(w * .24, d * .62, .15, x, 0, .115, 'fab', c, r=.018, seg=1) for x, c in ((-w * .26, 0xc9c2b4), (w * .02, 0xe6dccb))]; [soft(.17, .24, .045, w * .27, 0, .115 + .046 * k, 'fab', c, .006, .018, (5, 5, 2)) for k, c in enumerate((WHT, PINK, SKY))]
+    q = z * .5 + .013; [box(.19, .1, .1, -w * .24, y, q, 'matte', c, r=.012, seg=1) for y, c in ((-d * .16, 0xdfe8ea), (d * .14, 0xf0d9cb))]; pump(w * .04, -.03, q, .03, .13, WHT, MINT); pump(w * .14, .05, q, .027, .11, 0xe5c9a8, WHT); [soft(.16, .2, .04, w * .3, 0, q + .04 * k, 'fab', c, .006, .016, (4, 4, 2)) for k, c in enumerate((WHT, 0xd7deca))]
+    slab(w - .03, d, .03, 0, 0, z - .01, 'fab', 0xe4dfd4, cr=.05, r=.01, cseg=3, rseg=1); top = z + .02   # 상판과 푹신한 테두리
+    for b in (-1, 1): soft(w - .02, .05, .14, 0, b * (d / 2 - .025), top, 'fab', 0xe4dfd4, .003, .022, (9, 3, 4)); soft(.05, d - .04, .14, b * (w / 2 - .035), 0, top, 'fab', 0xe4dfd4, .003, .022, (3, 7, 4))
+    soft(w - .13, d - .11, .05, 0, 0, top - .005, 'fab', 0xfbf8f1, -.006, .02, (8, 6, 2)); [box(.035, d - .12, .006, x, 0, top + .047, 'fab', 0xa9a294, r=.002, seg=1) for x in (.02,)]; box(.05, .035, .014, .02, -.02, top + .05, 'gloss', 0x55585d, r=.004, seg=1)
+    for k in range(3): soft(.045, d * .26, .13, -w / 2 + .012, (k - 1) * d * .29, z - .17, 'fab', 0xd8d4ca, .004, .016, (2, 4, 3))   # 옆 주머니
+def m_bumperbed(w, d, h):   # 범퍼침대: 도톰한 가드로 두른 낮은 침대. 앞쪽 가드 한 칸은 낮아요
+    t = .1; c2 = 0xf6f1e6; soft(w - 2 * t + .02, d - 2 * t + .02, .1, 0, 0, 0, 'fab', c2, .002, .02, (6, 8, 2))
+    def guard(L, x, y, hh, turn, role='Tfab', c=0xffffff): o = soft(L - .004, t, hh, 0, 0, 0, role, c, .002, .035, (max(4, int(L / .11)), 3, 5)); o.data.transform(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(turn, 4, 'Z'))
+    for a in (-1, 1):
+        for k in range(2): guard(d / 2, a * (w / 2 - t / 2), (k - .5) * d / 2, h, math.pi / 2)
+    guard(w - 2 * t, 0, d / 2 - t / 2, h, 0); guard((w - 2 * t) / 2, -(w - 2 * t) / 4, -d / 2 + t / 2, h, 0); guard((w - 2 * t) / 2, (w - 2 * t) / 4, -d / 2 + t / 2, h * .42, 0, 'fab', 0xe9ddc9)
+    q = .102; soft(w - 2 * t - .04, d * .44, .035, 0, -d * .14, q, 'fab', 0xd7deca, .012, .016, (10, 9, 2)); pillow(.36, .24, -.16, d / 2 - .3, q + .05, 'fab', 0xfffdf8, rx=.12, fat=.7); pillow(.36, .24, .26, d / 2 - .3, q + .05, 'fab', 0xf0d9cb, rx=.12, fat=.7); bear(.42, .22, q, 1.1); [ball(.045, x, y, q + .075, 'gloss', c, 2) for x, y, c in ((-.34, -.62, YEL), (-.2, -.7, SKY))]
+def m_edutable(w, d, h):   # 놀이 테이블: 건반·버튼·돌림판이 있는 둥근 상판
+    z = h - .11; C = (0xe08a6a, 0xe5c06a, 0x8fb08a, 0x86a9c8)
+    for (a, b), c in zip(((-1, -1), (1, -1), (1, 1), (-1, 1)), C): bar((a * (w / 2 - .03), b * (d / 2 - .03), 0), (a * (w / 2 - .075), b * (d / 2 - .07), z + .01), .02, 'gloss', c, 14, .024); cyl(.027, .02, a * (w / 2 - .03), b * (d / 2 - .03), .01, col=0x7d8084, seg=14)
+    slab(w - .01, d - .01, .05, 0, 0, z, 'Tgloss', cr=.11, r=.018, cseg=7, rseg=3); slab(w - .06, d - .06, .006, 0, 0, z + .049, 'gloss', 0xfaf6ec, cr=.09, r=.002, cseg=6, rseg=1); q = z + .054; kw = (w - .2) / 8
+    slab(w - .17, .1, .012, 0, -d / 2 + .1, q, 'gloss', 0x86a9c8, cr=.02, r=.003, cseg=3, rseg=1); [box(kw * .9, .078, .014, (k - 3.5) * kw, -d / 2 + .1, q + .009, 'gloss', 0xfdfaf2, r=.003, seg=1) for k in range(8)]; [box(kw * .5, .042, .01, (k - 3) * kw, -d / 2 + .118, q + .022, 'gloss', C[k % 4], r=.002, seg=1) for k in (0, 1, 3, 4, 5)]
+    x = -w * .27; cyl(.062, .016, x, .045, q + .008, role='gloss', col=0xe5c06a, seg=28); cyl(.044, .014, x, .045, q + .02, role='gloss', col=0xe08a6a, seg=24); ball(.016, x, .045, q + .034, 'gloss', 0xfaf6ec, 2); [ball(.012, x + math.cos(a) * .052, .045 + math.sin(a) * .052, q + .018, 'gloss', C[2 + i % 2], 1) for i, a in enumerate([k * math.pi / 3 for k in range(6)])]
+    [ball(.026, w * .02 + (k % 2) * .068, .015 + (k // 2) * .068, q + .004, 'gloss', C[(k * 3 + 1) % 4], 2, (1, 1, .7)) for k in range(4)]
+    tube([(w * .24, -.01, q), (w * .24, -.0, q + .045), (w * .3, .045, q + .055), (w * .36, .09, q + .045), (w * .36, .1, q)], .006, 'gloss', 0xfaf6ec, 8, smooth=5); [ball(.017, w * u, v, q + .053, 'gloss', c, 2) for u, v, c in ((.262, .015, C[0]), (.3, .045, C[2]), (.338, .073, C[3]))]
+def hen(x, y, z, s):   # 아장아장 걷는 어미 닭 장난감: 동그란 몸, 볏, 날개, 바퀴 달린 발
+    c = 0xf2c84b; k = lambda *v: tuple(q * s for q in v)
+    def B(r, px, py, pz, role, col, sub=2, sc=(1, 1, 1)): return ball(r * s, x + px * s, y + py * s, z + pz * s, role, col, sub, sc)
+    B(.082, 0, .005, .095, 'gloss', c, 3, (1, 1.12, .92)); B(.056, 0, -.045, .165, 'gloss', c, 3); B(.05, 0, -.03, .075, 'gloss', 0xfbf1d6, 2, (1.15, 1.2, .9))
+    [B(r, 0, py, pz, 'gloss', 0xd9604c, 2, (.5, 1, 1)) for r, py, pz in ((.017, -.068, .222), (.021, -.044, .229), (.016, -.018, .219))]; B(.013, 0, -.1, .137, 'gloss', 0xd9604c, 1, (.8, .7, 1.4)); B(.017, 0, -.105, .163, 'gloss', 0xe98a3c, 2, (.9, 1.1, .6))
+    for a in (-1, 1):
+        B(.0095, a * .028, -.092, .182, 'gloss', INK, 2); B(.012, a * .042, -.08, .158, 'gloss', 0xf0a58a, 1, (.6, .5, .6)); B(.05, a * .08, .012, .1, 'gloss', 0xe9ab35, 2, (.28, 1.15, .75)); B(.026, a * .04, -.035, .012, 'gloss', 0xe98a3c, 2, (1, 1.5, .45))
+    [B(.026, a * .014, .098, .13 + .012 * (1 - abs(a)), 'gloss', 0xe9ab35, 2, (.5, 1, 1.3)) for a in (-1, 0, 1)]
+def m_hentoy(w, d, h):
+    hen(-.03, .02, 0, .9)
+    for x, y in ((.1, -.07), (.085, .045)): ball(.026, x, y, .028, 'gloss', 0xf7da77, 2); ball(.018, x, y - .012, .062, 'gloss', 0xf7da77, 2); ball(.005, x, y - .031, .062, 'gloss', 0xe98a3c, 1); [ball(.003, x + a * .008, y - .027, .067, 'gloss', INK, 1) for a in (-1, 1)]
+def mobile_top(X, Y, Z, drop=.13, R=.15):   # 흔들리는 인형 넷이 달린 모빌 윗부분: (X, Y, Z)가 회전축
+    cyl(.045, .035, X, Y, Z, role='gloss', col=0xf6f2ea, seg=24, e=.01); cyl(.026, .03, X, Y, Z - .03, role='gloss', col=0x9fc0cf, seg=20, e=.006)
+    for i in range(4):
+        a = i * math.pi / 2 + .5; x, y = X + math.cos(a) * R, Y + math.sin(a) * R; z = Z - .03 - drop - .02 * (i % 2); tube([(X, Y, Z - .03), (X + math.cos(a) * R * .55, Y + math.sin(a) * R * .55, Z - .012), (x, y, Z - .04)], .0075, 'gloss', 0xf6f2ea, 8, smooth=4); bar((x, y, Z - .042), (x, y, z + .03), .0018, 'fab', 0xcfc6b6, 4)
+        c = (0xe3a08c, 0x8fb9c9, 0xe5c06a, 0xa3bd90)[i]
+        if i == 0: ball(.034, x, y, z, 'fab', c, 2, (1, .8, .85)); [ball(.012, x + b * .022, y, z + .03, 'fab', c, 1, (.6, .5, 1.6)) for b in (-1, 1)]; ball(.014, x, y - .026, z - .004, 'fab', 0xfaf0e2, 1)   # 토끼
+        elif i == 1: ball(.036, x, y, z, 'fab', c, 2, (1.2, .75, .8)); ball(.018, x + .046, y, z + .008, 'fab', c, 1, (.7, .35, 1.1)); ball(.018, x - .012, y, z - .012, 'fab', 0xeaf3f5, 1, (1.2, 1.3, .7))   # 고래
+        elif i == 2: ball(.034, x, y, z, 'fab', c, 2); [ball(.012, x + math.cos(t) * .036, y, z + math.sin(t) * .036, 'fab', 0xeba45c, 1) for t in [q * math.pi / 4 for q in range(8)]]   # 해
+        else: ball(.034, x, y, z, 'fab', c, 2, (1.1, .8, .8)); ball(.02, x - .034, y, z + .016, 'fab', c, 1); ball(.008, x - .05, y, z + .02, 'fab', 0xe5c06a, 1)   # 새
+def m_mobile(w, d, h):   # 바닥에 세우는 모빌
+    tube([(-w * .42, -d / 2 + .02, .014), (-w * .42, d * .3, .014), (-w * .2, d / 2 - .02, .014), (w * .2, d / 2 - .02, .014), (w * .42, d * .3, .014), (w * .42, -d / 2 + .02, .014)], .014, 'Tgloss', 0xffffff, 10, smooth=5); [ball(.02, a * w * .42, -d / 2 + .02, .018, 'gloss', 0x9fc0cf, 2) for a in (-1, 1)]
+    y = d / 2 - .025; cyl(.03, .05, 0, y, .03, role='gloss', col=0x9fc0cf, seg=20, e=.008); tube([(0, y, .03), (0, y, h * .55), (0, y - .015, h * .82), (0, y - .09, h - .03), (0, -.0, h - .022)], .013, 'Tgloss', 0xffffff, 12, smooth=6); mobile_top(0, 0, h - .03)
+def p_cribmobile():   # 아기 침대 난간에 끼운 모빌: 원점이 난간 윗면, 앞(-y)이 침대 안쪽
+    box(.05, .06, .09, 0, 0, -.07, 'gloss', 0x9fc0cf, r=.012, seg=2); tube([(0, 0, .0), (0, .0, .25), (0, -.03, .38), (0, -.13, .44), (0, -.25, .44)], .012, 'gloss', 0xf6f2ea, 12, smooth=6); mobile_top(0, -.25, .43, .11, .13)
+def p_tumbler():   # 손잡이와 빨대가 있는 큰 텀블러 (높이 31cm, 빨대 포함)
+    c = 0xdba99a; lathe([(.034, 0), (.037, .004), (.0385, .085), (.041, .098), (.0485, .115), (.05, .13), (.05, .228), (.049, .232)], 0, 0, 0, 'gloss', c, 30); lathe([(.0506, 0), (.0506, .012)], 0, 0, .216, 'metal', 0xd9d8d4, 30); lathe([(.049, 0), (.0495, .012), (.045, .019), (.004, .02)], 0, 0, .23, 'gloss', 0xf0dcd3, 28); cyl(.015, .008, 0, -.012, .253, role='gloss', col=c, seg=14)
+    bar((0, -.012, .25), (.004, -.012, .312), .0042, 'gloss', 0xf6f2ea, 10); tube([(.046, 0, .218), (.078, 0, .222), (.093, 0, .205), (.093, 0, .15), (.084, 0, .125), (.046, 0, .122)], .0085, 'gloss', c, 10, smooth=5, flat=.8); bar((.0945, 0, .195), (.0935, 0, .152), .0098, 'matte', 0xb98374, 10)
+KIT3 = {'panelfridge': (.91, .93, 1.85, m_panelfridge), 'rolltv': (.62, .4, 1.08, m_rolltv), 'washtower': (.7, .83, 1.89, m_washtower), 'tallshelf': (.8, .28, 2.02, m_tallshelf), 'foldchange': (.8, .6, .97, m_foldchange), 'bumperbed': (1.4, 1.96, .5, m_bumperbed), 'edutable': (.5, .42, .45, m_edutable), 'hentoy': (.26, .21, .22, m_hentoy), 'mobile': (.5, .5, .75, m_mobile)}
+KIT3.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(bMobile=p_cribmobile, dTumbler=p_tumbler, bHen=lambda: hen(0, 0, 0, .9)).items()})
+KIT.update(KIT3)
 # ---------- 구석 그늘(AO)을 꼭짓점 색에 구워 내보내기 ----------
 def finish(name, w, d, h):
     dg = bpy.context.evaluated_depsgraph_get(); allv, allt, base, rec = [], [], 0, []
@@ -902,8 +989,8 @@ def finish(name, w, d, h):
         res[role + '.I'] = inv.ravel().astype('i4'); tris += len(inv) // 3
     np.savez_compressed(f'{OUT}/{name}.npz', **res); s = hi - lo
     print(f'KIT {name} tris={tris} size={np.round(s, 3)} lo={np.round(lo, 3)} hi={np.round(hi, 3)} want={(w, d, h)} roles={list(out)}', flush=True)
-BASE_OUT = OUT   # KIT2에 든 모델은 <npz 폴더>2 에 따로 저장해요
+BASE_OUT = OUT   # KIT2·KIT3에 든 모델은 <npz 폴더>2, <npz 폴더>3 에 따로 저장해요
 for name, (w, d, h, fn) in KIT.items():
     if ONLY and name not in ONLY: continue
-    OUT = BASE_OUT + ('2' if name in KIT2 else ''); os.makedirs(OUT, exist_ok=True)
+    OUT = BASE_OUT + ('2' if name in KIT2 else '3' if name in KIT3 else ''); os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True); PARTS.clear(); random.seed(1); fn(w, d, h); finish(name, w, d, h)
