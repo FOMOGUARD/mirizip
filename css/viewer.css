@@ -252,11 +252,13 @@ details.fold[open]>summary{margin-bottom:4px}
 .joy{width:92px;height:92px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 .vpanel{max-height:calc(100dvh - 70px)}
 }
-.home{display:inline-flex;align-items:center;gap:2px;text-decoration:none;font-weight:700;color:var(--acc);border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.home{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:700;color:var(--ink)}
+.home img,.lmark img{display:block}
+.lmark{display:grid;justify-items:center;gap:12px}
 .home:hover{background:var(--chip)}
 .stabs,.pkarea{display:none}
 @media(max-width:760px),(max-height:500px){.stabs{display:flex}}
-@media(max-width:420px){.home .hl{display:none}.home{font-size:20px;padding:0 11px}}
+@media(max-width:420px){.home .hl{display:none}.home{padding:0 10px}}
 @media(max-width:380px){.stabs button{font-size:13px;gap:3px;padding:0 4px}.stabs b{font-size:15px}.seg button{padding:8px 7px}.bar{gap:5px}}
 .ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;flex:none}
 .vhist button{display:inline-flex;align-items:center;gap:4px}

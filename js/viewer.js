@@ -3763,12 +3763,12 @@ async function photoPasses(focus, onStep, real) {
     [one, sum, tiny, cube, envRT, mir, ...extraRT].forEach(x => x && x.dispose()); [add, meter, last].forEach(m => m.dispose()); quad.geometry.dispose();
   }
 }
-// 찍은 화면을 그림 파일로: 가운데에 옅은 '미리쏙' 표시만 넣고 띠나 다른 글은 넣지 않아요
+// 찍은 화면을 그림 파일로: 가운데에 옅은 미리쏙 로고만 넣고 띠나 다른 글은 넣지 않아요
 async function photoSheet(shrink, real) {
   const [OW, OH] = shrink ? photoFrame(PHOTO_PLAN.outW, PHOTO_PLAN.outH) : [cv.width, cv.height], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = OW; c.height = OH;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, OW, OH);
-  const px = Math.round(Math.min(OW * .075, OH * .1)); g.font = `700 ${px}px system-ui, -apple-system, "Noto Sans KR", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = 'rgba(40,30,20,.5)'; g.shadowBlur = px * .16; g.fillStyle = 'rgba(255,255,255,.4)'; g.fillText('미리쏙', OW / 2, OH / 2);
+  const px = Math.round(Math.min(OW * .075, OH * .1));
+  g.shadowColor = 'rgba(40,30,20,.5)'; g.shadowBlur = px * .16; MJLogo(g, OW / 2, OH / 2, px, 'rgba(255,255,255,.4)');
   const blob = await new Promise(q => real ? c.toBlob(q, 'image/jpeg', .95) : c.toBlob(q, 'image/png')); if (!blob) throw new Error('photo blob');
   return { c, blob };
 }
