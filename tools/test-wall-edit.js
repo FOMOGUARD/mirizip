@@ -72,7 +72,8 @@ async function screen() {
     await nav(() => tapS('#vUndo')); ok(tag + '더 되돌리면 처음 벽', JSON.stringify((await E(() => __d.house())).walls) === JSON.stringify(h0.walls)); await nav(() => tapS('#vRedo')); ok(tag + '다시하기', covered(await E(() => __d.house()), A.L, ...A.L.sel) === 0);
     // 1인칭에서 고쳐도 다시 1인칭으로 열려요
     await tapS('#m-fp'); await p.waitForTimeout(900); const eye = await E(() => __d.eye());
-    ok(tag + '1인칭에서 누를 벽이 보임', eye); if (eye) { if (phone) await p.touchscreen.tap(...eye); else await p.mouse.click(...eye); await p.waitForTimeout(450); await tapS('#wallTap button >> nth=0'); await p.waitForTimeout(300); await tapS('#wallCard [data-k=window]'); await shot(6);
+    ok(tag + '1인칭에서 누를 벽이 보임', eye); if (eye) { if (phone) await p.touchscreen.tap(...eye); else await p.mouse.click(...eye); await p.waitForTimeout(450); if (await p.locator('#decorTap').isVisible()) { await tapS('#decorTap button:has-text("창·벽")'); await p.waitForTimeout(200); }   // 커튼에 가린 벽은 커튼 단추 줄에서 이어 가요
+      await tapS('#wallTap button >> nth=0'); await p.waitForTimeout(300); await tapS('#wallCard [data-k=window]'); await shot(6);
       await Promise.all([p.waitForNavigation({ timeout: 30000 }), tapS('#wallCard .go')]); await p.waitForTimeout(3500); ok(tag + '1인칭에서 고치면 1인칭으로 다시 열림', await E(() => __d.mode() === 'fp') && /창문/.test(await p.locator('#vToast').textContent())); await shot(7); }
     ok(tag + '오류 없음', !errs.length, errs.join('|')); await ctx.close();
   }

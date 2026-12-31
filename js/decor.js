@@ -143,7 +143,9 @@
       const p = C.floorPoint(e); if (!p) return hidePop(); const z = C.Z.at(...p), q = C.Z.list[z]; if (!q || (q.edge && !q.names.length)) return hidePop();
       const o = topRect(p, z), go = () => openFloor(z, p, o && o.r); if (!card.hidden) return go(); showPop(e, (q.name || '이 공간') + ' 바닥', [['바닥재 바꾸기', go]]);
     }
-    function tapCurtain(i, e) { if (!card.hidden) return openCurtain(i); showPop(e, CUR[style(i).t], [['바꾸기', () => openCurtain(i)], ['없애기', () => { putCur(i, { t: 'none' }); C.toast('커튼을 없앴어요', { label: '되돌리기', go: C.undo }); log('curtain_remove'); }]]); }
+    function tapCurtain(i, e, behind) {   // behind = 커튼에 가린 창·벽을 고치러 가기
+      if (!card.hidden) return openCurtain(i); showPop(e, CUR[style(i).t], [['바꾸기', () => openCurtain(i)], ['없애기', () => { putCur(i, { t: 'none' }); C.toast('커튼을 없앴어요', { label: '되돌리기', go: C.undo }); log('curtain_remove'); }], ...(behind ? [['창·벽', behind]] : [])]);
+    }
     const style = i => curOf(C.get(), C.windows[i]) || defCur(C.windows[i]);
 
     const scrollOf = q => { const o = keepX[q]; return o || 0; }, keepX = {};   // 다시 그려도 옆으로 밀어 둔 자리를 지켜요
