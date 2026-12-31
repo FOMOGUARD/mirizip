@@ -42,9 +42,11 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 
 // ---------- 1. 파일 올리기 ----------
 const drop = $('drop'), msg1 = $('s1msg');
-['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); });
+// PC: 점선 칸을 빗나가도 되게 화면 어디에 놓아도 받아요 (예전에는 빈 곳에 놓으면 브라우저가 파일을 열며 화면을 떠났어요)
+const picking1 = () => !$('s1').hidden && !S.busy;
+['dragenter', 'dragover'].forEach(t => addEventListener(t, e => { e.preventDefault(); if (picking1()) drop.classList.add('over'); }));
+addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && picking1()) load(f); });
 for (const id of ['file', 'file2']) $(id).addEventListener('change', e => { const f = e.target.files[0]; if (f) load(f); e.target.value = ''; });   // 비워 둬야 같은 파일을 다시 골라도 읽어요
 // 읽기 도구가 내는 영어 오류를 이용자가 할 일로 바꿔요
 function fileError(e, isPdf, size) {
@@ -67,6 +69,7 @@ async function load(file) {
     : file.type.startsWith('image/') ? '🖼 이미지 파일이에요(시험 중). 도면 숫자를 못 읽으면 크기를 짐작해서 만들고, 3D에서 바로 고칠 수 있어요.' : '';
   if (!kind.textContent) kind.hidden = true;
   S.fileName = file.name.replace(/\.[^.]+$/, '');
+  $('s1').classList.add('picked');   // 고른 뒤에는 진행 글과 쪽 그림이 맨 위에 오고, 파일 단추는 그 아래로 가요
   try {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
       if (!window.pdfjsLib) throw new Error('PDF를 읽는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
@@ -124,7 +127,7 @@ async function load(file) {
       S.typeHint = '';
       setSource(c, null, 1);
     } else throw new Error('PDF나 이미지 파일만 올릴 수 있어요.');
-  } catch (e) { console.warn(e); msg1.className = 'msg bad'; msg1.textContent = fileError(e, isPdf, file.size);
+  } catch (e) { console.warn(e); msg1.className = 'msg bad'; msg1.textContent = fileError(e, isPdf, file.size); $('s1').classList.remove('picked');
     if (/불러오지 못했어요/.test(msg1.textContent)) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin-top:10px;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid currentColor;background:none;color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); msg1.appendChild(b); } }
 }
 // 썸네일 아래 쪽 번호 옆에 주택형 표시(읽은 게 확실할 때만)
