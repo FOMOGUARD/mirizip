@@ -62,7 +62,7 @@ const shoot = viewer.slice(viewer.indexOf('async function photoSheet'), viewer.i
   assert.doesNotMatch(viewer, /choosePhotoCamera|photoCamera/);
   assert.doesNotMatch(shoot, /camera\.fov = 5|예시 가구'/);
   assert.match(shoot, /camera\.aspect = prev\.w \/ prev\.h/);
-  assert.match(shoot, /fillText\('미리쏙', OW \/ 2, OH \/ 2\)/);
+  assert.match(shoot, /MJLogo\(g, OW \/ 2, OH \/ 2,/);
   assert.match(viewer, /photoPose = \{ pos: camera\.position\.clone\(\)/);
   assert.match(viewer, /if \(swap\) swap\.restore\(\)/);
   assert.match(viewer, /PHOTO_SIZES = \[\[3072, 2048\]/);

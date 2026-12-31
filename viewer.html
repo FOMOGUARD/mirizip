@@ -17,7 +17,10 @@
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.4/build/index.module.js","three-gpu-pathtracer":"https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js"}}
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="images/icons/favicon.ico" sizes="32x32">
+<link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icons/apple-touch-icon.png">
+<link rel="manifest" href="images/icons/site.webmanifest">
 <title>3D 둘러보기 | 미리쏙</title>
 <script>
   // 휴대폰이 예전 화면을 최대 10분 저장해 두고 보여줘서, 열 때마다 새 버전이 있는지 확인해요. 있으면 한 번만 새로 열어요.
@@ -43,15 +46,15 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=7">
+<link rel="stylesheet" href="css/viewer.css?v=8">
 </head>
 <body>
 <div class="app">
   <div class="view" id="view">
     <canvas id="cv" tabindex="0" aria-label="집 3D 모델"></canvas>
-    <div class="loading" id="loading">3D 모델을 불러오는 중이에요</div>
+    <div class="loading" id="loading"><span class="lmark"><picture><source srcset="images/brand/symbol-white.svg" media="(prefers-color-scheme: dark)"><img src="images/brand/symbol.svg" alt="" width="40" height="40"></picture>3D 모델을 불러오는 중이에요</span></div>
     <div class="bar">
-      <a class="tog home" href="./" aria-label="미리쏙 첫 화면으로">⌂<span class="hl"> 처음으로</span></a>
+      <a class="tog home" href="./" aria-label="미리쏙 첫 화면으로"><picture><source srcset="images/brand/symbol-white.svg" media="(prefers-color-scheme: dark)"><img src="images/brand/symbol.svg" alt="" width="24" height="24"></picture><span class="hl">처음으로</span></a>
       <div class="seg" role="group" aria-label="시점">
         <button id="m-ov" aria-pressed="true">전체 보기</button>
         <button id="m-fp" aria-pressed="false">1인칭</button>
@@ -234,7 +237,8 @@
 <script src="js/wall-edit.js?v=3"></script>
 <script src="js/decor.js?v=2"></script>
 <script src="js/resize.js?v=2"></script>
-<script src="js/viewer.js?v=20261231-hold1"></script>
+<script src="js/logo.js?v=2"></script>
+<script src="js/viewer.js?v=20261231-logo1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
