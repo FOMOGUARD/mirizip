@@ -1,10 +1,11 @@
 /* 3D 보기 화면 */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121418);--ink:light-dark(#1b1d1f,#e9ebee);--mute:light-dark(#5d636b,#a3a9b2);--line:light-dark(#e3e5e8,#2a2f37);--sky:light-dark(#dfe6ee,#1c222b);--acc:light-dark(#2346c8,#7c96ff);--accink:#fff;--chip:light-dark(#f2f4f7,#1d2128)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#1b1d1f;--mute:#5d636b;--line:#e3e5e8;--sky:#dfe6ee;--acc:#2346c8;--accink:#fff;--chip:#f2f4f7}
+/* 밝은·어두운 화면 색: light-dark()는 아이폰 17.4 이하·예전 삼성 인터넷이 몰라서 배경이 투명해져요. 그래서 나눠 적어요 */
+:root{--k1:#1a7f37;--k2:#b42318;--k3:#1a7f37;--k4:#fff4e5;--k5:#9a3412;--k6:#15803d}
+@media(prefers-color-scheme:dark){:root{--bg:#121418;--ink:#e9ebee;--mute:#a3a9b2;--line:#2a2f37;--sky:#1c222b;--acc:#5f7cf8;--chip:#1d2128;--k1:#56d364;--k2:#ff8a80;--k3:#6fdd8b;--k4:#3a2a12;--k5:#fdba74;--k6:#6fdd8b}}
 *{box-sizing:border-box;min-width:0}
 html.v,html.v body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%;height:100dvh}
 html.v,html.v body{overscroll-behavior:none}
 button,a,summary,select,input{touch-action:manipulation}
@@ -14,7 +15,7 @@ html.v body,.view,.view canvas,.bar,.ftool,.sheet button,.stabs,.grip{-webkit-us
 .view canvas{-webkit-user-drag:none}
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .grip{display:none}
-.view{position:relative;background:var(--sky);overflow:hidden;touch-action:none}
+.view{--sl:env(safe-area-inset-left,0px);position:relative;background:var(--sky);overflow:hidden;touch-action:none}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 .bar{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;pointer-events:auto;box-shadow:0 1px 2px rgb(0 0 0/.08)}
@@ -37,8 +38,8 @@ h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px;font-weig
 .extbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#eef2ff;font-size:13px;line-height:1.5;color:#2b3150}
 .extbox b{display:block;font-size:17px;color:#2346c8}
 td.pre{color:var(--mute)}
-td .ok{color:light-dark(#1a7f37,#56d364);font-weight:700;margin-left:2px}
-td .warn{color:light-dark(#b42318,#ff8a80);font-weight:700;margin-left:2px}
+td .ok{color:var(--k1);font-weight:700;margin-left:2px}
+td .warn{color:var(--k2);font-weight:700;margin-left:2px}
 td.dim{font-size:12px;white-space:nowrap}
 .chk{margin:8px 0 0;font-size:12.5px;line-height:1.55;color:var(--mute)}
 .chk[hidden]{display:none}
@@ -90,7 +91,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .sbody .furn{margin-top:0;border-top:0}
 .sbody .furn h2,.sbody .lay h3{display:none}
 .sbody .lay{margin-top:4px;padding-top:4px;border-top:0}
-.furn>.ftip:nth-of-type(2){display:none}
+.furn>.ftip{display:none}
 .sbody details#roomsBox{margin-top:6px}
 .seg button,.tog{padding:8px 10px;font-size:13px;min-height:44px}
 .hint{display:none}
@@ -106,14 +107,14 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .view .meas[hidden]{display:none}
 .ftip br{display:none}
 /* 면적·치수 탭: 버튼과 글이 겹치지 않게 줄을 나누고, 빈 칸은 '–'로, 위 제목 줄 면적은 아래 큰 숫자와 겹치니 숨겨요 */
-.ftip.dimtip .dimbtn{display:block;margin:0 0 6px}
+.dimrow{margin-bottom:4px}
 #rooms td.n:empty::after{content:'–';color:var(--mute)}
 .sheet.open[data-tab=info] .pkarea{display:none}
 /* 처음 한 번 보여주는 3D 조작 안내(한 줄) */
-.mhint{position:absolute;left:50%;top:62px;transform:translateX(-50%);max-width:calc(100% - 24px);box-sizing:border-box;width:max-content;white-space:pre-line;text-align:center;line-height:1.5;word-break:keep-all;background:rgb(20 24 32/.82);color:#fff;font-size:12.5px;padding:7px 12px;border-radius:14px;z-index:4;pointer-events:none;transition:opacity .4s}
+.mhint{position:absolute;left:50%;top:70px;transform:translateX(-50%);max-width:calc(100% - 24px);box-sizing:border-box;width:max-content;white-space:pre-line;text-align:center;line-height:1.5;word-break:keep-all;background:rgb(20 24 32/.82);color:#fff;font-size:12.5px;padding:7px 12px;border-radius:14px;z-index:4;pointer-events:none;transition:opacity .4s}
 .mhint.off{opacity:0}
 }
-@media(max-width:760px) and (min-height:501px){
+@media(max-width:559px),(max-width:760px) and (min-height:501px){
 .view .chkplan{max-height:none}
 /* 휴대폰 세로: 시트를 열어도 화면 절반까지만 올라와요. 3D는 위쪽 남은 곳 가운데로 옮겨 그려요(viewer.js viewShift) */
 .sheet{height:min(50%,calc(100% - 110px))}
@@ -141,14 +142,14 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .fsel{margin-top:12px;padding:10px 12px;border:1px solid var(--acc);border-radius:12px;background:var(--chip)}
 .fsel strong{font-size:15px}
 .fsel span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
-.fwarn{margin:6px 0 0;font-size:13px;font-weight:600;color:light-dark(#b42318,#ff8a80)}
-.fwarn.ok{color:light-dark(#1a7f37,#6fdd8b)}
+.fwarn{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--k2)}
+.fwarn.ok{color:var(--k3)}
 .fbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .flist{list-style:none;margin:0;padding:0}
 .flist li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.flist li.bad .nm::before{content:"⚠ ";color:light-dark(#b42318,#ff8a80)}
+.flist li.bad .nm::before{content:"⚠ ";color:var(--k2)}
 .ftool{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1px;padding:2px 4px;width:max-content;max-width:min(94vw,560px);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
 .ftool .fic{display:inline-flex;font-size:15px;line-height:1}.ftool .fic svg{width:18px;height:18px}
 .ftool:has(.fnote:not([hidden])){flex-wrap:wrap;border-radius:14px}
@@ -157,7 +158,7 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .ftool button:hover{background:var(--chip)}
 .ftool #fSpin{color:var(--acc);cursor:grab}
 .ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
-.ftool #fTrash{color:light-dark(#b42318,#ff8a80)}
+.ftool #fTrash{color:var(--k2)}
 .furn .fone{margin-bottom:8px}
 .fcol,.fpic{display:flex;align-items:center;gap:6px;min-height:44px}
 .furn input[type=color]{width:46px;min-height:44px;padding:2px;flex:none}
@@ -217,6 +218,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .wallpop .wpbtn .go{background:var(--acc);border-color:var(--acc);color:#fff}
 .editnote button{font:inherit;font-weight:700;border:0;background:transparent;color:var(--acc);cursor:pointer;padding:2px 4px}
 .dimtip{margin-top:8px}
+.dimrow{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.dimrow .dimbtn{margin:0;flex:1 1 auto;padding:7px 8px;white-space:nowrap}
 .dimbar{position:absolute;left:50%;top:70px;transform:translateX(-50%);width:max-content;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:var(--bg);border:2px solid var(--acc);border-radius:14px;box-shadow:0 6px 20px rgb(0 0 0/.18);padding:8px 8px 8px 14px;z-index:3;font-size:14px}
 .dimbar[hidden]{display:none}
 .dimbar button{flex-shrink:0;font:inherit;font-weight:700;border:0;background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:44px}
@@ -237,16 +239,16 @@ details.fold[open]>summary{margin-bottom:4px}
 .wseg button{flex:1;padding:8px 6px;font-size:13px}
 #t-menu.on{border-color:var(--acc);color:var(--acc)}
 /* 휴대폰 가로 화면: 3D를 화면 가득, 기능 탭은 오른쪽 세로 줄, 누르면 오른쪽에서 서랍처럼 열려요 */
-@media(max-height:500px){
-:root{--rail:calc(76px + env(safe-area-inset-right,0px));--drawer:min(360px,52vw)}
+@media(max-height:500px) and (min-width:560px){
+:root{--rail:calc(76px + env(safe-area-inset-right,0px));--drawer:min(340px,48vw)}
 .view{bottom:0;right:var(--rail)}
-.sheet{left:auto;top:0;height:100%;width:calc(var(--rail) + var(--drawer));border-radius:16px 0 0 16px;border:1px solid var(--line);border-right:0;box-shadow:-6px 0 24px rgb(0 0 0/.14);padding:0;display:grid;grid-template-columns:var(--rail) var(--drawer);grid-template-rows:auto minmax(0,1fr);transform:translateX(var(--drawer))}
-.sheet.open{transform:none}
+.sheet{left:auto;top:0;height:100%;width:calc(var(--rail) + var(--drawer) + 1px);border-radius:16px 0 0 16px;border:1px solid var(--line);border-right:0;box-shadow:-6px 0 24px rgb(0 0 0/.14);padding:0;display:grid;grid-template-columns:var(--drawer) var(--rail);grid-template-rows:auto minmax(0,1fr);transform:none;clip-path:inset(0 0 0 var(--drawer));transition:clip-path .22s ease-out}
+.sheet.open{clip-path:inset(0)}
 .grip{display:none}
-.shead{grid-column:2;grid-row:1;padding:12px 14px 6px}
-.sbody{grid-column:2;grid-row:2;padding:4px 14px 20px}
-.stabs{grid-column:1;grid-row:1/3;flex-direction:column;justify-content:center;gap:8px;padding:8px max(6px,env(safe-area-inset-right,0px)) 8px 6px;border-right:1px solid var(--line)}
-.stabs button{flex:none;flex-direction:column;gap:1px;min-height:62px;font-size:11.5px;padding:4px 2px;white-space:normal;line-height:1.2;word-break:keep-all}
+.shead{grid-column:1;grid-row:1;padding:12px 14px 6px}
+.sbody{grid-column:1;grid-row:2;padding:4px 14px 20px}
+.stabs{grid-column:2;grid-row:1/3;flex-direction:column;justify-content:center;gap:8px;padding:8px max(6px,env(safe-area-inset-right,0px)) 8px 6px;border-left:1px solid var(--line)}
+.stabs button{flex:0 1 62px;flex-direction:column;gap:1px;min-height:48px;font-size:11.5px;padding:4px 2px;white-space:normal;line-height:1.2;word-break:keep-all}
 .stabs b{font-size:20px}
 .sheet:not(.open) .shead{visibility:hidden}
 .joy{width:92px;height:92px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
@@ -270,12 +272,12 @@ details.fold[open]>summary{margin-bottom:4px}
 .finfo .sz{flex:none}
 .finfo span{color:var(--mute)}
 /* 도구 상자 안 잠깐 안내(예: 복사할 빈 자리가 없을 때) */
-.fnote{flex-basis:100%;margin:2px 0 0;padding:5px 6px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.4;white-space:normal;background:light-dark(#fff4e5,#3a2a12);color:light-dark(#9a3412,#fdba74)}
+.fnote{flex-basis:100%;margin:2px 0 0;padding:5px 6px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.4;white-space:normal;background:var(--k4);color:var(--k5)}
 .fnote[hidden]{display:none}
 .finfo .st{margin-left:auto;padding-left:6px;font-weight:700;flex:none}
 @media(max-width:380px){.finfo .sz{display:none}.ftool button{padding:6px 5px}}
-.finfo.ok .st{color:light-dark(#15803d,#6fdd8b)}
-.finfo.bad .st{color:light-dark(#b42318,#ff8a80)}
+.finfo.ok .st{color:var(--k6)}
+.finfo.bad .st{color:var(--k2)}
 /* 면적 표: 재지 못한 칸(이유는 아래 안내), 벽 없이 이어진 공간 표시 */
 #rooms td.why{color:var(--mute);font-size:12px}
 #rooms .gnote{display:block;font-size:11px;color:var(--mute);font-weight:400}
@@ -383,7 +385,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .chkfoot button{font:inherit;font-weight:700;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer}
 .chkfoot .go{background:var(--acc);border-color:var(--acc);color:#fff}.chkfoot button:disabled{opacity:.5}
 .mine{margin:0 0 10px}.mine form{padding:8px 0}.mine .chkf input{max-width:190px}
-@media(max-width:760px) and (min-height:501px){
+@media(max-width:559px),(max-width:760px) and (min-height:501px){
 .view .chkplan{max-height:none}
 .chkcard{left:0;right:0;top:auto;bottom:0;width:auto;max-height:64%;border-radius:18px 18px 0 0;border-width:1px 0 0}
 .chkbar{top:62px}
@@ -438,9 +440,9 @@ details.fold[open]>summary{margin-bottom:4px}
 .furnbar{right:auto;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 16px)}
 .sbody .decor{margin-top:0;border-top:0}.sbody .decor h2{display:none}
 }
-@media(max-width:480px) and (min-height:501px){.stabs button{flex-direction:column;gap:0;font-size:12.5px;line-height:1.25;padding:3px 2px}.stabs b{font-size:15px;line-height:1.2}.furnbar{font-size:13px;padding-left:12px}.furnbar button{padding:0 11px}}
+@media(max-width:480px){.stabs button{flex-direction:column;gap:0;font-size:12.5px;line-height:1.25;padding:3px 2px}.stabs b{font-size:15px;line-height:1.2}.furnbar{font-size:13px;padding-left:12px}.furnbar button{padding:0 11px}}
 .chkfoot.one{grid-template-columns:1fr}
-@media(max-width:760px) and (min-height:501px){
+@media(max-width:559px),(max-width:760px) and (min-height:501px){
 /* 휴대폰: 고르는 것을 옆으로 밀어 보게 줄여서, 위에 집이 넉넉히 보이게 해요 */
 .decorcard .chkhead{margin-top:-4px}
 .dcgrids,.dcpick,.dccolors,.dcrow{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px;overscroll-behavior-x:contain}
@@ -486,3 +488,67 @@ details.fold[open]>summary{margin-bottom:4px}
 .holdring circle{fill:none;stroke:rgb(255 255 255/.75);stroke-width:5}
 .holdring .go{stroke:#2346c8;stroke-dasharray:100;stroke-dashoffset:100;animation:holdring var(--t,310ms) linear forwards}
 @keyframes holdring{to{stroke-dashoffset:0}}
+
+/* ---------- 2026-12-31 전체 점검 ---------- */
+/* PC·태블릿: 휴대폰과 같은 탭으로 나눠서, 가구 놓기가 긴 설명 아래에 묻히지 않게 해요 */
+@media(min-width:761px) and (min-height:501px){
+.sheet{padding-top:0}
+.shead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding-top:18px}
+.shead h1{font-size:22px;margin:0}
+.pkarea{display:inline;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.stabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.stabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:inherit;font-size:12.5px;font-weight:600;line-height:1.25;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:12px;min-height:54px;padding:4px 2px;cursor:pointer;white-space:nowrap}
+.stabs button:hover{border-color:var(--acc)}
+.stabs b{font-weight:400;font-size:17px;line-height:1.2}
+.stabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.sheet[data-tab] .sbody>[data-tab]{display:none}
+.sheet[data-tab=furn] .sbody>[data-tab=furn],.sheet[data-tab=decor] .sbody>[data-tab=decor],.sheet[data-tab=info] .sbody>[data-tab=info]:not([hidden]),.sheet[data-tab=save] .sbody>[data-tab=save]{display:block}
+.sheet[data-tab=info] .sbody>.big[data-tab=info]{display:flex}
+.sbody>.src{display:none}.sheet[data-tab=info] .sbody>.src{display:block;margin:12px 0 0}
+.sbody>.furn,.sbody>.decor,.sbody>.lay{border-top:0;margin-top:10px}
+}
+/* 휴대폰: '집에 놓기'가 긴 칸 아래로 숨지 않게 시트 아래쪽에 붙여 둬요 */
+@media(max-width:760px),(max-height:500px){
+.furn .fhead{margin-bottom:4px}.furn .fcl{flex:1}.furn .fcl .go{flex:1}
+.view .meas strong{font-size:17px}
+/* 걷는 중에 재면 조이스틱을 가리지 않게 비켜요 */
+.view:has(.joy:not([hidden])) .meas{bottom:132px}
+}
+/* 자판이 올라와 아주 낮아진 세로 화면 */
+@media(max-width:559px) and (max-height:420px){.sheet{height:calc(100% - 40px)}}
+@media(max-height:500px) and (min-width:560px){
+/* 보기 설정: 낮은 화면에서도 밀지 않고 한눈에 보이게 두 줄로 */
+.vpanel:not([hidden]){display:grid;grid-template-columns:1fr 1fr;width:max-content;max-width:min(460px,calc(100vw - var(--rail) - 24px));gap:0 4px}
+.vlab{grid-column:1/-1;margin:4px 10px 2px}.wseg{grid-column:1/-1}
+.bar{gap:6px}.bar .home .hl,.vhist .lbl{display:none}.home{padding:0 10px}
+/* 서랍이 열리면 위쪽 단추는 남은 자리 안에서만 줄을 바꿔요 */
+.view:has(+.sheet.open) .bar{right:calc(var(--drawer) + 8px)}
+.view:has(+.sheet.open) .bar :is(#t-meas,.vmenu){display:none}
+.view:has(+.sheet.open) :is(.furnbar,.mhint,.vtoast:not(.act),.meas){display:none}
+.mhint{white-space:normal;top:calc(66px + env(safe-area-inset-top,0px))}
+.chkcard{left:max(12px,env(safe-area-inset-left,0px));width:min(320px,46vw);top:12px;max-height:calc(100% - 24px)}
+.view:has(.chkcard:not([hidden])) .bar{left:calc(max(12px,env(safe-area-inset-left,0px)) + min(320px,46vw) + 8px)}
+.view:has(.chkcard:not([hidden])) .bar :is(.home,#t-meas,.vmenu){display:none}
+.view .meas{left:max(12px,env(safe-area-inset-left,0px))}
+/* 확인할 곳이 있으면 그것부터: 낮은 화면에 안내 세 개가 겹겹이 뜨지 않게 해요 */
+.view:has(.chkbar:not([hidden])) .furnbar{display:none}
+.haschk .mhint{top:auto;bottom:12px}
+body .view:has(.joy:not([hidden])) .meas{bottom:12px;left:calc(124px + env(safe-area-inset-left,0px))}
+/* 허물기·벽 세우기 막대: 낮은 화면을 덜 가리게 한 줄로 */
+.digbar:not([hidden]){display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 16px);padding:6px 8px 6px 14px}
+.digtop{gap:10px}.digacts,.digacts.two{display:flex;gap:6px;margin:0}
+.digtxt{font-size:14px}.digbar button{padding:0 10px;font-size:13px}
+}
+/* 이름이 긴 방도 단추 줄이 화면 밖으로 나가지 않게 이름만 줄여요 */
+.view .fxpop{max-width:calc(100% - 12px)}
+.fxpop>span{flex:0 1 auto;min-width:1.6em;overflow:hidden;text-overflow:ellipsis}.fxpop button{flex:none}
+.chkin small{flex:none;white-space:nowrap}
+/* 폭 430~440px인 큰 휴대폰에서도 위쪽 단추가 두 줄로 넘어가지 않게 */
+@media(max-width:560px){.bar .lbl,.home .hl{display:none}.home{padding:0 10px}}
+/* 재는 중에는 안내 글이 측정값을 덮지 않게 위로 */
+.view:has(.meas:not([hidden])) .vtoast{bottom:auto;top:124px}
+.dimrow .dimbtn{font-size:13px;padding:7px 5px}
+/* 태블릿 세로처럼 좁은 PC 화면: 단추 줄은 한 줄로, 아래 안내와 예시 가구 막대가 겹치지 않게 */
+@media(min-width:761px) and (max-width:1100px) and (min-height:501px){.home .hl,.bar .lbl{display:none}.furnbar{bottom:84px}}
+/* '집에 놓기'는 스크롤하지 않아도 늘 보이게 아래에 붙여 둬요 */
+#fForm #fSubmit{position:sticky;bottom:-14px;z-index:2;box-shadow:0 0 0 6px var(--bg),0 18px 0 var(--bg)}

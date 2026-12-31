@@ -249,7 +249,7 @@
     }
     function showPop(name, btns, e) {
       const r = C.view.getBoundingClientRect(), x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.textContent = ''; pop.append(el('span', '', name), ...btns, x);
-      pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w, e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
+      pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w + (C.view.safeL || 0), e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
     }
     function open() {
       const q = L; pop.hidden = true; C.quiet(); L = q; if (typeof mjT === 'function') mjT('wall_edit_open', { on: q.on });

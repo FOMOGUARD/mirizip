@@ -136,7 +136,7 @@
     function hidePop() { pop.hidden = true; }
     function showPop(e, name, btns) {
       const r = C.view.getBoundingClientRect(); pop.textContent = ''; const x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.append(el('span', '', name), ...btns.map(([t, go]) => button('', t, () => { hidePop(); go(); })), x);
-      pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w, e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
+      pop.hidden = false; const w = pop.offsetWidth / 2 + 8; pop.style.left = Math.round(Math.min(r.width - w, Math.max(w + (C.view.safeL || 0), e.clientX - r.left))) + 'px'; const y = e.clientY - r.top, low = y < 190; pop.style.top = Math.round(low ? Math.max(66, y + 26) : y) + 'px'; pop.style.transform = low ? 'translate(-50%,0)' : '';
     }
     const topRect = (p, z) => C.get().f.filter(e => e.r && inR(e.r, p, 0) && C.Z.at(...e.p) === z).pop();
     const spot = e => { const p = C.floorPoint(e); if (!p) return null; const z = C.Z.at(...p), q = C.Z.list[z]; return !q || (q.edge && !q.names.length) ? null : { p, z, q }; };
