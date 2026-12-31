@@ -266,7 +266,7 @@ async function makeImages(hiMax = HI_MAX) {
   const g = p.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(hi, 0, 0, p.width, p.height);
   Object.assign(S, { hi, plan: p, W: p.width, H: p.height, hiP: null, planP: null, hb: null });
   if (!S.page && S.core) whiten();
-  cleanAround(); eraseMarks();
+  eraseMarks(); cleanAround();
 }
 
 let slowTimer = null;
@@ -423,13 +423,14 @@ function planPick(only) {
 // 조감도와 평면도가 바짝 붙어 있으면 한 묶음으로 보여 평면도까지 '입체 그림'으로 버려졌어요(서울공릉 17A~40A).
 // 검은 띠는 가로·세로로 반듯해서 가장 큰 벽으로 잡혔어요(82㎡ 옵션 안내 한 장).
 function dropNonPlan(m, W, H) {
-  const A = MirijipAuto, L = Math.max(W, H), { lab, comps } = A.components(m, W, H), ax = new Uint32Array(comps.length + 1), bad = new Uint8Array(comps.length + 1);
-  for (const r of A.rects(m, W, H, 1)) if (r[2] - r[0] >= 3 && r[3] - r[1] >= 3) ax[lab[((r[1] + r[3]) >> 1) * W + ((r[0] + r[2]) >> 1)]] += (r[2] - r[0]) * (r[3] - r[1]);
+  const A = MirijipAuto, L = Math.max(W, H), { lab, comps } = A.components(m, W, H), ax = new Uint32Array(comps.length + 1), bad = new Uint8Array(comps.length + 1), bar = new Uint32Array(comps.length + 1);
+  for (const r of A.rects(m, W, H, 1)) if (r[2] - r[0] >= 3 && r[3] - r[1] >= 3) { const w = r[2] - r[0], h = r[3] - r[1], i = lab[((r[1] + r[3]) >> 1) * W + ((r[0] + r[2]) >> 1)]; ax[i] += w * h; if (Math.min(w, h) >= 4 && Math.max(w, h) > Math.min(w, h) * 4) bar[i] = Math.max(bar[i], w, h); }
+  // 벽이 반듯하고 길게(덩어리의 1/4 넘게) 이어진 것은 가장자리가 조금 지저분해도 평면도 벽이에요
   for (const c of comps) {
     const w = c.x1 - c.x0, h = c.y1 - c.y0, f = ax[c.id] / c.n, fill = c.n / (w * h);
     // 흰 글씨: 상자 안쪽(가장자리 15% 빼고)에 있는 밝은 점. 벽 토막은 속이 꽉 차 있어요
     let hole = 0; if (fill > .66 && Math.min(w, h) >= L * .009) for (let y = c.y0 + Math.ceil(h * .15); y < c.y1 - h * .15; y++) for (let x = c.x0 + Math.ceil(w * .15); x < c.x1 - w * .15; x++) if (!m[y * W + x]) hole++;
-    bad[c.id] = Math.max(w, h) < L * .012 ? f < .5 : f < .45 || (hole > 12 && Math.max(w, h) > L * .04) ? 1 : 0;
+    bad[c.id] = Math.max(w, h) < L * .012 ? f < .5 : f < (bar[c.id] > Math.max(w, h) * .27 ? .3 : .45) || (hole > 12 && Math.max(w, h) > L * .04) ? 1 : 0;
   }
   for (let i = 0; i < m.length; i++) if (m[i] && bad[lab[i]]) m[i] = 0;
 }
@@ -444,7 +445,7 @@ async function pickPlan() {
     try { cnt.push([await MirijipAuto.countNames(cv), c]); } catch (e) { return pk; }
   }
   cnt.sort((a, b) => b[0] - a[0]); if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.nameCount = cnt.map(c => c[0]);
-  return cnt[0][0] >= 4 && cnt[1][0] <= 2 && cnt[1][0] <= cnt[0][0] * .5 ? planPick(cnt[0][1]) : pk;
+  return cnt[0][0] >= 4 && cnt[1][0] <= 3 && cnt[1][0] <= cnt[0][0] * .5 ? planPick(cnt[0][1]) : pk;
 }
 // 네이버부동산식 도면은 벽이 가는 줄이라, 넓은 창에서 벽이 여러 덩어리로 끊겨 '평면도가 여러 개'로 보여요.
 // 덩어리들을 모두 담은 부분을 크게 그려 그 양식인지 보고, 맞으면 이어진 집 전체를 돌려줘요. 떨어진 곳에 큰 평면도가 또 있으면 고르게 해요
@@ -503,34 +504,96 @@ function cleanAround(all) {   // all: 눈금까지 다 지우기 (크기를 읽�
     g.fillRect(...r); g2.fillRect(...r.map(v => v * s));
   }
 }
-// 평면도 위에 덧그린 색 동그라미·안내선(주거약자용 욕실 표시 등)은 벽을 끊어 놓아요. 분석용 그림에서만 지우고 바로 옆 색으로 메워요.
-// 색이 진하고(채도 45 이상) 가늘고 길게 이어진 것만이라, 색 있는 바닥이나 상자는 그대로예요.
+// 평면도 위에 덧그린 표시(옵션 번호 ❶❷, 빨간 점선 테두리, 안내선·동그라미)는 벽을 끊거나 바닥·가구에 그대로 찍혀요.
+// 분석용 그림에서만 지우고, 지운 자리는 양옆 그림을 이어서 메워요(양 끝이 벽이면 벽으로, 아니면 바닥으로).
 function eraseMarks() {
-  const A = MirijipAuto, g = S.plan.getContext('2d'), P = A.pixels(S.plan), { W, H } = P, m = new Uint8Array(W * H), L = Math.max(W, H);
-  for (let i = 0; i < m.length; i++) m[i] = P.sat[i] > 45 ? 1 : 0;
-  const fat = A.open(m, W, H, 11), { lab, comps } = A.components(m, W, H), n = new Uint32Array(comps.length + 1);
-  for (let i = 0; i < m.length; i++) if (fat[i] && lab[i]) n[lab[i]]++;
-  const bad = new Set(comps.filter(c => Math.max(c.x1 - c.x0, c.y1 - c.y0) > L * .06 && c.n < (c.x1 - c.x0) * (c.y1 - c.y0) * .2 && n[c.id] < c.n * .05 && c.n > 150).map(c => c.id));
-  // 옵션 번호를 적은 검은 동그라미(❶❷…): 크기가 같은 것이 셋 넘게 있으면 함께 지워요. 그대로 두면 벽이나 설비로 보여요
-  let dots = []; { const b = new Uint8Array(W * H); for (let i = 0; i < b.length; i++) b[i] = P.gray[i] < 90 && P.sat[i] < 40 ? 1 : 0;
+  const A = MirijipAuto, g = S.plan.getContext('2d'), P = A.pixels(S.plan), { W, H } = P, L = Math.max(W, H), hole = new Uint8Array(W * H);
+  const im = g.getImageData(0, 0, W, H), d = im.data;
+  { // 1) 색 선: 진한 색이 가늘게 이어진 것, 그리고 같은 색 토막이 여럿 늘어선 점선
+    const m = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) m[i] = P.sat[i] > 45 ? 1 : 0;
+    const fat = A.open(m, W, H, 11), { lab, comps } = A.components(m, W, H), n = new Uint32Array(comps.length + 1), hue = new Map(), soft = new Uint8Array(W * H);
+    for (let i = 0; i < m.length; i++) if (fat[i] && lab[i]) n[lab[i]]++;
+    const thin = c => Math.min(c.x1 - c.x0, c.y1 - c.y0) <= Math.max(5, L * .006);
+    const bad = new Set(comps.filter(c => { const w = c.x1 - c.x0, h = c.y1 - c.y0; return Math.max(w, h) > L * .06 && (c.n < w * h * .2 || thin(c)) && n[c.id] < c.n * .05 && c.n > (thin(c) ? 60 : 150); }).map(c => c.id));
+    const small = comps.filter(c => !bad.has(c.id) && c.n >= 4 && Math.max(c.x1 - c.x0, c.y1 - c.y0) < L * .06 && !n[c.id]);
+    const sum = new Map(small.map(c => [c.id, [0, 0, 0]])); for (let i = 0; i < m.length; i++) { const q = lab[i] && sum.get(lab[i]); if (q) { q[0] += d[i * 4]; q[1] += d[i * 4 + 1]; q[2] += d[i * 4 + 2]; } }
+    const hk = c => { const [r, gg, b] = sum.get(c.id), mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), e = mx - mn; return Math.floor((((mx === r ? (gg - b) / e + 6 : mx === gg ? (b - r) / e + 2 : (r - gg) / e + 4) % 6) + .5) % 6); };
+    for (const c of small) { const k = hk(c); if (!hue.has(k)) hue.set(k, []); hue.get(k).push(c); }
+    let dash = 0;
+    for (const l of hue.values()) {
+      if (l.length < 24) continue;
+      // 점선 토막은 옆에 줄지어 있는 이웃이 있어요(같은 줄에 가까이). 외딴 색 점(꽃·음식 그림)은 그대로 둬요
+      const near = L * .022, mid = l.map(c => [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2]);
+      const mine = []; l.forEach((c, i) => { let k = 0; for (let j = 0; j < l.length && !k; j++) { if (j === i) continue; const dx = Math.abs(mid[i][0] - mid[j][0]), dy = Math.abs(mid[i][1] - mid[j][1]); if (dx <= near && dy <= 3 || dy <= near && dx <= 3) k++; } if (k || thin(c) && Math.max(c.x1 - c.x0, c.y1 - c.y0) > Math.min(c.x1 - c.x0, c.y1 - c.y0) * 4) mine.push(c); });
+      // 벽에 붙거나 흐려서 토막으로 안 잡힌 나머지도, 점선과 색조가 같고 가는 것이면 함께 지워요
+      if (mine.length < 24) continue;
+      // 글자 가장자리의 색 번짐도 자잘한 색 토막이에요. 점선은 줄 방향으로 누운 토막이 한 줄에 여섯 개 넘게 이어져요
+      const lay = mine.map(c => [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, c.x1 - c.x0, c.y1 - c.y0]), rich = lay.filter(a => { let r = 0, q = 0; for (const b of lay) { const dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (dy <= 1.5 && dx < near * 4 && a[2] >= a[3] && b[2] >= b[3]) r++; if (dx <= 1.5 && dy < near * 4 && a[3] >= a[2] && b[3] >= b[2]) q++; } return Math.max(r, q) > 6; }).length;
+      const tot = mine.reduce((q, c) => { const v = sum.get(c.id); return [q[0] + v[0], q[1] + v[1], q[2] + v[2]]; }, [0, 0, 0]), hu = (r, gg, b) => { const mx = Math.max(r, gg, b), e = mx - Math.min(r, gg, b); return !e ? 0 : 60 * (((mx === r ? (gg - b) / e + 6 : mx === gg ? (b - r) / e + 2 : (r - gg) / e + 4)) % 6); }, H0 = hu(...tot);
+      const same = i => { if (P.sat[i] <= 26) return false; const t = Math.abs(hu(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - H0); return Math.min(t, 360 - t) < 16; };
+      // 원목 바닥의 결도 가는 색 줄이에요. 같은 색조가 그림에 넓게 깔려 있으면 점선이 아니라 바닥이에요
+      let wide = 0; for (let i = 0; i < m.length; i += 3) if (same(i)) wide++;
+      if (window.MIRIJIP_DEBUG) (MIRIJIP_DEBUG.dashHue = MIRIJIP_DEBUG.dashHue || []).push([rich, Math.round(H0), Math.round((Math.max(...tot) - Math.min(...tot)) / mine.reduce((q, c) => q + c.n, 0)), mine.length, +(wide * 3 / m.length * 100).toFixed(2)]);
+      if (rich < 5 || wide * 3 > m.length * .035) continue;
+      mine.forEach(c => bad.add(c.id)); dash += mine.length;
+      for (let i = 0; i < m.length; i++) if (!fat[i] && same(i)) soft[i] = 1;
+    }
+    if (window.MIRIJIP_DEBUG) MIRIJIP_DEBUG.dashMarks = dash;
+    if (bad.size) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (soft[y * W + x] || lab[y * W + x] && bad.has(lab[y * W + x])) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+        const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const i = Y * W + X;
+        if (P.gray[i] < 75 && P.sat[i] <= 18 && !soft[i]) continue;   // 점선에 붙은 가는 벽은 갉지 않아요
+        if (Math.max(Math.abs(a), Math.abs(b)) <= 1 || P.sat[i] > 12 && (Math.max(Math.abs(a), Math.abs(b)) <= 2 || P.sat[i] > 20)) hole[i] = 1;   // 번진 옅은 색까지
+      }
+    }
+  }
+  { // 2) 옵션 번호를 적은 검은 동그라미. 떨어져 있는 것으로 크기를 알아낸 뒤, 벽에 붙어 한 덩어리가 된 것도 그 크기로 찾아요
+    const b = new Uint8Array(W * H); for (let i = 0; i < b.length; i++) b[i] = P.gray[i] < 90 && P.sat[i] < 40 ? 1 : 0;
     const q = A.components(b, W, H), at = (x, y, id) => q.lab[y * W + x] === id;
     const c = q.comps.filter(c => { const w = c.x1 - c.x0, h = c.y1 - c.y0, e = Math.max(1, Math.round(w * .1)); return w > L * .011 && w < L * .045 && Math.abs(w - h) <= Math.max(2, w * .14) && c.n > w * h * .4 && c.n < w * h * .82 && ![[c.x0 + e, c.y0 + e], [c.x1 - 1 - e, c.y0 + e], [c.x0 + e, c.y1 - 1 - e], [c.x1 - 1 - e, c.y1 - 1 - e]].some(p => at(p[0], p[1], c.id)) && at(c.x0 + 1, (c.y0 + c.y1) >> 1, c.id) && at(c.x1 - 2, (c.y0 + c.y1) >> 1, c.id) && at((c.x0 + c.x1) >> 1, c.y0 + 1, c.id) && at((c.x0 + c.x1) >> 1, c.y1 - 2, c.id); });
-    for (const k of c) { const w = k.x1 - k.x0, g = c.filter(o => Math.abs(o.x1 - o.x0 - w) <= 3); if (g.length >= 3 && g.length > dots.length) dots = g; } }
-  if (window.MIRIJIP_DEBUG) MIRIJIP_DEBUG.dots = dots.length;
-  if (!bad.size && !dots.length) return;
-  // 가장자리의 흐린 색까지 2픽셀 넓혀서, 바깥에서 안으로 한 겹씩 가까운 색으로 채워요
-  const im = g.getImageData(0, 0, W, H), d = im.data, hole = new Uint8Array(W * H); let q = [];
-  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (bad.has(lab[y * W + x])) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) hole[(y + b) * W + x + a] = 1;
-  for (const c of dots) { const r = (c.x1 - c.x0) / 2 + 3, cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; for (let y = Math.max(1, Math.floor(cy - r)); y < Math.min(H - 1, cy + r); y++) for (let x = Math.max(1, Math.floor(cx - r)); x < Math.min(W - 1, cx + r); x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) hole[y * W + x] = 1; }
-  const N = [-1, 1, -W, W]; for (let i = 0; i < hole.length; i++) if (hole[i] && N.some(k => i + k >= 0 && i + k < hole.length && !hole[i + k])) q.push(i);
-  while (q.length) {
-    const nx = [], done = [];
-    for (const i of q) { if (!hole[i]) continue; const s = N.find(k => i + k >= 0 && i + k < hole.length && !hole[i + k]); if (s == null) continue; for (let c = 0; c < 3; c++) d[i * 4 + c] = d[(i + s) * 4 + c]; done.push(i); }
-    for (const i of done) hole[i] = 0;
-    for (const i of done) for (const k of N) if (hole[i + k]) nx.push(i + k);
-    if (!done.length) break; q = [...new Set(nx)];
+    let grp = []; for (const k of c) { const w = k.x1 - k.x0, l = c.filter(o => Math.abs(o.x1 - o.x0 - w) <= 3); if (l.length >= 3 && l.length > grp.length) grp = l; }
+    const dots = grp.map(k => [(k.x0 + k.x1 - 1) / 2, (k.y0 + k.y1 - 1) / 2]);
+    if (dots.length) {
+      const R = grp.map(k => (k.x1 - k.x0) / 2).sort((x, y) => x - y)[grp.length >> 1], r2 = Math.ceil(R), cand = [];
+      const lit = new Uint8Array(W * H); for (let i = 0; i < lit.length; i++) lit[i] = P.gray[i] > 170 ? 1 : 0;
+      const free = (x, y) => !dots.some(o => Math.hypot(o[0] - x, o[1] - y) < R * 1.6);
+      for (const t of A.components(lit, W, H).comps) {   // 검은 동그라미 속 하얀 숫자에서 시작해요
+        const h = t.y1 - t.y0, w = t.x1 - t.x0; if (h < R * .6 || h > R * 1.6 || w > R * 1.3) continue;
+        const X = (t.x0 + t.x1) / 2, Y = (t.y0 + t.y1) / 2; if (!free(X, Y)) continue;
+        let best = null;
+        for (let cy = Math.round(Y - R * .3); cy <= Y + R * .3; cy++) for (let cx = Math.round(X - R * .75); cx <= X + R * .75; cx++) {
+          if (cx - r2 < 1 || cy - r2 < 1 || cx + r2 >= W - 1 || cy + r2 >= H - 1) continue;
+          let rim = 0, rn = 0, out = 0, on = 0, white = 0, all = 0;
+          for (let a = 0; a < 48; a++) { const u = Math.cos(a * Math.PI / 24), v = Math.sin(a * Math.PI / 24), p = k => b[Math.round(cy + v * k) * W + Math.round(cx + u * k)]; rn++; rim += p(R * .88); const Q = [Math.round(cx + u * (R + 3)), Math.round(cy + v * (R + 3))]; if (Q[0] > 0 && Q[1] > 0 && Q[0] < W && Q[1] < H) { on++; out += b[Q[1] * W + Q[0]]; } }
+          if (rim < rn * .93 || out > on * .72) continue;
+          for (let y = -r2; y <= r2; y += 2) for (let x = -r2; x <= r2; x += 2) if (x * x + y * y < R * R * .8) { all++; white += lit[(cy + y) * W + cx + x]; }
+          if (white < all * .06 || white > all * .5) continue;
+          const sc = rim / rn - out / on; if (!best || sc > best[2]) best = [cx, cy, sc];
+        }
+        if (best) cand.push(best);
+      }
+      cand.sort((x, y) => y[2] - x[2]).forEach(k => { if (free(k[0], k[1])) dots.push([k[0], k[1]]); });
+      for (const [cx, cy] of dots) { const r = R + 3; for (let y = Math.max(0, Math.floor(cy - r)); y < Math.min(H, cy + r + 1); y++) for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(W, cx + r + 1); x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) hole[y * W + x] = 2; }
+    }
+    if (window.MIRIJIP_DEBUG) MIRIJIP_DEBUG.dots = dots.length;
   }
-  g.putImageData(im, 0, 0);
+  // 3) 메우기: 가로·세로로 구멍 양 끝을 보고, 양 끝이 다 벽이면 벽, 아니면 더 가까운 쪽 바닥색
+  const src = new Uint8ClampedArray(d), go = (i, k, x, lim) => { let c = 1; while (c <= lim) { const j = i + k * c; if (j < 0 || j >= hole.length || (Math.abs(k) === 1 && ((j / W) | 0) !== ((i / W) | 0))) return null; if (!hole[j]) return [j, c]; c++; } return null; }, lum = j => src[j * 4] * .3 + src[j * 4 + 1] * .59 + src[j * 4 + 2] * .11;
+  // 벽이 이어지는지: 양 끝이 어둡고, 어두운 줄이 구멍 밖으로 어느 정도 더 나가야 해요(동그라미 옆 검은 TV·가전 그림은 벽이 아니에요)
+  const run = (q, k) => { let c = 0, j = q[0]; const v = lum(j); while (c < 14 && j >= 0 && j < hole.length && !hole[j] && lum(j) < 75) { c++; j += k; } return [c, v]; };
+  const wallTo = (p, q, k, line) => { if (!p || !q || lum(p[0]) >= 75 || lum(q[0]) >= 75) return false; const a = run(p, -k), b = run(q, k); return p[1] + q[1] < (line ? 32 : 12) || Math.min(a[0], b[0]) >= 12 && Math.abs(a[1] - b[1]) < 20; };
+  let any = false;
+  for (let i = 0; i < hole.length; i++) {
+    if (!hole[i]) continue; any = true;
+    if (hole[i] === 1 && P.gray[i] < 66) { const v = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; continue; }   // 벽 위에 겹쳐 그린 점선은 벽색으로
+    const l = [go(i, -1, 0, 90), go(i, 1, 0, 90), go(i, -W, 0, 90), go(i, W, 0, 90)], hz = wallTo(l[0], l[1], 1, hole[i] === 1), vt = wallTo(l[2], l[3], W, hole[i] === 1);
+    if (hz || vt) { const e = hz ? [l[0], l[1], 1] : [l[2], l[3], W], v = [e[0][0], e[1][0], e[0][0] - 2 * e[2], e[1][0] + 2 * e[2]].filter(q => q >= 0 && q < hole.length && !hole[q]), j = v.reduce((a, b) => lum(b) < lum(a) ? b : a); for (let c = 0; c < 3; c++) d[i * 4 + c] = src[j * 4 + c]; continue; }
+    // 바닥은 네 방향 색을 가까운 만큼 섞어서 자국이 안 보이게 해요
+    const f = l.filter(q => q && lum(q[0]) >= 75), use = f.length ? f : l.filter(Boolean); let w = 0; const v = [0, 0, 0];
+    for (const [j, k] of use) { const t = 1 / (k * k); w += t; for (let c = 0; c < 3; c++) v[c] += src[j * 4 + c] * t; }
+    if (w) for (let c = 0; c < 3; c++) d[i * 4 + c] = v[c] / w;
+  }
+  if (any) g.putImageData(im, 0, 0);
 }
 // S.plan 좌표의 상자로 S.crop을 좁혀요 (mgF: 상자 큰 변에 대한 여유 비율, 치수 숫자까지 들어오게)
 function cropTo(b, mgF) {

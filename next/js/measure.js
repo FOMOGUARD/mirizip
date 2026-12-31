@@ -249,6 +249,8 @@ const MirijipMeasure = (() => {
       if (mem.length < 2) return;
       const names = mem.map(f => f.name), closed = mem.filter(f => /침실|안방|^방|욕실|화장실/.test(f.name));
       const kinds = mem.map(f => (rule(f.name) || { label: f.name }).label), dupKind = kinds.find((k, i) => kinds.indexOf(k) !== i && /침실|욕실/.test(k));
+      // 침실에 벽 없이 딸린 드레스룸·파우더룸은 원래 트여 있는 곳이라 알리지 않아요
+      if (closed.length === 1 && /침실|안방/.test(closed[0].name) && mem.every(f => f === closed[0] || /드레스|파우더/.test(f.name))) return;
       if (closed.length || dupKind) out.push(`${josa(names.join('·'), '이', '가')} 같은 바닥 하나로 잡혔어요. ${closed.length > 1 ? closed.map(f => f.name).join('·') + ' 사이의 벽이나 문을 놓쳤을 수 있어요.' : closed.length ? josa(closed[0].name, '과', '와') + ' 옆 공간 사이의 벽이나 문을 놓쳤을 수 있어요.' : '같은 영역이 두 방에 겹쳐 들어갔을 수 있어요.'} 원본과 겹쳐서 확인해 주세요.`);
       else if (!mem.some(f => /거실|주방|식당|복도/.test(f.name))) {
         // 거실·주방이 없는 묶음(예: 현관+현관창고)이 각 방 기준을 다 더한 것보다 크면 이상
