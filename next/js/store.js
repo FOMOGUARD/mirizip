@@ -18,11 +18,25 @@ const MirijipStore = (() => {
       t.onerror = () => rej(t.error);
     });
   }
+  // 아이폰 사파리는 저장소에서 꺼낸 그림(Blob)을 그대로 다시 저장하면, 나중에 그 그림을 못 여는 일이 있어요.
+  // 그래서 저장할 때마다 내용을 새로 읽어 새 그림으로 넣고, 지금 그림은 바이트(raw)도 함께 남겨 그림이 안 열리면 그것으로 되살려요.
+  const okRaw = o => o.raw && o.raw.b && o.raw.b.byteLength && (!o.image || o.image.size === o.raw.b.byteLength);   // 크기가 다르면 예전 코드가 그림만 바꾼 것이라 안 써요
+  const revive = o => okRaw(o) ? new Blob([o.raw.b], { type: o.raw.t }) : o.image;
+  async function fresh(o, main = true) {
+    if (!o) return o; const r = { ...o };
+    if (o.image) {
+      let b = null; try { b = await o.image.arrayBuffer(); } catch (e) { if (okRaw(o)) b = o.raw.b; }
+      if (b) { if (main) r.raw = { t: o.image.type, b }; r.image = new Blob([b], { type: o.image.type }); }
+    } else delete r.raw;
+    for (const k of ['prev', 'next']) if (o[k]) r[k] = await fresh(o[k], false);
+    return r;
+  }
+  const wake = rec => { if (rec && rec.image) rec.image = revive(rec); return rec; };
   return {
     // 자리가 모자랄 때 브라우저가 알아서 비우지 않게 부탁해요 (파이어폭스는 허락을 묻는 창이 떠서 빼요)
-    save: rec => { try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => { }); } catch (e) { } return tx('readwrite', s => { s.put(rec); return rec.id; }); },
-    get: id => tx('readonly', s => s.get(id)),
-    list: () => tx('readonly', s => s.getAll()),
+    save: rec => { try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => { }); } catch (e) { } return fresh(rec).then(r => tx('readwrite', s => { s.put(r); return r.id; })); },
+    get: id => tx('readonly', s => s.get(id)).then(r => r instanceof IDBRequest ? undefined : wake(r)),
+    list: () => tx('readonly', s => s.getAll()).then(a => a.map(wake)),
     remove: id => tx('readwrite', s => s.delete(id)),
     newId: () => 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   };
