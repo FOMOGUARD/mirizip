@@ -1621,10 +1621,10 @@ const FTYPES = {
   rocker: { cat: 7, n: '흔들목마', m: 'rocker', w: 34, d: 75, h: 68, c: 0xe8d8bd, k: 2 }, tent: { cat: 7, n: '인디언 텐트', m: 'tent', w: 120, d: 120, h: 155, c: 0xf5ecdc, k: 2 }, playkit: { cat: 7, n: '주방놀이', m: 'playkit', w: 70, d: 32, h: 95, c: 0xe3cba4, k: 2 },
   babybath: { cat: 7, n: '아기 욕조', m: 'babybath', w: 80, d: 46, h: 25, c: 0xf4f1ea, k: 2 }, potty: { cat: 7, n: '유아 변기', m: 'potty', w: 32, d: 36, h: 30, c: 0xa9c4ae, k: 2 },
   // 국민템: 많이 쓰는 제품의 실제 크기에 맞춘 우리 디자인이에요 (models/kit3.bin, 상표 이름은 쓰지 않아요)
-  panelfridge: { cat: 2, n: '컬러 패널 냉장고 (4도어)', m: 'panelfridge', w: 91, d: 93, h: 185, c: 0xe3a796, k: 2 }, washtower: { cat: 2, n: '세탁건조 타워', m: 'washtower', w: 70, d: 83, h: 189, c: 0xdccfb8, k: 2 },
+  panelfridge: { cat: 2, n: '컬러 패널 냉장고 (4도어)', m: 'panelfridge', w: 91, d: 93, h: 185, c: 0xefc3bd, k: 2 }, washtower: { cat: 2, n: '세탁건조 타워', m: 'washtower', w: 70, d: 83, h: 189, c: 0xdccfb8, k: 2 },
   rolltv: { cat: 1, n: '스탠드 이동식 TV (27형)', m: 'rolltv', w: 62, d: 40, h: 108, c: 0xf6f3ec, k: 2 }, tallshelf: { cat: 3, n: '높은 책장 (폭 80)', m: 'tallshelf', w: 80, d: 28, h: 202, c: 0xf8f6f1, k: 2 },
-  bumperbed: { cat: 7, n: '범퍼침대', m: 'bumperbed', w: 140, d: 196, h: 50, c: 0xe6dccb, k: 2 }, foldchange: { cat: 7, n: '접이식 기저귀 갈이대 (바퀴)', m: 'foldchange', w: 80, d: 60, h: 97, c: 0xf4f1ea, k: 2 },
-  edutable: { cat: 7, n: '놀이 테이블 (건반·버튼)', m: 'edutable', w: 50, d: 42, h: 45, c: 0xa9c4ae, k: 2 }, mobile: { cat: 7, n: '아기 모빌 (스탠드)', m: 'mobile', w: 50, d: 50, h: 75, c: 0xf6f3ec, k: 2 },
+  bumperbed: { cat: 7, n: '범퍼침대', m: 'bumperbed', w: 140, d: 196, h: 50, c: 0xe6dccb, k: 2 }, foldchange: { cat: 7, n: '접이식 기저귀 갈이대', m: 'foldchange', w: 74, d: 65, h: 130, c: 0xf3e8d6, k: 2 },
+  edutable: { cat: 7, n: '놀이 테이블 (건반·버튼)', m: 'edutable', w: 50, d: 42, h: 45, c: 0xa9c4ae, k: 2 }, mobile: { cat: 7, n: '아기 모빌 (스탠드)', m: 'mobile', w: 54, d: 46, h: 85, c: 0xf6f3ec, k: 2 },
   hentoy: { cat: 7, n: '꼬꼬닭 장난감', m: 'hentoy', w: 26, d: 21, h: 22, c: 0xf2c84b, k: 2 },
   // 붙박이: 도면에서 읽은 것을 옮기거나, 빠진 것을 새로 놓을 때 써요 (모양은 fxFurn)
   fxbasin: { cat: 8, n: '세면대', m: 'fx', kind: 'basin', w: 60, d: 50, h: 85, c: 0xf7f5f1 }, fxtoilet: { cat: 8, n: '변기', m: 'fx', kind: 'toilet', w: 42, d: 70, h: 83, c: 0xffffff }, fxtub: { cat: 8, n: '욕조', m: 'fx', kind: 'tub', w: 160, d: 75, h: 55, c: 0xffffff },
@@ -2878,7 +2878,7 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(kitParse), two = Promise.all([get('models/kit2.bin?v=1'), get('models/kit3.bin?v=3').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(kitParse), two = Promise.all([get('models/kit2.bin?v=1'), get('models/kit3.bin?v=4').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
   get('models/kit.bin?v=3').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;

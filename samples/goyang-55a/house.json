@@ -22,7 +22,7 @@
     {"type": "night", "x": 292, "y": 4760, "ang": 270, "w": 42, "d": 38, "h": 48, "color": "#b98f62"},
     {"type": "lamp", "x": 250, "y": 4720, "ang": 0, "w": 26, "d": 26, "h": 42, "lift": 0.48},
     {"type": "rug", "x": 1560, "y": 5800, "ang": 270, "w": 240, "d": 190, "h": 1, "color": "#ddd0ba"},
-    {"type": "foldchange", "x": 3395, "y": 6170, "ang": 90},
+    {"type": "foldchange", "x": 3365, "y": 6170, "ang": 90},
     {"type": "rolltv", "x": 3230, "y": 5300, "ang": 45},
     {"type": "lounge", "x": 3180, "y": 7340, "ang": 118, "color": "#cfd6bd"},
     {"type": "purifier", "x": 275, "y": 7760, "ang": 180, "w": 32, "d": 32, "h": 66},
