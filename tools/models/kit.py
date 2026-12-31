@@ -877,29 +877,42 @@ def m_panelfridge(w, d, h):   # 색 패널 4도어 냉장고: 손잡이 없이 �
         box(.11, .09, .018, a * (w / 2 - .07), y0 + .07, h - .018, 'matte', 0x4a4c50, r=.005, seg=2)   # 위쪽 경첩 덮개
     bx(w - .012, BD - .02, .036, 0, y0 + BD / 2 + .012, s - .024, 'matte', 0x222427); box(w - .012, .02, .004, 0, y0 + .02, s + .008, 'metal', 0xdcdcd8, r=.001, seg=1)   # 손 넣는 홈
     box(w - .004, d - BD - .016, .012, 0, (BD + .012) / 2, h - .016, 'gloss', 0xc6c7c5, r=.003, seg=1)
-def m_rolltv(w, d, h):   # 둥근 받침 이동식 TV: 두 단으로 늘어나는 기둥, 뒤쪽 관절, 크림색 틀의 27형 화면
-    r = min(w, d) / 2; y = .045; H = .361; zc = h - H / 2
-    lathe([(r - .02, 0), (r - .004, .004), (r, .013), (r - .002, .024), (r - .014, .031), (r * .55, .036), (.05, .038)], 0, 0, .012, 'Tgloss', seg=64); lathe([(r - .03, 0), (r - .03, .01)], 0, 0, .006, 'matte', 0x3a3c40, 48); [cyl(.011, .014, math.cos(a) * r * .8, math.sin(a) * r * .8, .011, 'x', col=INK, seg=12) for a in (.6, 1.86, 3.1, 4.4, 5.6)]
-    lathe([(.034, 0), (.03, .008), (.0225, .016), (.0225, .5), (.0215, .503)], 0, y, .048, 'Tgloss', seg=30); lathe([(.0225, 0), (.0225, .006)], 0, y, .545, 'metal', 0xc9c8c4, 30); cyl(.0165, zc - .55, 0, y, .55 + (zc - .55) / 2, role='Tgloss', seg=26)
-    cyl(.024, .062, 0, y, zc, 'x', 'Tgloss', seg=28, e=.006); [cyl(.0245, .003, a * .024, y, zc, 'x', 'metal', 0xcfcecb, 28, .001) for a in (-1, 1)]; cyl(.02, .034, 0, y - .025, zc, 'y', 'Tgloss', seg=24); cyl(.055, .008, 0, .014, zc, 'y', 'Tgloss', seg=36, e=.003)
+def m_rolltv(w, d, h):   # 둥근 받침 이동식 TV: 받침 뒤쪽 가장자리에서 올라오는 굵은 기둥, 은색 팔, 크림색 테두리의 27형 화면
+    r = min(w, d) / 2; y = r - .045; H = .361; zc = h - H / 2; yf = -.055; top = h - .03
+    lathe([(r - .012, 0), (r - .003, .002), (r - .003, .011), (r - .006, .0125)], 0, 0, .004, 'matte', 0x9d9390, 72); lathe([(r - .003, 0), (r, .003), (r, .013), (r - .003, .0165), (r - .01, .0178), (.004, .019)], 0, 0, .0165, 'Tgloss', seg=72); lathe([(r - .03, 0), (r - .03, .005)], 0, 0, 0, 'matte', 0x3a3c40, 40)   # 아래쪽 회갈색 띠와 받침
+    lathe([(.043, 0), (.036, .003), (.029, .01), (.024, .022), (.0212, .042), (.0205, .07), (.0205, top - .13), (.0205, top - .1 - .034), (.0195, top - .038 - .034), (.0165, top - .012 - .034), (.009, top - .002 - .034), (.001, top - .034)], 0, y, .034, 'Tgloss', seg=36)   # 받침에서 매끈하게 이어지는 기둥
+    a = zc + .012; bx(.009, .004, .3, 0, y - .0195, a - .19, 'matte', 0x77726c)   # 높이를 바꾸는 홈
+    bar((0, y - .026, a), (0, yf + .032, zc), .0125, 'metal', 0xc9c9c7, 24); [cyl(.0145, .026, 0, yy, z, 'x', 'metal', 0xb4b4b2, 24, .002) for yy, z in ((y - .028, a), (yf + .03, zc))]; [cyl(.006, .029, 0, yy, z, 'x', 'metal', 0x6d6e70, 14, .001) for yy, z in ((y - .028, a), (yf + .03, zc))]; cyl(.045, .008, 0, yf + .02, zc, 'y', 'Tgloss', seg=36, e=.003)
     def face(W, T, HH, yy, role, col, cr, rr=.003):   # 앞에서 볼 때 모서리가 둥근 판
-        o = slab(W, HH, T, 0, 0, 0, role, col, cr=cr, r=rr, cseg=7, rseg=2); o.data.transform(Matrix.Translation((0, yy, h - H / 2)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
-    face(w, .024, H, .006, 'Tgloss', 0xffffff, .014, .005); face(w - .02, .005, H - .02, .0105, 'fab', 0xd8ccb8, .01, .001)   # 틀, 뒤쪽 천
-    face(w - .012, .003, H - .012, -.0175, 'gloss', 0x17181a, .009, .001); bx(w - .034, .0015, H - .034, 0, -.0213, h - H + .017, 'screen'); cyl(.0022, .002, 0, -.0213, h - .0115, 'y', 'gloss', 0x3a4048, 10, .0005)
-    tube([(0, y + .02, .3), (.004, y + .03, .18), (.0, y + .026, .07), (.02, y + .06, .054)], .0028, 'matte', 0xd9d5cb, 6, smooth=5)
-def m_washtower(w, d, h):   # 세탁·건조 타워: 이음매 없는 한 몸, 허리 높이의 검은 유리 조작판, 크고 깊은 유리문 둘
-    F = .028; y0 = -d / 2 + .03; box(w, d - F - .034, h - .025, 0, (F + .034) / 2, .025, 'gloss', 0xdcdad4, r=.006); [cyl(.024, .025, a * (w / 2 - .06), b * (d / 2 - .09), .0125, col=INK, seg=14) for a in (-1, 1) for b in (-1, 1)]
-    m = h * .497; P = .135; yf = y0 + F / 2
-    for z0, hh in ((.03, m - P / 2 - .033), (m + P / 2 + .003, h - m - P / 2 - .008)):
-        box(w - .004, F, hh, 0, yf, z0, 'Tgloss', r=.004, seg=2); z = z0 + hh * (.53 if z0 < .1 else .5); R = min(w * .355, hh * .4)
-        def L(prof, role, col, seg=64): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((0, y0, z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
-        L([(R + .012, 0), (R + .012, .003), (R + .006, .005)], 'metal', 0xbfbeba); L([(R + .004, .002), (R + .004, .018), (R - .004, .025), (R * .83, .027)], 'gloss', 0x2a2c30); L([(R * .83, .0265), (R * .81, .0245), (R * .79, .0245)], 'metal', 0x8d8f92); L([(R * .79, .0242), (R * .7, .0275), (R * .4, .0295), (.004, .03)], 'gloss', 0x101214)
-        ring(R * .60, .0016, 0, y0 - .0282, z, 'y', 'metal', 0x4b4e53, 48, 5)   # 유리 안쪽으로 비치는 통
-        t = [math.pi * k / 40 for k in range(-5, 6)]; tube([(math.cos(a) * (R - .012), y0 - .027, z + math.sin(a) * (R - .012)) for a in t], .008, 'metal', 0x9fa1a3, 8, smooth=1)   # 문 옆 손잡이 홈
-    box(w - .004, F - .002, P, 0, yf + .001, m - P / 2, 'gloss', 0x141518, r=.003, seg=2); z = m
-    o = lathe([(.036, 0), (.036, .012), (.033, .0165), (.026, .0175), (.004, .0175)], 0, 0, 0, 'metal', 0xc3c2be, 48); o.data.transform(Matrix.Translation((0, y0, z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); ring(.041, .0012, 0, y0 - .0008, z, 'y', 'glow', 0xe6eef4, 40, 5)
-    for a in (-1, 1): bx(.075, .001, .03, a * w * .31, y0 - .0006, z - .012, 'glow', 0x46525c); [bx(.012, .0012, .003, a * w * .31 + (k - 1.5) * .017, y0 - .0009, z + .004, 'glow', 0xeaf2f7) for k in range(4)]; [cyl(.004, .0012, a * (.085 + .026 * k), y0 - .0008, z, 'y', 'glow', 0xcfd9e0, 12, .0003) for k in range(3)]
-    box(.17, .004, .055, -w * .33, y0 - .0005, .05, 'Tgloss', r=.002, seg=1); bx(w - .01, .004, .0025, 0, y0 + .001, m + P / 2 + .0005, 'matte', 0x6a6c6e)
+        o = slab(W, HH, T, 0, 0, 0, role, col, cr=cr, r=rr, cseg=8, rseg=3); o.data.transform(Matrix.Translation((0, yy, h - H / 2)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
+    face(w, .026, H, yf + .012, 'Tgloss', 0xffffff, .015, .006); face(w - .03, .008, H - .03, yf + .0185, 'fab', 0xd8cfc3, .03, .006)   # 틀과 천으로 감싼 뒷면
+    face(w - .021, .002, H - .021, yf - .0135, 'gloss', 0x141517, .006, .0008); bx(w - .031, .0012, H - .031, 0, yf - .016, h - H + .0155, 'screen')
+def m_washtower(w, d, h):   # 세탁·건조 타워: 폭을 거의 채우는 둥근 검은 유리문 둘, 가운데 검은 조작 띠, 왼쪽 세제 서랍
+    F = .05; y0 = -d / 2 + .034; yb = y0 + F; W2 = w - .012; zs = h * .5; bd = d - F - .034 - .05   # 뒤쪽 5cm는 배관 덮개
+    for z0, hh in ((.03, zs - .031), (zs, h - zs)): box(W2, bd, hh, 0, yb + bd / 2, z0, 'gloss', 0xf1f1ef, r=.005, seg=2)
+    box(w * .8, .05, h * .4, 0, d / 2 - .026, h * .54, 'matte', 0x8b8d90, r=.02, seg=2); box(w * .7, .04, h * .34, 0, d / 2 - .031, h * .08, 'matte', 0x9b9da0, r=.02, seg=2)
+    for a in (-1, 1):
+        for z0, hh in ((.13, zs - .24), (zs + .08, h - zs - .16)):   # 옆판에 눌러 만든 긴 고리 모양 줄 셋
+            for k in range(3):
+                yc = yb + bd * (.2 + .3 * k); q = .075; P = [(math.cos(t) * q, z0 + hh - q + math.sin(t) * q) for t in [math.pi * i / 10 for i in range(11)]] + [(math.cos(t) * q, z0 + q + math.sin(t) * q) for t in [math.pi + math.pi * i / 10 for i in range(11)]]; tube([(a * (W2 / 2 - .0002), yc + u, zz) for u, zz in P + P[:1]], .0028, 'gloss', 0xe2e2e0, 6, smooth=1)
+        box(.004, .09, .03, a * (W2 / 2), yb + bd * .78, zs - .1, 'matte', 0xb9babb, r=.0015, seg=1)
+    [(cyl(.02, .016, a * (w / 2 - .05), b, .008, col=INK, seg=14), cyl(.009, .03, a * (w / 2 - .05), b, .022, 'z', 'metal', 0x9b9da0, 12, .001)) for a in (-1, 1) for b in (y0 + .07, d / 2 - .13)]
+    P0, P1 = h * .515, h * .57; yf = y0 + F / 2
+    for z0, hh, z in ((.03, P0 - .032, h * .29), (P1 + .002, h - P1 - .002, h * .79)):
+        box(w, F, hh, 0, yf, z0, 'Tgloss', r=.005, seg=3); R = min(w * .432, .303)
+        def L(prof, role, col, seg=72): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((0, y0, z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
+        L([(R + .001, -.002), (R + .001, .018), (R - .002, .0215)], 'metal', 0xe3e3e1); L([(R - .001, .016), (R - .003, .024), (R - .012, .0285), (R * .82, .0315), (R * .70, .0325)], 'gloss', 0x0d0e10)   # 얇은 은색 테와 검은 유리
+        Q = R * .70; L([(Q, .0326), (Q - .006, .0329)], 'gloss', 0x33373c); L([(Q - .006, .0329), (Q * .8, .0331)], 'gloss', 0x23272b); L([(Q * .8, .0334), (Q * .5, .0337)], 'gloss', 0x32383d); L([(Q * .5, .0341), (Q * .27, .0344)], 'gloss', 0x262b2f); L([(Q * .27, .0348), (Q * .23, .0354), (.004, .0356)], 'gloss', 0x4b5258)   # 유리 너머로 보이는 스테인리스 통
+        [ball(.0034, math.cos(t) * Q * f, y0 - .0338, z + math.sin(t) * Q * f, 'gloss', 0x6b747b, 1, (1, .2, 1)) for f, n in ((.88, 26), (.7, 20)) for t in [2 * math.pi * i / n for i in range(n)]]
+        for k in range(3):   # 통 안쪽 날개
+            t = math.pi / 2 + k * 2 * math.pi / 3; e = Vector((math.cos(t), 0, math.sin(t))); n_ = Vector((-e.z, 0, e.x)); c0 = Vector((0, y0 - .0352, z)); f = .1 if z < h / 2 else .045
+            newobj([c0 + e * Q * .28 - n_ * Q * f * .6, c0 + e * Q * .28 + n_ * Q * f * .6, c0 + e * Q * .8 + n_ * Q * f * 1.5, c0 + e * Q * .8 - n_ * Q * f * 1.5], [(0, 1, 2, 3)], 'gloss', 0x4f575e)
+        newobj([Vector((math.cos(t) * Q * r_, y0 - .0362, z + math.sin(t) * Q * r_)) for r_, ts in ((.93, range(10, 21)), (.78, range(20, 9, -1))) for t in [math.pi * i / 24 + .5 for i in ts]], [tuple(range(22))], 'gloss', 0x59626a)   # 유리에 비친 빛
+    box(w, F + .003, P1 - P0, 0, yf - .0015, P0, 'gloss', 0x0b0c0e, r=.003, seg=2); z = (P0 + P1) / 2; yp = y0 - .0034
+    ring(.036, .0009, 0, yp, z, 'y', 'glow', 0x8f979e, 48, 5); [cyl(.0016, .0008, math.cos(t) * .023, yp, z + math.sin(t) * .023, 'y', 'glow', 0xc9d1d7, 8, .0002) for t in [i * math.pi / 4 for i in range(8)]]
+    for a in (-1, 1): [bx(.013 if (k + j) % 3 else .02, .0008, .0032, a * (.075 + .036 * k), yp, z + (.017 if j else -.019), 'glow', 0x9aa2a9) for k in range(5) for j in (0, 1)]
+    zd = P0 - .11; bx(.196, .002, .092, -w / 2 + .117, y0 + .0002, zd - .001, 'matte', 0xc3c3c0); box(.192, .006, .088, -w / 2 + .117, y0 - .0002, zd + .001, 'Tgloss', r=.002, seg=2); box(.15, .004, .032, -w / 2 + .117, y0 - .0022, zd + .026, 'gloss', 0xbfc1c2, r=.0015, seg=1); bx(.144, .002, .012, -w / 2 + .117, y0 - .0035, zd + .044, 'matte', 0x74777a)   # 세제 서랍
+    bx(.166, .002, .112, -w / 2 + .147, y0 + .0002, .052, 'matte', 0xc3c3c0); box(.162, .005, .108, -w / 2 + .147, y0 - .0002, .054, 'Tgloss', r=.002, seg=2); bx(.026, .001, .005, -w / 2 + .147, y0 - .003, .15, 'matte', 0x8d8f91)   # 필터 덮개
 def m_tallshelf(w, d, h):   # 높고 얕은 하얀 책장: 얇은 판, 양옆 선반 구멍, 아래 걸레받이, 가운데 고정 선반
     t = .018; rnd = random.Random(12); yb = d / 2 - .008; [box(t, d, h, a * (w / 2 - t / 2), 0, 0, 'Tgloss', r=.0012, seg=1) for a in (-1, 1)]; iw0 = w - 2 * t; box(iw0, d - .004, t, 0, 0, h - t, 'Tgloss', r=.0012, seg=1); bx(iw0, .016, .058, 0, -d / 2 + .02, 0, 'Tgloss'); bx(iw0, .004, h - .06, 0, yb, .05, 'Tgloss')
     bx(.002, .0015, h - .09, 0, yb - .0025, .07, 'matte', 0xd9d6cf)   # 뒤판 접힌 줄
