@@ -17,7 +17,7 @@ const uri = (f, t) => `data:${t};base64,${rd(f).toString('base64')}`, svg = f =>
   // 카톡·문자로 주소를 보냈을 때 보이는 그림: 가로형 로고 + 첫 화면의 실제 3D 화면
   wr('og.jpg', await shot(1200, 630, `<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;800&display=block" rel="stylesheet">
 <div style="position:absolute;inset:0;background:${CREAM};color:${INK};font-family:'Noto Sans KR',sans-serif;word-break:keep-all">
-<img src="${uri('hero-mini-1600.webp', 'image/webp')}" width="720" style="position:absolute;right:12px;top:104px">
+<img src="${uri('hero-84-1600.webp', 'image/webp')}" width="765" style="position:absolute;right:-2px;top:91px">
 <div style="position:absolute;left:64px;top:0;height:100%;display:flex;flex-direction:column;justify-content:center"><img src="${svg('brand/logo.svg')}" height="92" style="align-self:flex-start">
 <p style="font-weight:800;font-size:44px;line-height:1.3;letter-spacing:-.02em;margin-top:44px">당첨은 됐는데<br>집은 못 봤다면?</p></div></div>`, { omitBackground: false, type: 'jpeg', quality: 88 }));
   await b.close(); console.log('완료');

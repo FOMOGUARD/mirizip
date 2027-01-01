@@ -76,8 +76,9 @@ def tube(pts, r, role, col=0xffffff, seg=8, r2=None, smooth=6, flat=1):
     for i in range(n - 1):
         for k in range(seg): l = (k + 1) % seg; fs.append((i * seg + k, i * seg + l, (i + 1) * seg + l, (i + 1) * seg + k))
     fs.append(tuple(reversed(range(seg)))); fs.append(tuple(range((n - 1) * seg, n * seg)))
-    o = newobj(vs, fs, role, col); m = o.modifiers.new('e', 'EDGE_SPLIT'); m.split_angle = math.radians(50); apply(o)
-    act(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); return o
+    o = newobj(vs, fs, role, col)   # 면 방향은 모서리를 나누기 전에 맞춰요: 나눈 뒤에 맞추면 조각마다 안팎이 뒤집힐 수 있어요
+    act(o); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
+    m = o.modifiers.new('e', 'EDGE_SPLIT'); m.split_angle = math.radians(50); apply(o); return o
 def ball(r, x, y, z, role, col=0xffffff, sub=2, sc=(1, 1, 1), rough=0, seed=0):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=1); o = bpy.context.object
     for v in o.data.vertices:
@@ -1369,7 +1370,7 @@ def m_oakshelf(w, d, h, green=True):   # 원목 책장: 벽에 붙는 짙은 참
 def m_oakshelf2(w, d, h): m_oakshelf(w, d, h, False)
 def m_roundrug(w, d, h):   # 물방울무늬 둥근 러그: 가장자리에 짧은 술
     sy = d / w; r = w / 2 - .02; lathe([(r, 0), (r + .004, .006), (r - .004, .016), (r * .5, .018), (.01, .018)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy); rnd = random.Random(4); C = (0xdcae7c, 0xaebb8c, 0xe2b9a6, 0xe3c684)
-    for k in range(90): a = 2 * math.pi * k / 90; tube([(math.cos(a) * r, math.sin(a) * r * sy, .009), (math.cos(a) * (r + .02), math.sin(a) * (r + .02) * sy, .004)], .0045, 'Trug', 0xffffff, 4, .003)
+    for k in range(90): a = 2 * math.pi * k / 90; tube([(math.cos(a) * r, math.sin(a) * r * sy, .009), (math.cos(a) * (r + .024), math.sin(a) * (r + .024) * sy, .005)], .006, 'fab', 0xf3e7d6, 5, .0045)
     q = 0
     for m, rr in ((1, 0), (6, .34), (11, .68)):
         for k in range(m): a = 2 * math.pi * k / m + rr * 2; lathe([(.058, 0), (.056, .0035), (.004, .0045)], math.cos(a) * rr * r, math.sin(a) * rr * r * sy, .0165, 'Dfab', C[q % 4], 20); q += 1
