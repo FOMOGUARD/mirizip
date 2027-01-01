@@ -14,7 +14,7 @@
     const glow = (c, e, k) => s(c, { emissive: new T.Color(e).convertSRGBToLinear(), emissiveIntensity: k, roughness: .7 });
     const rib = document.createElement('canvas'); rib.width = 128; rib.height = 8; { const x = rib.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? '#fffaf0' : '#d8c4a4'); x.fillStyle = g; x.fillRect(0, 0, 128, 8); } const rt = new T.CanvasTexture(rib); rt.encoding = T.sRGBEncoding; rt.wrapS = T.RepeatWrapping; rt.repeat.set(12, 1);
     const pap = document.createElement('canvas'); pap.width = 8; pap.height = 256; { const x = pap.getContext('2d'); x.fillStyle = '#fff6e6'; x.fillRect(0, 0, 8, 256); for (let i = 0; i < 16; i++) { x.fillStyle = 'rgba(150,112,70,.5)'; x.fillRect(0, i * 16, 8, 1.6); x.fillStyle = 'rgba(190,150,100,.16)'; x.fillRect(0, i * 16 + 2, 8, 5); } } const pt = new T.CanvasTexture(pap); pt.encoding = T.sRGBEncoding;
-    return mats = { bunny: glow(0xf6e4cf, 0xffb875, .42), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xffffff, 0xffce94, .72), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8),
+    return mats = { bunny: glow(0xe9d8c4, 0xffb673, .36), bunnyLow: glow(0xe3b98c, 0xff9a48, .5), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xffffff, 0xffce94, .72), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8),
       brass: s(0xc79a55, { metalness: .8, roughness: .28, envMapIntensity: 1.2 }), cream: s(0xeee6d9, { roughness: .32 }), sage: s(0x9aa68c, { roughness: .35 }), oak: s(0xb98b5a, { roughness: .55 }), black: s(0x3a3835, { roughness: .4, metalness: .35 }), chrome: s(0xd9d6cf, { metalness: .55, roughness: .3, envMapIntensity: 1.1 }) };
   }
   function build(T, v) {
@@ -22,9 +22,9 @@
     const ball = (r, mat, x, y, z, sx, sy, sz) => add(new T.SphereGeometry(r, 28, 20), mat, x, y, z, sx, sy, sz), cyl = (a, b, h, mat, x, y, z, n = 32) => add(new T.CylinderGeometry(a, b, h, n), mat, x, y, z), lathe = (p, mat, n = 40) => add(new T.LatheGeometry(p.map(q => new T.Vector2(q[0], q[1])), n), mat);
     const tube = (p, r, mat) => add(new T.TubeGeometry(new T.CatmullRomCurve3(p.map(q => new T.Vector3(...q))), 48, r, 10), mat);
     if (v === 'rabbit') {   // 앉아 있는 토끼: 동그란 머리, 쫑긋한 귀, 통통한 몸
-      ball(.084, m.bunny, 0, .09, 0, 1.04, 1.08, .98); ball(.067, m.bunny, 0, .205, .006, 1.12, .96, 1);
+      ball(.084, m.bunnyLow, 0, .09, 0, 1.04, 1.08, .98); ball(.067, m.bunny, 0, .205, .006, 1.12, .96, 1);
       [-1, 1].forEach(s => { const e = ball(.05, m.bunny, s * .03, .308, 0, .4, 1.36, .36); e.rotation.z = -s * .13; const i = ball(.05, m.bunnyIn, s * .0305, .307, .0125, .22, 1.02, .16); i.rotation.z = -s * .13;
-        ball(.029, m.bunny, s * .045, .025, .064, 1, .82, 1.35); ball(.02, m.bunny, s * .07, .112, .048, .85, 1.5, .85); ball(.0062, m.dot, s * .025, .212, .0715); ball(.0095, m.cheek, s * .042, .194, .063, 1, .7, .4); });
+        ball(.029, m.bunnyLow, s * .045, .025, .064, 1, .82, 1.35); ball(.02, m.bunnyLow, s * .07, .112, .048, .85, 1.5, .85); ball(.0062, m.dot, s * .025, .212, .0715); ball(.0095, m.cheek, s * .042, .194, .063, 1, .7, .4); });
       ball(.0062, m.cheek, 0, .2, .0745, 1.25, .8, .6); ball(.024, m.bunny, 0, .06, -.082);
     } else if (v === 'pleat') {   // 도자기 몸통에 주름 잡힌 갓
       lathe([[0, 0], [.052, 0], [.058, .008], [.072, .05], [.076, .085], [.062, .13], [.03, .165], [.018, .185], [.016, .215], [0, .215]], m.cream); cyl(.006, .006, .06, m.brass, 0, .235, 0, 12);
