@@ -41,7 +41,7 @@ const HOOK = `window.__r = { ready: () => dollReady && !kitWait && stageReady &&
         await E(() => __r.undo()); await wait(200); await E(() => { }); const n1 = await E(() => __r.n()); ok(`${tag}${kd} ${k} 되돌리기 한 번`, n1[0] >= 1); await E(() => { __r.undo(); }); await E(i => { __r.adopt(i); __r.near(); }, i); await E(() => { }); await wait(500);
       }
       ok(tag + kd + ' 손잡이를 잡을 수 있음', tried >= 2, '' + tried);
-      const a = await E(() => __r.f()), vis = await E(() => { const b = document.getElementById('fFit'); if (b.offsetParent) { b.click(); return true; } return false; }); await wait(300); const z = await E(() => __r.f()); ok(tag + kd + ' 벽까지 채우기: 벽에 걸리지 않음', vis && z.w * z.d >= a.w * a.d * .9 && !z.bad.some(t => /벽/.test(t)), JSON.stringify([vis, a, z])); await shot(kd + '-3');
+      const a = await E(() => __r.f()), vis = await E(() => { const b = [...document.querySelectorAll('#fFit, .fb-fit')].find(b => b.offsetParent) || {}; if (b.offsetParent) { b.click(); return true; } return false; }); await wait(300); const z = await E(() => __r.f()); ok(tag + kd + ' 벽까지 채우기: 벽에 걸리지 않음', vis && z.w * z.d >= a.w * a.d * .9 && !z.bad.some(t => /벽/.test(t)), JSON.stringify([vis, a, z])); await shot(kd + '-3');
       while ((await E(() => __r.n())).some(v => v)) await E(() => __r.undo());
     }
     ok(tag + '화면 오류 없음', !errs.length, errs.join(' / ')); await ctx.close();
