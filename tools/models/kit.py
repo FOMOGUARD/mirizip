@@ -546,7 +546,7 @@ def k_pot(c=WHT):
     r, h = .105, .105; lathe([(r * .88, 0), (r * .97, .008), (r, .03), (r, h), (r + .004, h + .003)], 0, 0, 0, 'gloss', c, 30); lathe([(r + .005, 0), (r + .004, .006), (r * .8, .024), (r * .3, .036), (.012, .038)], 0, 0, h + .002, 'gloss', c, 30); lathe([(.008, 0), (.008, .01), (.019, .014), (.02, .024), (.01, .03)], 0, 0, h + .038, 'metal', BRASS, 14)
     for a in (-1, 1): tube([(a * (r - .004), -.036, h - .02), (a * (r + .032), -.026, h - .016), (a * (r + .032), .026, h - .016), (a * (r - .004), .036, h - .02)], .0085, 'gloss', c, 8, smooth=4)
 def k_pan():
-    r = .088; lathe([(r * .82, 0), (r * .92, .005), (r, .05), (r * .96, .05), (r * .86, .01), (.004, .009)], 0, 0, 0, 'gloss', 0xc7a98c, 26); tube([(-r * .7, -r * .7, .042), (-r * 1.1, -r * 1.1, .058), (-r * 2.05, -r * 2.05, .066)], .0095, 'matte', WOOD2, 8, smooth=3); lathe([(r * .86, 0), (.004, .001)], 0, 0, .026, 'gloss', 0xc96f42, 20)
+    r = .088; lathe([(r * .82, 0), (r * .92, .005), (r, .05), (r * .96, .05), (r * .86, .01), (.004, .009)], 0, 0, 0, 'gloss', 0xc7a98c, 26); tube([(-r * .7, -r * .7, .042), (-r * 1.1, -r * 1.1, .058), (-r * 2.05, -r * 2.05, .066)], .0095, 'matte', WOOD2, 8, smooth=3); lathe([(r * .86, 0), (.004, .001)], 0, 0, .026, 'gloss', 0xbf8a66, 20)
     for k in range(5): ball(.012, math.cos(k * 1.9) * .05 * (.4 + k % 3 * .3), math.sin(k * 1.9) * .05, .027, 'gloss', (0xe8c86a, 0x7d9a6c, 0xf3e6d0)[k % 3], 1)
 def k_board():
     o = slab(.24, .34, .018, 0, 0, 0, 'Dwood', 0xc79a68, cr=.04, r=.004, cseg=4, rseg=1); o.data.transform(Matrix.Translation((.05, .02, .165)) @ Matrix.Rotation(math.pi / 2 - .16, 4, 'X')); o = lathe([(.12, 0), (.124, .004), (.124, .012), (.12, .016)], 0, 0, 0, 'Dwood', 0x9a6b42, 32); T = Matrix.Translation((-.07, -.025, .12)) @ Matrix.Rotation(math.pi / 2 - .2, 4, 'X'); o.data.transform(T)
@@ -909,7 +909,7 @@ def curve(P, n=6):   # 점들을 지나는 닫힌 곡선
         p0, p1, p2, p3 = V2[i - 1], V2[i], V2[(i + 1) % m], V2[(i + 2) % m]; Q += [(.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))[:2] for t in [k / n for k in range(n)]]
     return Q
 def m_rocker(w, d, h):   # 흔들목마: 판을 오려 만든 원목 목마
-    c, c2 = 0xb48754, 0x9f7243; Y, Z = d / .7, h / .64
+    c, c2 = 0xa3856a, 0x8f7158; Y, Z = d / .7, h / .64
     for a in (-1, 1):
         x = a * (w / 2 - .03); N = 18; arc = lambda r0: [(-.33 * Y + .66 * Y * k / N, r0 + .085 * Z * (2 * k / N - 1) ** 2) for k in range(N + 1)]
         cut(arc(.0) + [(b, z) for b, z in reversed(arc(.042 * Z))], .026, x, 'Dwood', c2)
@@ -1322,7 +1322,7 @@ def m_kidbed(w, d, h):   # 아이 침대: 둥근 모서리 원목 틀, 초록 �
     for v in g.data.vertices: q = v.co; k = max(0, min(1, (q.z - .36) / .05)); e = noise.noise(Vector((q.x * 2.2, q.y * 2.4, 3))); q.z += k * (.016 * (1 - abs(noise.noise(Vector((q.x * 2.6 + e, q.y * 3.1 + e, 5)))) * 2.2))
     top = -md / 2 + L; f = drape(w + .26, .3, 32, 9, 0, top - .12, .52, 'checkb', 0xffffff, [g, side], 40, .02, .024, .9); X(f); f.data['dn2'] = 1; bpy.data.objects.remove(side)
     z = .39; py = y1 - .07
-    cushion(w * .44, .42, -w * .22, py - .09, z + .19, 'fab', 0x93a577, rx=1.12, seed=1); cushion(w * .44, .42, w * .22, py - .1, z + .19, 'fab', 0xa9b88f, rx=1.1, seed=2); cushion(w * .5, .4, -w * .06, py - .24, z + .16, 'fab', 0xfbf3e4, rx=.9, rz=.08, stripe=0xefe3cd, seed=3)
+    cushion(w * .44, .42, -w * .22, py - .09, z + .19, 'fab', 0x9ba88a, rx=1.12, seed=1); cushion(w * .44, .42, w * .22, py - .1, z + .19, 'fab', 0xaeb99e, rx=1.1, seed=2); cushion(w * .5, .4, -w * .06, py - .24, z + .16, 'fab', 0xfbf3e4, rx=.9, rz=.08, stripe=0xefe3cd, seed=3)
     flowerpillow(0, 0, 0, .17, T((w * .24, py - .34, z + .14)) @ Matrix.Rotation(-.15, 4, 'Z') @ Matrix.Rotation(.85, 4, 'X')); bunny(.1, -d * .09, .435, 1.6, True)
 def m_dollhouse(w, d, h):   # 인형집 수납: 흰 벽과 박공 지붕, 방 네 칸
     t = .016; e = h * .68; W2 = w / 2
@@ -1397,8 +1397,8 @@ def p_shower():   # 해바라기 샤워: 원점은 벽과 바닥이 만나는 �
     tube([(.07, y - .05, 1.5), (.07, y - .03, 1.38), (.07, y - .02, 1.3)], .0125, M, c, 10, .01, 4); o = lathe([(.05, 0), (.053, .006), (.045, .018), (.012, .026)], 0, 0, 0, M, c, 28); o.data.transform(Matrix.Translation((.07, y - .085, 1.515)) @ Matrix.Rotation(1.15, 4, 'X')); tube([(.07, y - .02, 1.3), (.085, y - .03, .95), (.09, y - .04, .62), (.03, y - .03, .55), (.0, y - .01, .75), (0, y, .94)], .0065, M, 0xc9cdcf, 8, smooth=8); box(.03, .05, .03, .035, y - .005, 1.37, M, c, r=.008)
 def p_bottles3(): [pump(x, 0, 0, .026, h, c) for x, h, c in ((-.075, .15, 0xf4f1ea), (0, .165, 0xe9dfcc), (.075, .15, 0xf4f1ea))]
 def p_cutboard():   # 벽에 기대 세운 손잡이 도마
-    sbox(.2, .016, .36, .1, -.006, 0, 'Dwood', 0xc39a68, rot=('X', -.1))   # 뒤에 선 네모 도마
-    o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0xa9713f, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
+    sbox(.2, .016, .36, .1, -.006, 0, 'Dwood', 0xb89c7c, rot=('X', -.1))   # 뒤에 선 네모 도마
+    o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0x9a7858, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
 def p_greens(): sprays(0, 0, 0, .5, .075, .2, 21, 5, True, 0xf7f3eb, (0xfffdf4, 0xf7f3dc, 0xe6e6b4), .8)   # 맑은 유리병에 꽂은 초록 가지와 잔꽃
 def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x7d5a38, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xb09470, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xb89a70, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
 def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x * 1.08, y * 1.08, z, .043, c) for x, y, z, c in ((-.07, .035, .016, 0x94a83a), (.01, .045, .016, 0x879c33), (.08, .025, .016, 0xa2b446), (-.035, -.04, .016, 0x879c33), (.05, -.045, .016, 0x94a83a), (.005, .0, .08, 0xa2b446))]
