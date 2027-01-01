@@ -1400,7 +1400,7 @@ def p_cutboard():   # 벽에 기대 세운 손잡이 도마
     sbox(.2, .016, .36, .1, -.006, 0, 'Dwood', 0xc39a68, rot=('X', -.1))   # 뒤에 선 네모 도마
     o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0xa9713f, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
 def p_greens(): sprays(0, 0, 0, .5, .075, .2, 21, 5, True, 0xf7f3eb, (0xfffdf4, 0xf7f3dc, 0xe6e6b4), .8)   # 맑은 유리병에 꽂은 초록 가지와 잔꽃
-def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x8a4f24, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xa9713f, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xc98f52, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
+def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x7d5a38, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xb09470, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xb89a70, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
 def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x * 1.08, y * 1.08, z, .043, c) for x, y, z, c in ((-.07, .035, .016, 0x94a83a), (.01, .045, .016, 0x879c33), (.08, .025, .016, 0xa2b446), (-.035, -.04, .016, 0x879c33), (.05, -.045, .016, 0x94a83a), (.005, .0, .08, 0xa2b446))]
 def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람 구멍
     c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
@@ -1435,7 +1435,7 @@ def finish(name, w, d, h):
             for dr in dirs:
                 v = t * dr.x + b * dr.y + nn * dr.z; hit = bvh.ray_cast(q, v, D); wt = dr.z + .25; ws += wt; s += wt * (1 if hit[0] is None else min(1, hit[3] / D) ** .7)
             ao[i] = s / ws
-        a = np.clip(ao * 1.06, 0, 1); a = .58 + .42 * a if name in ('crib', 'table', 'round') else .25 + .75 * a   # 가는 살이 촘촘한 침대는 그늘이 겹쳐 까맣게 돼서 옅게 해요
+        a = np.clip(ao * 1.06, 0, 1); a = .58 + .42 * a if name in ('crib', 'table', 'round', 'coffee', 'side', 'cround') else .25 + .75 * a   # 가는 살이 촘촘한 침대는 그늘이 겹쳐 까맣게 돼서 옅게 해요
         a = a if role not in ('glow', 'screen', 'paper') else np.ones(len(p)); a = .5 + .5 * a if role == 'leaf' and min(col) > .5 else a; C = np.outer(a, col)   # 꽃잎은 빛이 비쳐서 안쪽도 밝아요
         # 질감 좌표: 가장 넓게 향한 면으로 투영 (1 = 1m). 나뭇결은 긴 쪽을 따라가요
         ext = P.max(0) - P.min(0); UV = np.empty((len(P), 2)); fn = np.cross(P[1::3] - P[::3], P[2::3] - P[::3]); ax = np.repeat(np.abs(fn).argmax(1), 3)
