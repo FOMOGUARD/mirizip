@@ -258,7 +258,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     reflectedLight.directDiffuse *= 1. - .68 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .76, .55) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
     vec4 rlo = rlObjK > 0. ? texture2D(rlObj, (vRl.xz + rn.xz * .15 - rlMin) * rlInv) : vec4(0.); float room = rlObjK > 0. ? clamp(.22 + 2.3 * L.g, 0., 1.5) : 1.;   // 방마다 다른 밝기와 빛 색
-    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .79, .6), vec3(.93, .89, .84), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * (.04 + .13 * smoothstep(.25, -.35, dot(rn.xz, rlLeaf.xy))) * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
+    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .79, .6), vec3(.93, .89, .84), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * (.075 + .11 * smoothstep(.25, -.35, dot(rn.xz, rlLeaf.xy))) * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
     float up = (vRl.y - .95) * .9;
     reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1., .93, .82) * L.r * rlK.x * (.75 + .25 * rn.y) + mix(rlTint, vec3(.95, .91, .86), rlo.a) * L.g * rlK.y / (1. + up * up * 1.6)) * ao;
     if (rlObjK > 0.) { vec4 o = texture2D(rlObj, (vRl.xz + rn.xz * .1 - rlMin) * rlInv); float hh = o.g / max(o.r, .02) * 2.5;
@@ -3145,7 +3145,7 @@ function dollStage(full) {
     if (sofa) { const v = FRONT[sofa.ang], opp = (sofa.ang + 180) % 360;
       const m = facing(sofa), tv = m && fits(m[0], L, { gap: 600 }) ? add(m[0]) : onWall('tv', L, TV, { gap: 600 }, (f, w) => w ? -1e9 : f.ang === sofa.ang ? -200 : -Math.hypot(f.x - sofa.x, f.y - sofa.y) / 300);
       const face = tv && tv.ang === opp, dist = face ? Math.abs(v[0] ? tv.x - sofa.x : tv.y - sofa.y) : 2400;
-      if (tv) { show(mk('tvset', { w: Math.min(125, tv.w - 10), d: 24, h: 80, lift: .42 }, tv.x, tv.y, tv.ang)); }
+      if (tv) { show(mk('tvset', { w: Math.min(125, tv.w - 10), d: 24, h: 80, lift: .42 }, tv.x, tv.y, tv.ang)); if (tv.w >= 150) { const q = FRONT[tv.ang]; show(mk('lampmush', { w: 28, d: 28, h: 36, lift: .42 }, tv.x + q[1] * (tv.w * 5 - 170), tv.y + q[0] * (tv.w * 5 - 170), tv.ang)); } }
       const rx = sofa.x + v[0] * Math.min(1150, dist / 2), ry = sofa.y + v[1] * Math.min(1150, dist / 2);
       show(mk('rug', { w: 240, d: Math.max(120, Math.min(180, dist / 10 - 70)), h: 1, color: '#e3d7c3' }, rx, ry, sofa.ang));
       at1('coffee', L, { w: 95, d: 50, h: 36, color: '#b98f62' }, sofa.x + v[0] * 1000, sofa.y + v[1] * 1000, sofa.ang, { tight: true });
@@ -3180,7 +3180,7 @@ function dollStage(full) {
       if (bed) break; }
     if (bed) { const v = FRONT[bed.ang], u = [v[1], v[0]];
       for (const s of main ? [-1, 1] : [-1, 1]) { const x = bed.x - v[0] * (bed.d * 5 - 200) + u[0] * s * (bed.w * 5 + 230), y = bed.y - v[1] * (bed.d * 5 - 200) + u[1] * s * (bed.w * 5 + 230);
-        const n = at1('night', k, { w: 40, d: 38, h: 48, color: '#b98f62' }, x, y, bed.ang, { tight: true }); if (n) show(mk('lamp', { w: 26, d: 26, h: 42, lift: .48 }, x + u[0] * s * 60 - v[0] * 50, y + u[1] * s * 60 - v[1] * 50, 0)); }
+        const n = at1('night', k, { w: 40, d: 38, h: 48, color: '#b98f62' }, x, y, bed.ang, { tight: true }); if (n) show(mk('lampmush', { w: 30, d: 30, h: 38, lift: .48 }, x + u[0] * s * 60 - v[0] * 50, y + u[1] * s * 60 - v[1] * 50, 0)); }
       frame(bed, main ? 90 : 60, 50, main ? 'art' : 'arthill');
       show(mk('rug', { w: bed.w + (main ? 90 : 60), d: 150, h: 1, color: '#ddd0ba' }, bed.x + v[0] * 420, bed.y + v[1] * 420, bed.ang)); }
     if (main) onWall('drawer', k, { w: 90, d: 42, h: 80, color: '#c49c6c' }, { gap: 600 }, (f, w) => (w ? -50 : 0) + sides(f) * 6);
@@ -3190,11 +3190,11 @@ function dollStage(full) {
     if (main) plant(k, .85, 'areca', 150); else plant(k, .8, k % 2 ? 'sanse' : 'monstera', k % 2 ? 100 : 90); };
   // 아이방: 서재가 따로 있으면 두 번째 침실을 아이방으로 꾸며요
   const kids = k => { if (k < 0) return; const c = rooms[k].posMm;
-    const bed = onWall('bedS', k, { w: 95, d: 195, h: 80, color: '#d3ae7e' }, { gap: 350 }, (f, w, v) => (w ? -30 : 0) + sides(f) * 12 + (run(f.x, f.y, 0, 1, k, 1500) < 1200 ? -8 : 0));
-    onWall('toybox', k, { w: 85, d: 33, h: 76 }, { gap: 450 }, (f, w) => (w ? -30 : 0) + sides(f) * 6 - (run(f.x, f.y, 0, 1, k, 900) < 600 ? 10 : 0));
+    const bed = onWall('kidbed', k, { w: 98, d: 198, h: 78, color: '#dcbd98' }, { gap: 350 }, (f, w, v) => (w ? -30 : 0) + sides(f) * 12 + (run(f.x, f.y, 0, 1, k, 1500) < 1200 ? -8 : 0));
+    const low = onWall('lowshelf', k, { w: 82, d: 32, h: 56 }, { gap: 450 }, (f, w) => (w ? -30 : 0) + sides(f) * 6 - (bed ? Math.hypot(f.x - bed.x, f.y - bed.y) / 400 : 0) - (run(f.x, f.y, 0, 1, k, 900) < 600 ? 10 : 0)); if (low) show(mk('lamprabbit', { w: 28, d: 26, h: 44, lift: .57 }, low.x, low.y, low.ang));
     onWall('tent', k, { w: 105, d: 105, h: 145 }, { gap: 300 }, (f, w) => (w ? -6 : 0) + sides(f) * 8 - (run(f.x, f.y, 0, 1, k, 1500) < 1100 ? 14 : 0)) || onWall('kidshelf', k, { w: 75, d: 32, h: 82 }, { gap: 400 }, (f, w) => (w ? -20 : 0) + sides(f) * 5);
     const r = near('rocker', k, { w: 32, d: 70, h: 64 }, c[0], c[1], 0, 1600) || near('rocker', k, { w: 32, d: 70, h: 64 }, c[0], c[1], 90, 1600);
-    show(mk('rug', { w: 150, d: 120, h: 1, color: '#dfe3cf' }, r ? r.x : c[0], r ? r.y : c[1], 0)); onWall('kidshelf', k, { w: 70, d: 30, h: 80 }, { gap: 350 }, (f, w) => (w ? -20 : 0) + sides(f) * 5); if (bed) frame(bed, 70, 42, 'artkid'); };
+    show(mk('roundrug', { w: 145, d: 145, h: 2, color: '#f3ead9' }, r ? r.x : c[0], r ? r.y : c[1], 0)); onWall('kidshelf', k, { w: 70, d: 30, h: 80 }, { gap: 350 }, (f, w) => (w ? -20 : 0) + sides(f) * 5); if (bed) frame(bed, 70, 42, 'artkid'); };
   bedroom(B1, true); if (A >= 0) kids(B2); else bedroom(B2, false); bedroom(B3, false);
   if (B1 >= 0) onWall('mirror', B1, { w: 50, d: 34, h: 155 }, { gap: 400 }, (f, w) => (w ? -40 : 0) + sides(f) * 3);
   // 드레스룸 옷걸이, 발코니 라탄 의자와 화단
@@ -3204,7 +3204,7 @@ function dollStage(full) {
   if (A >= 0) { const d = onWall('desk', A, { w: 110, d: 58, h: 73, color: '#c9a77c' }, { gap: 700 }, (f, w) => (w ? -10 : 0) + sides(f) * 4);
     if (d) { const v = FRONT[d.ang]; at1('office', A, { w: 55, d: 55, h: 95, color: '#8a8d92' }, d.x + v[0] * 590, d.y + v[1] * 590, (d.ang + 180) % 360, { tight: true })
       || [0, 1, -1].some(q => at1('chair', A, { w: 42, d: 44, h: 80, color: '#c9a77c' }, d.x + v[0] * 520 + v[1] * q * 250, d.y + v[1] * 520 + v[0] * q * 250, (d.ang + 180) % 360, { tight: true })); }
-    onWall('shelf', A, { w: 80, d: 30, h: 150, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); plant(A, .8); }
+    onWall('oakshelf', A, { w: 85, d: 30, h: 190, color: '#b98f69' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); plant(A, .8); }
   // 현관 바닥에 신발 두 켤레
   if (E >= 0 && KIT && KIT.hShoes) { const c = rooms[E].posMm; let b = null, bd = 1500; for (let j = 0; j < G.D; j++) for (let i = 0; i < G.W; i++) { const [x, y] = G.ctr(i, j), e = Math.min(...entry.map(q => Math.hypot(x - (q.rectMm[0] + q.rectMm[2]) / 2, y - (q.rectMm[1] + q.rectMm[3]) / 2))); if (e < bd && [[-260, -170], [260, -170], [-260, 170], [260, 170], [0, 0]].every(([p, q]) => at(x + p, y + q) === E)) { bd = e; b = [x, y]; } }
     if (b) { shoeG = propBuild([['hShoes', wx(b[0]), 0, wz(b[1]), 0]]); dollG.add(shoeG); } }
