@@ -4,17 +4,19 @@
 (function (root) {
   'use strict';
   const LIGHT = {
-    basic: { w: 1, c: .1, y: .8, halo: 1 }, rabbit: { w: .5, c: 0, y: .5, halo: 1.25 }, pleat: { w: .8, c: .05, y: .74, halo: 1 }, arc: { w: 1.05, c: .15, y: .86, halo: .95, dx: .3 },
-    paper: { w: .75, c: .05, y: .55, halo: 1.5 }, desk: { w: .95, c: .75, y: .86, halo: .6, dx: -.12 }, lantern: { w: .5, c: 0, y: .45, halo: .8 }, globe: { w: .7, c: .2, y: .68, halo: 1.05 }
+    basic: { w: 1, c: .1, y: .8, halo: 1 }, rabbit: { w: .5, c: 0, y: .5, halo: 1.25 }, pleat: { w: .8, c: .05, y: .74, halo: 1 }, arc: { w: 1.05, c: .15, y: .8, halo: .55, dx: .3 },
+    paper: { w: .75, c: .05, y: .55, halo: 1.5 }, desk: { w: .95, c: .75, y: .86, halo: .6, dx: -.12 }, lantern: { w: .5, c: 0, y: .45, halo: .8 }, globe: { w: .7, c: .2, y: .68, halo: 1.05 }, mush: { w: .75, c: .1, y: .7, halo: 1 }
   };
-  const SIZE = { rabbit: [.22, .2, .38], pleat: [.28, .28, .44], arc: [.8, .32, 1.7], paper: [.34, .34, 1.1], desk: [.34, .18, .46], lantern: [.17, .17, .3], globe: [.24, .24, .36] };
+  const SIZE = { rabbit: [.22, .2, .38], pleat: [.28, .28, .44], arc: [.8, .32, 1.7], paper: [.34, .34, 1.1], desk: [.34, .18, .46], lantern: [.17, .17, .3], globe: [.24, .24, .36], mush: [.3, .3, .38] };
   let mats = null;
   function M(T) {
     if (mats) return mats; const s = (c, o) => { const m = new T.MeshStandardMaterial(Object.assign({ color: new T.Color(c).convertSRGBToLinear(), roughness: .6, envMapIntensity: .5 }, o)); return m; };
     const glow = (c, e, k) => s(c, { emissive: new T.Color(e).convertSRGBToLinear(), emissiveIntensity: k, roughness: .7 });
     const rib = document.createElement('canvas'); rib.width = 128; rib.height = 8; { const x = rib.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? '#fffaf0' : '#d8c4a4'); x.fillStyle = g; x.fillRect(0, 0, 128, 8); } const rt = new T.CanvasTexture(rib); rt.encoding = T.sRGBEncoding; rt.wrapS = T.RepeatWrapping; rt.repeat.set(12, 1);
     const pap = document.createElement('canvas'); pap.width = 8; pap.height = 256; { const x = pap.getContext('2d'); x.fillStyle = '#fff6e6'; x.fillRect(0, 0, 8, 256); for (let i = 0; i < 16; i++) { x.fillStyle = 'rgba(150,112,70,.5)'; x.fillRect(0, i * 16, 8, 1.6); x.fillStyle = 'rgba(190,150,100,.16)'; x.fillRect(0, i * 16 + 2, 8, 5); } } const pt = new T.CanvasTexture(pap); pt.encoding = T.sRGBEncoding;
-    return mats = { bunny: glow(0xf6e4cf, 0xffb875, .42), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xffffff, 0xffce94, .72), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8),
+    // 우윳빛 유리갓: 아래쪽 안이 가장 밝고 위와 가장자리로 갈수록 은은해져요 (lathe의 세로 좌표)
+    const opa = document.createElement('canvas'); opa.width = 4; opa.height = 128; { const x = opa.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0); [[0, '#ffdcae'], [.3, '#ffd9a8'], [.45, '#fff6ea'], [.62, '#fff4e6'], [.8, '#f9e0c0'], [1, '#e8c79c']].forEach(q => g.addColorStop(...q)); x.fillStyle = g; x.fillRect(0, 0, 4, 128); } const ot = new T.CanvasTexture(opa); ot.encoding = T.sRGBEncoding;
+    return mats = { bunny: glow(0xe9d8c4, 0xffb673, .36), bunnyLow: glow(0xe3b98c, 0xff9a48, .5), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xdcd4ca, 0xffe2c6, .6), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8), opal: Object.assign(glow(0xd6cec4, 0xffe6cf, .62), { map: ot, emissiveMap: ot }),
       brass: s(0xc79a55, { metalness: .8, roughness: .28, envMapIntensity: 1.2 }), cream: s(0xeee6d9, { roughness: .32 }), sage: s(0x9aa68c, { roughness: .35 }), oak: s(0xb98b5a, { roughness: .55 }), black: s(0x3a3835, { roughness: .4, metalness: .35 }), chrome: s(0xd9d6cf, { metalness: .55, roughness: .3, envMapIntensity: 1.1 }) };
   }
   function build(T, v) {
@@ -22,9 +24,9 @@
     const ball = (r, mat, x, y, z, sx, sy, sz) => add(new T.SphereGeometry(r, 28, 20), mat, x, y, z, sx, sy, sz), cyl = (a, b, h, mat, x, y, z, n = 32) => add(new T.CylinderGeometry(a, b, h, n), mat, x, y, z), lathe = (p, mat, n = 40) => add(new T.LatheGeometry(p.map(q => new T.Vector2(q[0], q[1])), n), mat);
     const tube = (p, r, mat) => add(new T.TubeGeometry(new T.CatmullRomCurve3(p.map(q => new T.Vector3(...q))), 48, r, 10), mat);
     if (v === 'rabbit') {   // 앉아 있는 토끼: 동그란 머리, 쫑긋한 귀, 통통한 몸
-      ball(.084, m.bunny, 0, .09, 0, 1.04, 1.08, .98); ball(.067, m.bunny, 0, .205, .006, 1.12, .96, 1);
+      ball(.084, m.bunnyLow, 0, .09, 0, 1.04, 1.08, .98); ball(.067, m.bunny, 0, .205, .006, 1.12, .96, 1);
       [-1, 1].forEach(s => { const e = ball(.05, m.bunny, s * .03, .308, 0, .4, 1.36, .36); e.rotation.z = -s * .13; const i = ball(.05, m.bunnyIn, s * .0305, .307, .0125, .22, 1.02, .16); i.rotation.z = -s * .13;
-        ball(.029, m.bunny, s * .045, .025, .064, 1, .82, 1.35); ball(.02, m.bunny, s * .07, .112, .048, .85, 1.5, .85); ball(.0062, m.dot, s * .025, .212, .0715); ball(.0095, m.cheek, s * .042, .194, .063, 1, .7, .4); });
+        ball(.029, m.bunnyLow, s * .045, .025, .064, 1, .82, 1.35); ball(.02, m.bunnyLow, s * .07, .112, .048, .85, 1.5, .85); ball(.0062, m.dot, s * .025, .212, .0715); ball(.0095, m.cheek, s * .042, .194, .063, 1, .7, .4); });
       ball(.0062, m.cheek, 0, .2, .0745, 1.25, .8, .6); ball(.024, m.bunny, 0, .06, -.082);
     } else if (v === 'pleat') {   // 도자기 몸통에 주름 잡힌 갓
       lathe([[0, 0], [.052, 0], [.058, .008], [.072, .05], [.076, .085], [.062, .13], [.03, .165], [.018, .185], [.016, .215], [0, .215]], m.cream); cyl(.006, .006, .06, m.brass, 0, .235, 0, 12);
@@ -41,13 +43,16 @@
     } else if (v === 'lantern') {   // 손잡이 달린 작은 랜턴
       cyl(.07, .075, .022, m.oak, 0, .011, 0); cyl(.055, .055, .13, m.glass, 0, .088, 0); cyl(.072, .062, .026, m.sage, 0, .166, 0); cyl(.03, .05, .02, m.sage, 0, .189, 0); [0, 1, 2, 3].forEach(i => { const a = i * Math.PI / 2 + .785; cyl(.0035, .0035, .135, m.brass, Math.cos(a) * .063, .088, Math.sin(a) * .063, 8); });
       add(new T.TorusGeometry(.058, .0045, 8, 40, Math.PI), m.brass, 0, .198, 0, 1, 1.55, 1);
+    } else if (v === 'mush') {   // 놋쇠 받침에 버섯 모양 우윳빛 유리갓
+      cyl(.07, .074, .012, m.brass, 0, .006, 0, 40); lathe([[.03, .012], [.02, .03], [.022, .1], [.03, .16], [.034, .2], [0, .2]], m.brass, 28);
+      lathe([[.02, .2], [.12, .197], [.138, .2], [.147, .212], [.15, .238], [.143, .28], [.124, .322], [.09, .356], [.045, .375], [0, .38]], m.opal, 48);
     } else {   // globe: 나무 받침 위의 우윳빛 유리볼
       cyl(.055, .06, .018, m.oak, 0, .009, 0); cyl(.011, .013, .11, m.brass, 0, .07, 0, 16); cyl(.034, .024, .02, m.brass, 0, .13, 0); ball(.112, m.glass, 0, .244, 0);
     }
     return g;
   }
   // 가구 크기(w×d×h m)에 꼭 맞게 늘려요
-  const BODY = { rabbit: 'bunny', pleat: 'cream', arc: 'brass', paper: 'oak', desk: 'chrome', lantern: 'sage', globe: 'oak' };   // 색을 고르면 바뀌는 부분
+  const BODY = { rabbit: 'bunny', pleat: 'cream', arc: 'brass', paper: 'oak', desk: 'chrome', lantern: 'sage', globe: 'oak', mush: 'brass' };   // 색을 고르면 바뀌는 부분
   function furn(T, v, w, d, h, col) { const g = build(T, v), s = SIZE[v] || SIZE.globe; if (col) { const o = M(T)[BODY[v]], c = o.clone(); c.color.copy(col); g.children.forEach(k => { if (k.material === o) k.material = c; }); } g.scale.set(w / s[0], h / s[2], d / s[1]); return g; }
   root.MJLamps = { LIGHT, SIZE, furn };
 })(typeof window !== 'undefined' ? window : globalThis);
