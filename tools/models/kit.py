@@ -195,7 +195,7 @@ def cushion(w, d, x, y, z, role, col, rx=0, rz=0, fat=1, N=18, keep=.6, stripe=N
     for v in q.vertices: p = (P[v.index] - c) * (k[0], k[1], kz); v.co = p
     edge = [M @ q.vertices[i].co for i in ring_]; S = []
     if stripe is not None:
-        for t, hw in ((-.3, .012), (-.2, .005), (.2, .005), (.3, .012)): S.append(layer(o, lambda f, t=t, hw=hw: abs(f.y / d - t) < max(hw, .5 / N) and f.z > 0, .004, role, stripe, .002))
+        for t, hw in ((-.28, .006), (.28, .006)): S.append(layer(o, lambda f, t=t, hw=hw: abs(f.y / d - t) < max(hw, .5 / N) and f.z > 0, .004, role, stripe, .002))
     if keep < 1: dec(o, keep)
     for a in [o] + S: a.data.transform(M)
     reg(o, role, col); tube(edge[::2] + [edge[0]], .0035, role, col, 4, None, 1); return o
@@ -240,8 +240,8 @@ def sofa(w, d, h, n, pil=True, ends=(1, 1)):
     box(w - aw * 2 + .02, .15, h - .2, 0, d / 2 - .078, .1, 'Tfab', r=.06, seg=4); iw = w - aw * 2; c = iw / n
     for k in range(n): x = -iw / 2 + c * (k + .5); plump(c - .008, d - .19, .2, T((x, -.09, .345)), press=1.5, grow=.014, seed=k + 3); sofaback(c, h, x, d, k)
     if pil:
-        cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xdac7a8, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2)
-        if n > 2: cushion(.46, .44, iw / 2 - .24, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xdac7a8, seed=3)
+        cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xe9dcc4, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2)
+        if n > 2: cushion(.46, .44, iw / 2 - .24, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xe9dcc4, seed=3)
 def lsofa(w, d, h):
     sd, cw, aw = .95, .95, .17; y0 = d / 2 - sd / 2; T = Matrix.Translation
     for x, y in ((-w / 2 + .09, d / 2 - .09), (w / 2 - .09, d / 2 - .09), (-w / 2 + .09, d / 2 - sd + .09), (w / 2 - .09, -d / 2 + .09), (w / 2 - cw + .09, -d / 2 + .09)): tube([(x, y, 0), (x, y, .1)], .014, 'Dwood', 0xa98660, 8, .02)
@@ -253,7 +253,7 @@ def lsofa(w, d, h):
         if k < 2: plump(c - .008, sd - .19, .2, T((x, y0 - .09, .345)), press=1.5, grow=.014, seed=k)
         else: plump(c1 - .008, d - .19, .2, T((x, -.09, .345)), press=1.5, grow=.014, seed=5, n=(18, 32, 5))
         sofaback(cc, h, x, d, k)
-    cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xdac7a8, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2); cushion(.45, .43, iw / 2 - .25, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xdac7a8, seed=3)
+    cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xe9dcc4, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2); cushion(.45, .43, iw / 2 - .25, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xe9dcc4, seed=3)
 # ---------- 탁자·의자 ----------
 def table(w, d, h):
     slab(w, d, .032, 0, 0, h - .032, 'Twood', cr=.09, r=.012, cseg=6, rseg=3); leg4(w, d, h - .03, .1, .027, .016, splay=.03, seg=10)
@@ -706,7 +706,7 @@ def m_rattan(w, d, h):   # 둥근 팔걸이 의자: 휜 나무 테가 등과 팔
     for a in (-1, 1): f = top[0 if a > 0 else -1]; tube([(a * (rx * .86), -ry * .8, 0), (a * rx * .84, -ry * .68, sh), (f[0], f[1], f[2])], .0145, 'Dwood', c, 9, .0165, 4); tube([(a * rx * .66, ry * .98, 0), (a * rx * .6, ry * .72, sh), (a * rx * .62, ry * .8, .5)], .0165, 'Dwood', c, 9, .013, 4)
     tube(top, .0185, 'Dwood', c, 10, smooth=1); tube(low + [low[0]], .0125, 'Dwood', c, 8, smooth=1)
     for k in range(3, N - 2): bar(low[k], [top[k][0] * .995, top[k][1] * .995, top[k][2]], .0062, 'Dwood', 0xc99a66, 6)
-    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xf1e7d6, rx=1.16, stripe=0xe0d0b4, seed=5)
+    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xf1e7d6, rx=1.16, stripe=0xe9ddc6, seed=5)
 def m_ottoman(w, d, h): leg4(w, d, .12, .08, .017, .012, 'Dwood', OAK, .01); soft(w, d, h - .1, 0, 0, .1, 'Tfab', c=.02, r=.07, n=(10, 10, 6)); ring(min(w, d) * .43, .006, 0, 0, h * .56, role='Tfab', n=28) if abs(w - d) < .02 else None
 def m_beanbag(w, d, h):
     N, M2 = 20, 12; vs, fs = [], []
@@ -1314,7 +1314,7 @@ def m_kidbed(w, d, h):   # 아이 침대: 둥근 모서리 원목 틀, 초록 �
     for v in g.data.vertices: q = v.co; k = max(0, min(1, (q.z - .36) / .05)); e = noise.noise(Vector((q.x * 2.2, q.y * 2.4, 3))); q.z += k * (.016 * (1 - abs(noise.noise(Vector((q.x * 2.6 + e, q.y * 3.1 + e, 5)))) * 2.2))
     top = -md / 2 + L; f = drape(w + .26, .3, 32, 9, 0, top - .12, .52, 'check', 0xfff1de, [g, side], 40, .02, .024, .9); X(f); f.data['dn2'] = 1; bpy.data.objects.remove(side)
     z = .39; py = y1 - .07
-    cushion(w * .44, .42, -w * .22, py - .09, z + .19, 'fab', 0x93a577, rx=1.12, seed=1); cushion(w * .44, .42, w * .22, py - .1, z + .19, 'fab', 0xa9b88f, rx=1.1, seed=2); cushion(w * .5, .4, -w * .06, py - .24, z + .16, 'fab', 0xfbf3e4, rx=.9, rz=.08, stripe=0xe6d6bb, seed=3)
+    cushion(w * .44, .42, -w * .22, py - .09, z + .19, 'fab', 0x93a577, rx=1.12, seed=1); cushion(w * .44, .42, w * .22, py - .1, z + .19, 'fab', 0xa9b88f, rx=1.1, seed=2); cushion(w * .5, .4, -w * .06, py - .24, z + .16, 'fab', 0xfbf3e4, rx=.9, rz=.08, stripe=0xefe3cd, seed=3)
     flowerpillow(0, 0, 0, .17, T((w * .24, py - .34, z + .14)) @ Matrix.Rotation(-.15, 4, 'Z') @ Matrix.Rotation(.85, 4, 'X')); bunny(.1, -d * .07, .435, 1.15, True)
 def m_dollhouse(w, d, h):   # 인형집 수납: 흰 벽과 박공 지붕, 방 네 칸
     t = .016; e = h * .68; W2 = w / 2

@@ -94,17 +94,20 @@
     const g = new THREE.Group(), r = w.rectMm, L = Math.max(r[2] - r[0], r[3] - r[1]) / 1000, sill = w.sillM || 0, top = Math.min(H - .06, HEAD + .07), full = sill < .7 || L >= 1.5, col = new THREE.Color(e.c || BASE[e.t]);
     const mat = (o, d) => { const m = new THREE.MeshStandardMaterial({ color: e.c || e.t !== 'sheer' ? col.clone().convertSRGBToLinear() : 0xfdfaf2, roughness: .95, side: THREE.DoubleSide, ...o }), t = pattern(d); if (t) m.map = t; return m; };
     const add = (geo, m, y, z, x = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    const rod = z => { const o = add(new THREE.CylinderGeometry(.014, .014, L + .24, 12), M.handle, top, z); o.rotation.z = Math.PI / 2; };
+    const rod = z => { const o = add(new THREE.CylinderGeometry(.014, .014, L + .24, 12), M.handle, top, z); o.rotation.z = Math.PI / 2; o.userData.rod = true; };
     const cloth = (part, m, z, sheer) => [-1, 1].forEach(sd => {
-      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .082))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(300, folds * 12), sheer ? 1 : 5), p = geo.attributes.position, uv = geo.attributes.uv, amp = Math.min(.045, .02 + .012 / Math.max(.2, part * 2));
-      const tone = []; for (let i = 0; i < p.count; i++) { const k = (p.getX(i) / pw + .5) * folds, lo = .5 - p.getY(i) / ph, j = Math.floor(k), q = Math.sin((k + (sheer ? 0 : .1 * Math.sin(j * 1.9 + lo * 1.6))) * Math.PI * 2), r = sheer ? 1 : .72 + .5 * rnd(j + 11), v = sheer ? 1 : (.84 + .16 * q) * (1 - .05 * lo); tone.push(v, v * (sheer ? 1 : .995), v * (sheer ? 1 : .985)); p.setZ(i, sheer ? q * amp : Math.sign(q) * Math.pow(Math.abs(q), .8) * amp * r * (.6 + .4 * Math.min(1, lo * 6)));   // 천 커튼은 주름마다 깊이가 다르고 위쪽은 모여 있어요
-        uv.setXY(i, (p.getX(i) / pw) * pw * 1.6 / .16, p.getY(i) / .16); }
+      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .06))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(360, folds * 14), sheer ? 1 : 8), p = geo.attributes.position, uv = geo.attributes.uv, amp = sheer ? Math.min(.045, .02 + .012 / Math.max(.2, part * 2)) : .05;
+      const tone = []; for (let i = 0; i < p.count; i++) {
+        const k = (p.getX(i) / pw + .5) * folds, lo = .5 - p.getY(i) / ph, j = Math.floor(k); if (sheer) { const q = Math.sin(k * Math.PI * 2); tone.push(1, 1, 1); p.setZ(i, q * amp); uv.setXY(i, p.getX(i) * 1.6 / .16, p.getY(i) / .16); continue; }
+        // 천 커튼: 두툼한 물결 주름. 아래로 갈수록 넓게 퍼지고 주름마다 깊이와 기울기가 조금씩 달라요
+        const r0 = rnd(j + 11), r1 = rnd(j + 12), f = k - j, mixr = r0 + (r1 - r0) * f * f * (3 - 2 * f), a = (k + .16 * Math.sin(k * 1.7 + 2) * lo + .05 * Math.sin(lo * 5 + j)) * Math.PI * 2, q = Math.sin(a), c = Math.cos(a), dz = amp * (.62 + .5 * mixr) * (.72 + .28 * Math.min(1, lo * 5));
+        p.setZ(i, q * dz); p.setX(i, p.getX(i) * (.9 + .12 * lo) + c * Math.abs(c) * .010 + sd * .04 * pw * (1 - lo)); const v = (.8 + .2 * Math.sqrt(.5 + .5 * q)) * (1 - .05 * lo); tone.push(v, v * .992, v * .975); uv.setXY(i, p.getX(i) * 1.6 / .16, p.getY(i) / .16); }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3)); m.vertexColors = !sheer; geo.computeVertexNormals(); const o = add(geo, m, bot + ph / 2, z, sd * (L / 2 - pw / 2 + .04)); o.renderOrder = sheer ? 3 : 0; if (!sheer) { o.castShadow = true; o.receiveShadow = true; } else if (!e.c) o.userData.sheer = { pw, ph };   // 사진에서는 기본 속커튼만 정밀한 주름으로 바꿔요
     });
     const thin = () => mat({ transparent: true, opacity: .5, depthWrite: false }, ''), PART = { o: .24, h: .38, x: .515 }[e.o] || .24;
     if (e.t === 'sheer') { rod(0); cloth(PART, mat({ transparent: true, opacity: .5, depthWrite: false }, e.d), 0, true); }
-    else if (e.t === 'drape') { rod(0); cloth({ o: .17, h: .34, x: .515 }[e.o] || .17, mat({}, e.d), 0); }
-    else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .17, h: .34, x: .515 }[e.o] || .17, mat({}, e.d), .05); }
+    else if (e.t === 'drape') { rod(0); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({ emissive: col.clone().convertSRGBToLinear(), emissiveIntensity: .16 }, e.d), 0); }   // 얇은 천에 빛이 스며요
+    else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({}, e.d), .05); }
     else {
       const bot = Math.max(.03, sill - (sill > .3 ? .12 : 0)), all = top - bot, h = all * ({ o: .16, h: .55, x: 1 }[e.o] || .55), W = L + .08, z = -.05;
       const head = add(new THREE.BoxGeometry(W, .07, .07), M.frame, top - .035, z); head.castShadow = true;
