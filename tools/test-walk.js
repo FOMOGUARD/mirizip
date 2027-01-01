@@ -1,7 +1,7 @@
 // 걷기 시험: 샘플집마다 벽·가구(예시 가구 포함)를 뚫지 않는지, 방마다(발코니·실외기실·창고 빼고) 걸어갈 수 있는지 실제 화면 코드로 확인해요.
 //   THREE_DIR=<three@0.147.0 폴더> node tools/test-walk.js [샘플 이름 ...]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const all = ['goyang-55a', 'goyang-55b', 'goyang-55c', 'seongnam-55a', 'seongnam-55b', 'seongnam-55c', 'seongnam-55d', 'seongnam-55e', 'seongnam-55f'], list = process.argv.length > 2 ? process.argv.slice(2) : all, T3 = process.env.THREE_DIR;
+const all = ['goyang-55a', 'goyang-55b', 'goyang-55c', 'seongnam-55a', 'seongnam-55b', 'seongnam-55c', 'seongnam-55d', 'seongnam-55e', 'seongnam-55f', 'sample-84a'], list = process.argv.length > 2 ? process.argv.slice(2) : all, T3 = process.env.THREE_DIR;
 const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': /html$/.test(f) ? 'text/html' : /js$/.test(f) ? 'text/javascript' : /css$/.test(f) ? 'text/css' : 'application/octet-stream' }); s.end(d); }); });
 let fail = 0; const ok = (n, c, m = '') => { console.log((c ? 'OK   ' : 'FAIL ') + n + ' ' + m); if (!c) fail++; };
 const HOOK = `window.dollVisible = () => dollG.visible; window.rooms = rooms; window.__w = {

@@ -383,3 +383,26 @@ h2{font-size:26px;margin-bottom:28px;text-wrap:balance}
 .final-cta .btn.big{width:auto;min-width:300px}
 }
 .faq-list summary,.cxn,.checklist li{word-break:keep-all}
+/* 메인 그림(84형)의 소파 자리와 맛보기 버튼 */
+.pin{left:65.5%;top:66%}
+.tag.t1{left:65.5%;bottom:53%}
+.taste{max-width:640px;margin:26px auto 0;text-align:center}
+.say{position:relative;display:inline-block;margin:0 0 14px;padding:9px 18px;border-radius:12px;background:#fff;color:#2b2118;font-size:16px;font-weight:700;box-shadow:0 3px 14px rgb(80 48 16/.1)}
+.say::after{content:"";position:absolute;left:50%;bottom:-6px;width:13px;height:13px;margin-left:-6px;background:#fff;transform:rotate(45deg)}
+.taste .go{display:flex;align-items:center;justify-content:center;gap:10px;min-height:62px;border-radius:16px;background:#2f6b4f;color:#fff;font-size:19px;font-weight:800;text-decoration:none;box-shadow:0 8px 20px rgb(47 107 79/.28)}
+.taste .go:hover{filter:brightness(1.08)}
+.taste .go svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.taste .more{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--mute);font-size:15px;font-weight:700;text-decoration:none}
+@media(max-width:820px){
+.tag.t1{left:65.5%;bottom:51%}
+.pin{--pin:36px}
+.taste{margin-top:8px;padding-inline:14px}
+}
+@media(max-height:500px) and (min-width:560px){
+.hero,body.season-on .hero{align-items:start}
+.say{display:none}
+.taste{margin-top:6px;padding:0}
+.taste .go{min-height:48px;font-size:16px}
+.taste .more{margin-top:0}
+}
+@media(min-width:600px) and (max-width:820px){.pin{--pin:76px}}
