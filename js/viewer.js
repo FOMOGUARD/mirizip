@@ -235,13 +235,13 @@ const RL = { rlGrade: { value: 0 }, rlReal: { value: 0 }, rlIbl: { value: 1 }, r
 const LEAF_LIGHT = `float lfK = 1.;
   if (rlLeaf.w > 0. && rlK.x > 0.) { vec2 q = vRl.xz - rlLeaf.xy * (vRl.y / rlLeaf.z); vec3 ln = inverseTransformDirection(normal, viewMatrix); float ls = 1. - abs(ln.y), lb = texture2D(rlMap, (vRl.xz + ln.xz * .15 - rlMin) * rlInv).b, lf = lfN(mat2(.8, .6, -.6, .8) * q * vec2(2.2, 4.6)) * .6 + lfN(mat2(.5, -.87, .87, .5) * q * vec2(6., 11.)) * .4, gu = abs(fract(dot(q, normalize(vec2(-rlLeaf.y, rlLeaf.x))) / .58) - .5) * .58, gv = abs(fract(q.y / .74 + .3) - .5) * .74, pane = smoothstep(.012, .05, gu) * smoothstep(.01, .055, gv); lfK = mix(1., smoothstep(.33, .55, lf) * mix(.25, 1., pane), rlLeaf.w * (1. - lb * ls) * (1. - step(${(H - .03).toFixed(3)}, vRl.y / rlK.w))); }
 ` + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, geometry, directLight );', 'getDirectionalLightInfo( directionalLight, geometry, directLight ); if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= lfK;');
-THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return 'rl' + (this.userData.cloth ? 'c' : '') + (this.userData.glow ? 'g' : '') + (this.userData.stucco ? 's' : ''); };   // 천·전등갓은 셰이더가 조금 달라요
+THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return 'rl' + (this.userData.cloth ? 'c' : '') + (this.userData.glow ? 'g' : '') + (this.userData.stucco ? 's' : '') + (this.userData.noleaf ? 'n' : ''); };   // 천·전등갓은 셰이더가 조금 달라요
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
   Object.assign(sh.uniforms, RL);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain, rlIbl, rlCove, rlGrade; uniform vec3 rlTint, rlTile; uniform vec4 rlLeaf; uniform sampler2D rlObj; uniform float rlObjK; float lfN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
     .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.stucco ? '\n  { vec2 sp = abs(vRl.y) > 0. ? vec2(vRl.x + vRl.y * .37, vRl.z + vRl.y * .93) : vRl.xz; diffuseColor.rgb *= .955 + .05 * lfN(sp * 95.) + .04 * lfN(sp * 38.) + .03 * lfN(sp * 3.1); }\n' : '') + (this.userData.floor ? '\n#ifdef USE_MAP\n  diffuseColor.rgb *= mix(vec3(1.), rlTile / max(diffuse, vec3(.02)), smoothstep(.994, .976, diffuseColor.a) * step(.9, diffuseColor.a));\n#endif\n' : '') + (this.userData.floor && !this.userData.own ? FLOOR_MAP : ''))
-    .replace('#include <lights_fragment_begin>', LEAF_LIGHT)
+    .replace('#include <lights_fragment_begin>', this.userData.noleaf ? '#include <lights_fragment_begin>' : LEAF_LIGHT)
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
     .replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\n  if (rlGrade > 0.) { vec3 gc = max(gl_FragColor.rgb, 0.); float gl = dot(gc, vec3(.2126, .7152, .0722)); gc = max(mix(vec3(gl), gc, 1.1), 0.) * vec3(1.025, .98, .93); gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(gc, vec3(1.19)), rlGrade); }   // 아늑한 집: 조금 더 진하고 따뜻하게')
@@ -255,6 +255,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     if (rlCove > 0.) { vec3 ow = mix(vec3(1.), vec3(.72, .785, .925) * (.9 + .16 * smoothstep(.2, 2.3, y)), L.b * side); reflectedLight.directDiffuse *= ow; reflectedLight.indirectDiffuse *= ow; }   // 바깥벽은 회베이지
     reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .5);
     if (rlK.w < 1. && y > ${(H - .02).toFixed(3)}) reflectedLight.directDiffuse *= 1. - .9 * side;   // 낮춘 벽보다 키 큰 가구(냉장고·책장)의 옆면에 햇빛 경계가 줄처럼 생기지 않게
+    if (rlK.w >= 1.) reflectedLight.directDiffuse *= 1. - side * smoothstep(${(H - .09).toFixed(3)}, ${(H - .04).toFixed(3)}, vRl.y);   // 걸을 때 벽 맨 위에 햇빛이 톱니처럼 새지 않게
     reflectedLight.directDiffuse *= 1. - .68 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .76, .55) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
     vec4 rlo = rlObjK > 0. ? texture2D(rlObj, (vRl.xz + rn.xz * .15 - rlMin) * rlInv) : vec4(0.); float room = rlObjK > 0. ? clamp(.22 + 2.3 * L.g, 0., 1.5) : 1.;   // 방마다 다른 밝기와 빛 색
@@ -373,10 +374,10 @@ if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiplyScalar(.97); }
 const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 // 미니어처 벽: 윗면은 회베이지, 안팎 면은 벽지 결이 있는 미색. 창은 은회색 금속 틀과 옅은 통유리
 const SHELL = { side: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94, envMapIntensity: .35 }), out: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x958c87).convertSRGBToLinear(), roughness: .95, envMapIntensity: .35 }), top: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x959193).convertSRGBToLinear(), roughness: .95, envMapIntensity: .3 }),
-  post: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x72706b).convertSRGBToLinear(), roughness: .42, metalness: .55, envMapIntensity: 1.1 }), rail: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb3b1ad).convertSRGBToLinear(), roughness: .3, metalness: .5, envMapIntensity: 1.3 }),
+  post: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x68696a).convertSRGBToLinear(), roughness: .42, metalness: .55, envMapIntensity: 1.1 }), rail: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc2c3c4).convertSRGBToLinear(), roughness: .3, metalness: .5, envMapIntensity: 1.3 }),
   glass: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd8ddd2).convertSRGBToLinear(), transparent: true, opacity: .16, roughness: .05, metalness: .1, envMap: skyEnv, envMapIntensity: .9, depthWrite: false }) };
 SHELL.slab = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb9a48d).convertSRGBToLinear(), roughness: .8, envMapIntensity: .3 }); SHELL.slab.userData.stucco = true;
-SHELL.out.userData.stucco = SHELL.top.userData.stucco = true;
+SHELL.out.userData.stucco = SHELL.top.userData.stucco = true; SHELL.post.userData.noleaf = SHELL.rail.userData.noleaf = true;   // 창틀에는 나뭇잎 그늘이 얼룩처럼 보여서 빼요
 const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
 
 // ---------- 바닥: 평면도 색을 보고 나무 마루·타일로 다시 그려요 (글씨와 점선은 지워져요) ----------
@@ -637,7 +638,7 @@ floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const topFloorMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .34, clearcoat: .28, clearcoatRoughness: .5, envMapIntensity: .55, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), TOP_DOLL = new THREE.Color(.8, .755, .69), TOP_WARM = new THREE.Color(1, .765, .64);
 topFloorMat.userData.floor = topFloorMat.userData.own = true; topFloorMat.customProgramCacheKey = () => 'own-floor';
 const topFloor = new THREE.Mesh(floor.geometry, topFloorMat); topFloor.position.z = .002; topFloor.receiveShadow = true; topFloor.visible = false; floor.add(topFloor);
-topFloor.onBeforeRender = () => { topFloorMat.roughness = floorMat.roughness; topFloorMat.clearcoat = floorMat.clearcoat; if (floorMat.color.getHex() === DOLL_FLOOR) topFloorMat.color.copy(cozy() ? TOP_WARM : TOP_DOLL); else topFloorMat.color.set(cozy() ? 0xfff0de : 0xffffff); };
+topFloor.onBeforeRender = () => { topFloorMat.roughness = floorMat.roughness; topFloorMat.clearcoat = floorMat.clearcoat; if (floorMat.color.getHex() === DOLL_FLOOR) topFloorMat.color.copy(cozy() ? TOP_WARM : TOP_DOLL); else topFloorMat.color.set(cozy() ? 0xf0cfac : 0xffffff); };
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0xe9dfd0 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -.19;   // 받침판 윗면과 겹치면 주변이 깜빡여요(z-파이팅)
 ground.receiveShadow = true; scene.add(ground);
@@ -1186,7 +1187,7 @@ wetRooms.forEach((room0, ri) => {
 wetTiles();
 
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
-ceil.rotation.x = Math.PI / 2; ceil.position.y = H; ceil.visible = false; scene.add(ceil);
+ceil.rotation.x = Math.PI / 2; ceil.position.y = H - .006; ceil.visible = false; scene.add(ceil);
 // 1인칭일 때 실내가 어둡지 않게 천장 조명
 const lamp = new THREE.PointLight(0xfff3e0, 0, 8, 2); scene.add(lamp);
 
@@ -1854,7 +1855,7 @@ const FTYPES = {
   tvset: { cat: 1, n: 'TV (스탠드)', m: 'tvset', w: 145, d: 30, h: 95, c: 0x222326 }, rug: { cat: 1, n: '러그·카펫', m: 'rug', w: 200, d: 140, h: 1, c: 0xd9cfc0 },
   recliner: { cat: 1, n: '안마의자', m: 'recliner', w: 80, d: 140, h: 115, c: 0x8c7763, k: 1 }, piano: { cat: 1, n: '피아노', m: 'piano', w: 150, d: 60, h: 120, c: 0x1f1d1b, k: 1 },
   lamp: { cat: 1, n: '스탠드 조명', m: 'lamp', w: 40, d: 40, h: 160, c: 0xf3efe6 },
-  lamparc: { cat: 1, n: '아치 장스탠드', m: 'lamp', v: 'arc', w: 80, d: 32, h: 170, c: 0xc79a55 }, lamppaper: { cat: 0, n: '한지 조명', m: 'lamp', v: 'paper', w: 34, d: 34, h: 110, c: 0xfff6e6 }, lamppleat: { cat: 0, n: '주름갓 스탠드', m: 'lamp', v: 'pleat', w: 28, d: 28, h: 44, c: 0xeee6d9 }, lampglobe: { cat: 1, n: '유리볼 조명', m: 'lamp', v: 'globe', w: 24, d: 24, h: 36, c: 0xfffaf2 }, lampmush: { cat: 0, n: '버섯 스탠드', m: 'lamp', v: 'mush', w: 30, d: 30, h: 38, c: 0xc79a55 },
+  lamparc: { cat: 1, n: '아치 장스탠드', m: 'lamp', v: 'arc', w: 80, d: 32, h: 170, c: 0xb08f5c }, lamppaper: { cat: 0, n: '한지 조명', m: 'lamp', v: 'paper', w: 34, d: 34, h: 110, c: 0xfff6e6 }, lamppleat: { cat: 0, n: '주름갓 스탠드', m: 'lamp', v: 'pleat', w: 28, d: 28, h: 44, c: 0xeee6d9 }, lampglobe: { cat: 1, n: '유리볼 조명', m: 'lamp', v: 'globe', w: 24, d: 24, h: 36, c: 0xfffaf2 }, lampmush: { cat: 0, n: '버섯 스탠드', m: 'lamp', v: 'mush', w: 30, d: 30, h: 38, c: 0xb08f5c },
   lamprabbit: { cat: 7, n: '토끼 무드등', m: 'lamp', v: 'rabbit', w: 22, d: 20, h: 38, c: 0xfff4e6 }, lampdesk: { cat: 4, n: '책상 스탠드', m: 'lamp', v: 'desk', w: 34, d: 18, h: 46, c: 0xd9d6cf }, lamplantern: { cat: 1, n: '랜턴 조명', m: 'lamp', v: 'lantern', w: 17, d: 17, h: 30, c: 0x9aa68c }, plant: { cat: 1, n: '화분', m: 'plant', w: 45, d: 45, h: 120, c: 0x5f8a58 },
   art: { cat: 1, n: '액자·벽그림', m: 'art', w: 80, d: 6, h: 110, c: 0xe8e0d0 }, artleaf: { cat: 1, n: '식물 그림 액자', m: 'art', a: 'leaf', w: 50, d: 4, h: 70, c: 0xe8e0d0 }, arthill: { cat: 1, n: '풍경 액자 (가로)', m: 'art', a: 'hill', w: 100, d: 4, h: 65, c: 0xe8e0d0 },
   artline: { cat: 1, n: '선 그림 액자 (검은 틀)', m: 'art', a: 'line', w: 50, d: 4, h: 70, c: 0xe8e0d0 }, artset: { cat: 1, n: '액자 3개 세트', m: 'art', a: 'set', w: 150, d: 4, h: 62, c: 0xe8e0d0 }, artcanvas: { cat: 1, n: '캔버스 그림 (질감)', m: 'art', a: 'canvas', w: 80, d: 5, h: 80, c: 0xe8e0d0 },
@@ -3034,12 +3035,12 @@ function bakeIn(fr) {
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.98, .86, .735), LEAF_COZY = new THREE.Color().setRGB(.77, .675, .595);
 [M.wall, SHELL.side].forEach(m => { m.shadowSide = THREE.DoubleSide; });   // 방구석 이음새로 햇빛이 실처럼 새지 않게
-const WALL_COZY = new THREE.Color().setRGB(.605, .552, .53), WALL_ROOM = new THREE.Color().setRGB(.86, .8, .76), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
+const WALL_COZY = new THREE.Color().setRGB(.605, .552, .53), WALL_ROOM = new THREE.Color().setRGB(.94, .88, .85), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
 const cozy = () => MOOD === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
-  lightG.visible = on; RL.rlGrade.value = on && cozy() ? (mini ? 1 : .5) : 0; RL.rlCove.value = on && cozy() ? (mini ? 1 : .6) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .26 : .45) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
+  lightG.visible = on; RL.rlGrade.value = on && cozy() ? (mini ? 1 : .8) : 0; RL.rlCove.value = on && cozy() ? (mini ? 1 : .6) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .26 : .45) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
   M.wall.color.copy(cozy() ? mini ? WALL_COZY : WALL_ROOM : WALL_WARM); SHELL.side.color.copy(M.wall.color); RL.rlTile.value.set(...(mini ? cozy() ? [1.1, 1, .89] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .76, .53] : [1, .66, .34])); M.leaf.color.copy(cozy() ? LEAF_COZY : LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H + .004; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
     if (cozy()) { RL.rlK.value.set(.22, 2.05, 1, MINI_H); sun.color.set(0xffcb98); sun.intensity = 4.4; sun2.intensity = 0; hemi.intensity = .48; renderer.toneMappingExposure = .91; } else renderer.toneMappingExposure = 1.02;

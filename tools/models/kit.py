@@ -512,7 +512,7 @@ def pump(x, y, z, r, h, col, label=0xf4ecdc, top=0x2f2d2a):
     lathe([(r * .46, 0), (r * .46, .016), (.005, .02), (.005, .045)], x, y, z + h, 'matte', top, 10); tube([(x, y + .008, z + h + .048), (x, y - .038, z + h + .046), (x, y - .043, z + h + .036)], .0055, 'matte', top, 6)
 def dish(x, y, z, r, col, h=.016): lathe([(r * .6, 0), (r * .66, .003), (r * .95, h * .85), (r, h), (r * .94, h), (r * .62, .006), (.004, .005)], x, y, z, 'gloss', col, 28)
 def stem(x, y, z, r, h, cr, col, role='gloss'): lathe([(r * .3, 0), (r * .32, .01), (r * .3, h), (r * .1, h + .01)], x, y, z, role, col, 10)
-def apple(x, y, z, r=.036, c=0xa4bd55): ball(r, x, y, z + r * .9, 'gloss', c, 2, (1, 1, .9)); tube([(x, y, z + r * 1.65), (x + .004, y, z + r * 2.05)], .002, 'matte', 0x6b5138, 4)
+def apple(x, y, z, r=.036, c=0xa4bd55): ball(r, x, y, z + r * .9, 'gloss', c, 3, (1, 1, .9)); tube([(x, y, z + r * 1.65), (x + .004, y, z + r * 2.05)], .002, 'matte', 0x6b5138, 4)
 def bouquet(x, y, z, h, vr, vh, n, vc, fc, seed, br=.04, spread=.15, green=True): hydrangea(x, y, z, h, vr, vh, max(6, n * 2 // 3), spread, br * 1.45, seed, fc, False, vc)
 def twigs(x, y, z, h, vr, vh, n, vc, lc, seed, L=.045, W=.013):   # 유칼립투스 가지
     rnd = random.Random(seed); lathe([(vr * .7, 0), (vr * .9, .008), (vr, vh * .4), (vr * .7, vh * .82), (vr * .34, vh * .95), (vr * .4, vh), (vr * .28, vh * .97)], x, y, z, 'matte', vc, 20); sp = []
@@ -711,7 +711,7 @@ def m_rattan(w, d, h):   # 둥근 팔걸이 의자: 휜 나무 테가 등과 팔
     for a in (-1, 1): f = top[0 if a > 0 else -1]; tube([(a * (rx * .86), -ry * .8, 0), (a * rx * .84, -ry * .68, sh), (f[0], f[1], f[2])], .0145, 'Dwood', c, 9, .0165, 4); tube([(a * rx * .66, ry * .98, 0), (a * rx * .6, ry * .72, sh), (a * rx * .62, ry * .8, .5)], .0165, 'Dwood', c, 9, .013, 4)
     tube(top, .0185, 'Dwood', c, 10, smooth=1); tube(low + [low[0]], .0125, 'Dwood', c, 8, smooth=1)
     for k in range(3, N - 2): bar(low[k], [top[k][0] * .995, top[k][1] * .995, top[k][2]], .0062, 'Dwood', 0xc99a66, 6)
-    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xf1e7d6, rx=1.16, stripe=0xe9ddc6, seed=5)
+    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xe6d6bf, rx=1.16, stripe=0xcdb798, seed=5)
 def m_ottoman(w, d, h): leg4(w, d, .12, .08, .017, .012, 'Dwood', OAK, .01); soft(w, d, h - .1, 0, 0, .1, 'Tfab', c=.02, r=.07, n=(10, 10, 6)); ring(min(w, d) * .43, .006, 0, 0, h * .56, role='Tfab', n=28) if abs(w - d) < .02 else None
 def m_beanbag(w, d, h):
     N, M2 = 20, 12; vs, fs = [], []
