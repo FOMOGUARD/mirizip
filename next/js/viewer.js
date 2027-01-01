@@ -1173,7 +1173,7 @@ function loadPerson() {   // 3인칭을 처음 켤 때 받아요. 못 받으면 
 // ---------- 누구의 시선으로 볼까요: 사람 · 댕댕이 · 고앵이 ----------
 // eye: 1인칭 눈높이(m), r: 몸 반지름(mm, 벽에 닿는 거리), top: 서 있는 높이(m)·fr: 가구 사이를 지나는 반너비(mm) — 이보다 높고 넓게 빈 가구 밑은 지나가요, look: 3인칭에서 바라볼 높이, cam: 3인칭 카메라 거리, fov: 1인칭 시야각
 const WHO = {
-  person: { eye: 1.58, r: 230, look: .8, cam: 4.08, fov: 75, walk: 1.4, run: 2.6, hint: '' },
+  person: { eye: 1.58, r: 230, top: 1.5, look: .8, cam: 4.08, fov: 75, walk: 1.4, run: 2.6, hint: '' },
   dog: { eye: .32, r: 150, top: .37, fr: 110, look: .26, cam: 2.2, fov: 95, walk: 1.6, run: 3.2, hint: '댕댕이 눈높이 32cm (푸들·말티즈 같은 소형견)' },
   cat: { eye: .27, r: 120, top: .36, fr: 90, look: .18, cam: 1.6, fov: 100, walk: 1.2, run: 3, hint: '고앵이 눈높이 27cm' }
 };
@@ -1216,28 +1216,33 @@ const solidRects = () => walls.concat(...fixtures.map(f => f.parts && f.parts.le
 let COL = solidRects();
 // 몸이 부딪히는 가구: 놓은 가구, 아직 안 놓았으면 화면에 보이는 예시 가구. 러그·매트와 벽에 건 액자는 지나가요
 const bulky = f => f.h >= 5 && !f.lift && !['rug', 'art'].includes((FTYPES[f.type] || {}).m);
-function solidFurn() { return (!dollReady ? [] : own() || !dollG.visible ? furn : stagePut.concat(furn)).filter(bulky); }
 function nearRect(r, X, Y, R) { const dx = Math.max(r[0] - X, 0, X - r[2]), dy = Math.max(r[1] - Y, 0, Y - r[3]); return dx * dx + dy * dy < R * R; }
-function hitsFurn(X, Y, R, list = solidFurn()) {   // 돌려 놓은 가구도 실제 모양대로 (가구 기준 좌표로 바꿔서 재요)
+function hitsFurn(X, Y, R, list) {   // 돌려 놓은 가구도 실제 모양대로 (가구 기준 좌표로 바꿔서 재요)
   return list.some(f => { const t = -f.ang * Math.PI / 180, dx = X - f.x, dy = Y - f.y, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t); return partsOf(f).some(q => nearRect(q, a, b, R)); });
 }
 // 반려동물: 화면에 그려진 가구 모양 그대로, 바닥에서 키 높이까지 막힌 곳만 부딪혀요. 식탁·책상·의자 밑은 다리만 피하면 지나가요
 function petFurn() { return (!dollReady ? [] : own() || !dollG.visible ? furn : stageAll.items.concat(furn)).filter(bulky); }
 const lowMaps = new Map(), LC = 20;   // 2cm 칸
-function lowMap(f) {
-  const key = [f.type, f.w, f.d, f.h, who.top, !!KIT].join(); if (lowMaps.has(key)) return lowMaps.get(key);
+// 바닥에서 top(m)까지 가구가 차지하는 바닥 칸 (한 칸 LC mm, 둘레 여유 pad mm)
+function lowHit(f, top, pad, LC) {
   const g = f.g || stageG.get(f); if (!g) return null;
-  const pad = who.fr + 3 * LC, x0 = -f.w * 5 - pad, y0 = -f.d * 5 - pad, W = Math.ceil(-2 * x0 / LC), D = Math.ceil(-2 * y0 / LC), hit = new Uint8Array(W * D), lo = .02, hi = who.top + .01;
+  const x0 = -f.w * 5 - pad, y0 = -f.d * 5 - pad, W = Math.ceil(-2 * x0 / LC), D = Math.ceil(-2 * y0 / LC), hit = new Uint8Array(W * D), lo = .02, hi = top + .01;
   const mark = (x, z) => { const i = Math.floor((x * 1000 - x0) / LC), j = Math.floor((z * 1000 - y0) / LC); if (i >= 0 && j >= 0 && i < W && j < D) hit[j * W + i] = 1; };
   const cut = (P, y, up) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], a = up ? p.y >= y : p.y <= y, b = up ? q.y >= y : q.y <= y; if (a) o.push(p); if (a !== b) o.push(p.clone().lerp(q, (y - p.y) / (q.y - p.y))); }); return o; };
   g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), m4 = new THREE.Matrix4();
   g.traverse(m => { if (!m.isMesh || m.userData.deco || m.material.isMeshBasicMaterial) return;   // 가짜 그림자와 위 소품은 빼요
     m4.multiplyMatrices(inv, m.matrixWorld); const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count, V = []; for (let i = 0; i < p.count; i++) V.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m4));
     for (let t = 0; t < n; t += 3) { let T = [0, 1, 2].map(k => V[ix ? ix.getX(t + k) : t + k]); if (T.every(v => v.y > hi) || T.every(v => v.y < lo)) continue;
+      if (T.every(v => v.y <= hi && v.y >= lo) && Math.max(T[0].x, T[1].x, T[2].x) - Math.min(T[0].x, T[1].x, T[2].x) < LC / 1000 && Math.max(T[0].z, T[1].z, T[2].z) - Math.min(T[0].z, T[1].z, T[2].z) < LC / 1000) { T.forEach(v => mark(v.x, v.z)); continue; }   // 한 칸보다 작은 조각은 꼭짓점만
       T = cut(cut(T, lo, true), hi, false); if (!T.length) continue;
       T.forEach((a, i) => { const b = T[(i + 1) % T.length], k = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 1000 / (LC / 2)) || 1; for (let q = 0; q <= k; q++) mark(a.x + (b.x - a.x) * q / k, a.z + (b.z - a.z) * q / k); });
       const xs = T.map(v => v.x), zs = T.map(v => v.z), st = LC / 1000;   // 넓은 판은 안쪽도 채워요
       for (let x = Math.min(...xs) + st / 2; x < Math.max(...xs); x += st) for (let z = Math.min(...zs) + st / 2; z < Math.max(...zs); z += st) { const c = T.map((a, i) => { const b = T[(i + 1) % T.length]; return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x); }); if (c.every(v => v >= 0) || c.every(v => v <= 0)) mark(x, z); } } });
+  return { x0, y0, W, D, hit };
+}
+function lowMap(f) {
+  const key = [f.type, f.w, f.d, f.h, who.top, !!KIT].join(); if (lowMaps.has(key)) return lowMaps.get(key);
+  const o = lowHit(f, who.top, who.fr + 3 * LC, LC); if (!o) return null; const { x0, y0, W, D, hit } = o;
   // 몸 너비만큼 넓히고, 밖에서 걸어 들어갈 수 없는 속(장롱 안 등)은 모두 막아요
   const R = who.fr / LC, k = Math.ceil(R), wide = new Uint8Array(W * D);
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) if (hit[j * W + i]) for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) if (a * a + b * b <= R * R && i + a >= 0 && i + a < W && j + b >= 0 && j + b < D) wide[(j + b) * W + i + a] = 1;
@@ -1250,9 +1255,42 @@ function hitsLow(X, Y) {
     const t = -f.ang * Math.PI / 180, a = dx * Math.cos(t) - dy * Math.sin(t), b = dx * Math.sin(t) + dy * Math.cos(t), m = lowMap(f); if (!m) return partsOf(f).some(q => nearRect(q, a, b, who.fr));
     const i = Math.floor((a - m.x0) / LC), j = Math.floor((b - m.y0) / LC); return i >= 0 && j >= 0 && i < m.W && j < m.D && !m.open[j * m.W + i]; });
 }
-function free(x, z, withFurn = true) {
+// 사람: 화면에 보이는 가구 모양 그대로(바닥~1.5m), 가장 가까운 벽·가구까지의 거리(mm)를 재요. 좁은 통로 규칙은 js/walk.js
+const WALK = MirissokWalk, footMaps = new Map(), FC = 10, FPAD = 320;   // 1cm 칸
+const footKey = f => [f.type, f.w, f.d, f.h, !!KIT].join();
+function footMap(f) {
+  const key = footKey(f); if (footMaps.has(key)) return footMaps.get(key);
+  const o = lowHit(f, WHO.person.top, FPAD, FC); if (!o) return null; const { x0, y0, W, D, hit } = o;
+  // 밖에서 들어갈 수 없는 속(장롱 안, 침대 밑)은 채워요: 손가락만 한 틈(6cm)으로는 못 들어간다고 봐요
+  const fill = () => { const d = new Float32Array(W * D); for (let p = 0; p < d.length; p++) d[p] = hit[p] ? 0 : 1e6; const q2 = Math.SQRT2, put = (p, v) => { if (v < d[p]) d[p] = v; };
+    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const p = j * W + i; if (i) put(p, d[p - 1] + 1); if (j) { put(p, d[p - W] + 1); if (i) put(p, d[p - W - 1] + q2); if (i < W - 1) put(p, d[p - W + 1] + q2); } }
+    for (let j = D - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) { const p = j * W + i; if (i < W - 1) put(p, d[p + 1] + 1); if (j < D - 1) { put(p, d[p + W] + 1); if (i < W - 1) put(p, d[p + W + 1] + q2); if (i) put(p, d[p + W - 1] + q2); } }
+    return d; };
+  let d = fill(); const open = new Uint8Array(W * D), q = [0]; open[0] = 1;
+  while (q.length) { const p = q.pop(), i = p % W; for (const n of [i ? p - 1 : -1, i < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < W * D && !open[n] && d[n] * FC >= 30) { open[n] = 1; q.push(n); } }
+  for (let p = 0; p < W * D; p++) if (!open[p] && d[p] * FC >= 30) hit[p] = 1;
+  // 정확한 거리: 줄마다, 칸마다 가장 가까운 막힌 칸을 찾아요
+  const G = new Float32Array(W * D), out = new Float32Array(W * D), K = Math.ceil(FPAD / FC);
+  for (let i = 0; i < W; i++) { let v = 1e4; for (let j = 0; j < D; j++) { v = hit[j * W + i] ? 0 : v + 1; G[j * W + i] = v; } v = 1e4; for (let j = D - 1; j >= 0; j--) { v = hit[j * W + i] ? 0 : v + 1; if (v < G[j * W + i]) G[j * W + i] = v; } }
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { let m = G[j * W + i] ** 2; for (let k = 1; k <= K && k * k < m; k++) { if (i >= k) m = Math.min(m, k * k + G[j * W + i - k] ** 2); if (i + k < W) m = Math.min(m, k * k + G[j * W + i + k] ** 2); } out[j * W + i] = m ? Math.min(FPAD, Math.max(0, Math.sqrt(m) - .5) * FC) : 0; }
+  const res = { x0, y0, W, D, d: out }; footMaps.set(key, res); return res;
+}
+const rectD = (r, X, Y) => Math.hypot(Math.max(r[0] - X, 0, X - r[2]), Math.max(r[1] - Y, 0, Y - r[3]));
+function furnD(f, X, Y) {
+  const t = -f.ang * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), dx = X - f.x, dy = Y - f.y, a = dx * c - dy * s, b = dx * s + dy * c, far = Math.max(0, Math.hypot(Math.max(0, Math.abs(a) - f.w * 5), Math.max(0, Math.abs(b) - f.d * 5))); if (far > FPAD) return far;
+  const m = footMap(f); if (!m) return Math.min(...partsOf(f).map(q => rectD(q, a, b)));
+  const u = (a - m.x0) / FC - .5, v = (b - m.y0) / FC - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= m.W - 1 || j >= m.D - 1) return Math.max(far, FPAD - FC);
+  const p = j * m.W + i, x = u - i, y = v - j; return (m.d[p] * (1 - x) + m.d[p + 1] * x) * (1 - y) + (m.d[p + m.W] * (1 - x) + m.d[p + m.W + 1] * x) * y;
+}
+let nearC = [], nearF = [], nearAt = null;
+function gather(X, Y) { const R = 2200; nearAt = [X, Y]; nearC = COL.filter(r => rectD(r, X, Y) < R); nearF = petFurn().filter(f => Math.hypot(f.x - X, f.y - Y) - Math.hypot(f.w, f.d) * 5 < R); }   // 걷는 자리 둘레 것만 재요 (한 프레임에 한 번 새로 모아요)
+function wallD(X, Y) { let m = 2000; for (const r of nearC) { const d = rectD(r, X, Y); if (d < m) m = d; } return m; }
+function bodyD(X, Y) { let m = wallD(X, Y); for (const f of nearF) { if (Math.hypot(X - f.x, Y - f.y) - Math.hypot(f.w, f.d) * 5 - 100 > m) continue; const d = furnD(f, X, Y); if (d < m) m = d; } return m; }
+const byFurn = (X, Y) => nearF.some(f => furnD(f, X, Y) < 15);
+function free(x, z, withFurn = true, R = 0) {   // R: 사람이 서는 데 필요한 둘레 (없으면 옆으로 돌아선 몸)
   const X = x * 1000 + CX, Y = z * 1000 + CY;
-  return !COL.some(r => nearRect(r, X, Y, who.r)) && !(withFurn && (who === WHO.person ? hitsFurn(X, Y, who.r) : hitsLow(X, Y)));
+  if (who === WHO.person) { gather(X, Y); return (withFurn ? bodyD(X, Y) : wallD(X, Y)) >= (R || WALK.SIDE) - 2; }
+  return !COL.some(r => nearRect(r, X, Y, who.r)) && !(withFurn && hitsLow(X, Y));
 }
 
 // ---------- 조작 ----------
@@ -1495,6 +1533,7 @@ if (MOB.matches) try {
   }
 } catch (e) { }
 function setMode(m) {
+  if (m === 'ov') passShow(null);
   if (m !== mode) if (typeof mjT === 'function') mjT('view_mode', { mode: m });
   if (mode === 'ov' && m !== 'ov') ovPos = camera.position.clone();
   if (m === 'ov' && mode !== 'ov' && ovPos) { camera.position.copy(ovPos); camera.lookAt(orbit.target); }
@@ -1557,9 +1596,9 @@ if (params.get('low') === '1') setLow(true);
 // 가장 가까운 빈자리로. 되도록 벽 너머가 아닌 같은 방 안에서 찾아요
 function placeNear(x, z) {
   const X = x * 1000 + CX, Y = z * 1000 + CY, open = (nx, nz) => { for (let k = 1; k <= 20; k++) { const a = X + (nx - x) * 50 * k, b = Y + (nz - z) * 50 * k; if (isWall(a, b)) return false; } return true; };
-  for (const same of [true, false]) for (let a = 0; a < 40; a++) for (let k = 0; k < 16; k++) {
+  for (const R of who === WHO.person ? [who.r, 0] : [0]) for (const same of [true, false]) for (let a = 0; a < 40; a++) for (let k = 0; k < 16; k++) {
     const ang = k * Math.PI / 8, rr = a * .08, nx = x + Math.cos(ang) * rr, nz = z + Math.sin(ang) * rr;
-    if (free(nx, nz) && (!same || open(nx, nz))) { P.x = nx; P.z = nz; return true; }
+    if (free(nx, nz, true, R) && (!same || open(nx, nz))) { P.x = nx; P.z = nz; return true; }
   }
   return false;
 }
@@ -4487,6 +4526,25 @@ new ResizeObserver(() => {
   if (!touched && mode === 'ov') { fitOverview(); const cam = (params.get('cam') || '').split(',').map(Number); if (cam.length === 6 && cam.every(isFinite)) { camera.position.set(cam[0], cam[1], cam[2]); orbit.target.set(cam[3], cam[4], cam[5]); orbit.update(); touched = true; } }
 }).observe(view);
 
+// ---------- 좁은 통로 안내 (규칙은 js/walk.js) ----------
+const walkS = {}; let walkT = 0;
+// 좁은 곳에서는 천천히, 아주 좁으면 몸을 옆으로 돌려서(turn 0~1) 걸어요
+function paceNow(dt) {
+  const w = Math.min(walkS.here || 2000, walkS.path ? walkS.path.w : 2000), on = w < WALK.TURN ? 1 : 0; walkS.turn = (walkS.turn || 0) + (on - (walkS.turn || 0)) * Math.min(1, dt * (on ? 9 : 6)); if (!on && walkS.turn < .01) walkS.turn = 0;
+  const want = on ? .42 : w < WALK.EASY ? .72 : 1; walkS.pace = (walkS.pace || 1) + (want - (walkS.pace || 1)) * Math.min(1, dt * 8); return walkS.pace;
+}
+const PASS = { ok: ['#2f9e44', '편하게 지나가요', ''], snug: ['#f08c00', '살짝 불편해요', '조금 좁지만 그대로 지나가요'], side: ['#f08c00', '살짝 불편해요', '몸을 옆으로 돌려 지나가요'], no: ['#e03131', '지나가기 힘들어요', '가구를 조금 옮겨 보세요'] };
+let passEl = null, passG = null, passK = '';
+function passShow(g) {
+  if (mode === 'ov' || photoBusy) g = null; const k = g ? [g.lv, g.w / 10 | 0, g.a[0] | 0, g.a[1] | 0].join() : ''; if (k === passK) return; passK = k;
+  if (!passEl) { if (!g) return; passEl = document.createElement('div'); passEl.id = 'passTip'; passEl.className = 'passtip'; passEl.setAttribute('role', 'status'); view.appendChild(passEl);
+    passG = new THREE.Group(); const m = () => new THREE.MeshBasicMaterial({ transparent: true, opacity: .92, depthTest: false, depthWrite: false, toneMapped: false }); for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m()); o.renderOrder = 40; passG.add(o); } scene.add(passG); }
+  passEl.hidden = !g; passG.visible = !!g; if (!g) return;
+  const [c, t, sub] = PASS[g.lv], cm = Math.floor(g.w / 10 + .05); passEl.dataset.lv = g.lv; passEl.innerHTML = `<b><i></i>${t}</b><span>통로 폭 ${cm}cm${sub ? ' · ' + sub : ''}</span>`;
+  const ax = wx(g.a[0]), az = wz(g.a[1]), bx = wx(g.b[0]), bz = wz(g.b[1]), L = Math.hypot(bx - ax, bz - az) || .01; passG.position.set((ax + bx) / 2, .025, (az + bz) / 2); passG.rotation.y = -Math.atan2(bz - az, bx - ax);
+  passG.children.forEach((o, i) => { o.material.color.set(c).convertSRGBToLinear(); o.scale.set(i ? .025 : L, 1, i ? .2 : .045); o.position.x = i ? (i * 2 - 3) * (L / 2 - .0125) : 0; });
+}
+
 // ---------- 매 프레임 ----------
 const clock = new THREE.Clock();
 function step(dt) {
@@ -4504,9 +4562,14 @@ function step(dt) {
   if (!f && !s && Math.hypot(P.vx, P.vz) < .05) P.vx = P.vz = 0;
   // 가구를 사람 자리에 놓았거나 예시 가구 속에서 시작했으면 바로 옆 빈자리로 비켜서요
   let wf = true; if (!free(P.x, P.z)) wf = placeNear(P.x, P.z);   // 빈자리가 전혀 없을 때만 가구를 무시하고 빠져나와요
-  const dx = P.vx * dt, dz = P.vz * dt, x0 = P.x, z0 = P.z;
+  const man = who === WHO.person, x0 = P.x, z0 = P.z, pace = man && wf ? paceNow(dt) : 1, dx = P.vx * dt * pace, dz = P.vz * dt * pace;
+  if (man && wf) { const X = P.x * 1000 + CX, Y = P.z * 1000 + CY, now = performance.now() / 1000; walkT = Math.max(walkT + dt, now);
+    gather(X, Y); const cold = nearF.find(f => !footMaps.has(footKey(f))); if (cold) footMap(cold);   // 다가가기 전에 한 프레임에 하나씩 미리 재 둬요
+    const q = WALK.step(walkS, X, Y, dx * 1000, dz * 1000, dt, walkT, bodyD); P.x = wx(q.x); P.z = wz(q.y); if (q.x === X && q.y === Y && (f || s)) { P.vx *= .8; P.vz *= .8; }
+    passShow(WALK.watch(walkS, q.x, q.y, X, Y, walkT, bodyD, byFurn)); }
+  else { passShow(null);
   if (dx) { if (free(P.x + dx, P.z, wf)) P.x += dx; else P.vx = 0; }
-  if (dz) { if (free(P.x, P.z + dz, wf)) P.z += dz; else P.vz = 0; }
+  if (dz) { if (free(P.x, P.z + dz, wf)) P.z += dz; else P.vz = 0; } }
   const mx = P.x - x0, mz = P.z - z0, moved = Math.hypot(mx, mz);
   lamp.position.set(P.x, H - .15, P.z);
   if (mode === 'fp') { camera.position.set(P.x, who.eye, P.z); camera.rotation.order = 'YXZ'; camera.rotation.set(P.pitch, P.yaw, 0); }
@@ -4515,8 +4578,8 @@ function step(dt) {
     // 걷는 쪽으로 몸을 돌려요. 서 있을 때는 화면을 돌려도 그대로 서 있어요
     if (P.face == null) P.face = P.yaw;
     if (moved > dt * .15) { const to = Math.atan2(-mx, -mz), d = Math.atan2(Math.sin(to - P.face), Math.cos(to - P.face)); P.face += d * Math.min(1, dt * 10); }
-    av.position.set(P.x, pet && moved ? Math.abs(Math.sin(performance.now() * .012)) * .025 : 0, P.z); av.rotation.y = P.face;
-    if (!pet && person) { const ax = -Math.sin(P.face) * .3, az = -Math.cos(P.face) * .3; gait.tight = !free(P.x + ax, P.z + az); }   // 바로 앞이 막혔으면 보폭을 줄여 발이 가구에 파묻히지 않게
+    av.position.set(P.x, pet && moved ? Math.abs(Math.sin(performance.now() * .012)) * .025 : 0, P.z); av.rotation.y = P.face + (pet ? 0 : walkS.turn || 0) * Math.PI / 2;
+    if (!pet && person) { const ax = -Math.sin(P.face) * .3, az = -Math.cos(P.face) * .3; gait.side = walkS.turn || 0; gait.tight = !free(P.x + ax, P.z + az); }   // 바로 앞이 막혔으면 보폭을 줄여 발이 가구에 파묻히지 않게
     if (!pet && person) MirijipPerson.animate(person, gait, moved, dt, performance.now() / 1000);
     const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
     camera.position.set(lx - fx * hz, who.look + R3 * Math.sin(P.elev), lz - fz * hz); camera.lookAt(lx, who.look, lz);

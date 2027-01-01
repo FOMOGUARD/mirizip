@@ -654,3 +654,13 @@ body .view:has(.joy:not([hidden])) .meas{bottom:12px;left:calc(124px + env(safe-
 .selon .vtoast{bottom:calc(var(--fbar,0px) + 16px)}
 .selon .joy{bottom:calc(var(--fbar,0px) + 16px)}
 }
+/* 좁은 통로 안내: 걸어서 지날 때 폭과 편한 정도를 위쪽에 잠깐 보여줘요 */
+.passtip{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:8px 16px 9px;border-radius:14px;background:rgb(20 24 32/.9);color:#fff;text-align:center;word-break:keep-all;line-height:1.4;pointer-events:none}
+.passtip[hidden]{display:none}
+.passtip b{display:block;font-size:16px}
+.passtip i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#51cf66}
+.passtip[data-lv=snug] i,.passtip[data-lv=side] i{background:#ffa94d}
+.passtip[data-lv=no] i{background:#ff6b6b}
+.passtip span{font-size:13px;color:#d5dae2}
+.view:has(.passtip:not([hidden])) .mhint{display:none}
+@media(max-width:760px),(max-height:500px){.passtip{top:calc(66px + env(safe-area-inset-top,0px))}}
