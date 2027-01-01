@@ -1317,7 +1317,8 @@ new MutationObserver(menuDot).observe(vMenu, { attributes: true, subtree: true, 
 const MOB = matchMedia('(max-width:760px),(max-height:500px)'), LAND = matchMedia('(max-height:500px) and (min-width:560px)'), sheet = $('sheet'), grip = $('grip'), sBody = $('sBody');
 // 휴대폰: 기능을 탭 3개(가구 놓기·면적·치수·저장·보내기)로 나눠요. 탭은 시트가 닫혀 있어도 보여서 바로 눌러 열어요
 let sTab = 'furn';
-function sheetTab(t) { sTab = t; sheet.dataset.tab = t; sheet.querySelectorAll('.stabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); sBody.scrollTop = 0; }
+let fTray = null;   // 휴대폰 가구 놓기: 그림 줄·전체 목록·고른 가구 막대 (js/furn-tray.js)
+function sheetTab(t) { sTab = t; sheet.dataset.tab = t; sheet.querySelectorAll('.stabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); sBody.scrollTop = 0; if (fTray) fTray.state(); }
 sheetTab('furn'); if (MOB.matches) $('roomsBox').open = true;   // 휴대폰: 면적 탭에서 실별 표를 바로 보여줘요
 $('sTabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1328,7 +1329,7 @@ $('sTabs').addEventListener('click', e => {
 function sheetSet(open) {
   sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open); grip.setAttribute('aria-label', open ? '3D 크게 보기' : '메뉴 펼치기');
   $('gripTxt').textContent = open ? '▼ 3D 크게 보기' : ''; if (!open) sBody.scrollTop = 0;
-  viewShift();
+  if (fTray) fTray.state(); viewShift();
 }
 // 휴대폰 세로: 시트가 3D 아래쪽을 덮는 만큼 그림을 위로 옮겨, 집이 보이는 위쪽 가운데에 오게 해요.
 // 3D 크기는 그대로라 가구를 끄는 중에 시트가 접혀도 가구가 손가락 밑에서 튀지 않아요
@@ -1347,6 +1348,14 @@ function focusAt(x, y) {
   cardDx = -Math.round(mv); viewShift();
 }
 function cardRight() { const c = [...view.querySelectorAll('.chkcard')].find(c => !c.hidden); return c ? c.offsetLeft + c.offsetWidth : 0; }
+// 가구 그림 줄이 열려 있으면, 남은 곳에 집 전체가 들어오게 조금 작게 그려요. 시점은 그대로라 닫으면 보던 모습으로 돌아와요
+function trayShift(w, h) {
+  const T = 62, avail = h - Math.max(0, fTray.low() - (view.parentElement.clientHeight - h)) - T; if (avail < 60) return true;
+  camera.clearViewOffset(); camera.updateMatrixWorld(); let y0 = Infinity, y1 = -Infinity, v = new THREE.Vector3();
+  for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, doll ? H * wallG.scale.y : H]) { v.set(x * FW / 2, y, z * FD / 2).project(camera); const Y = v.z < 1 ? (1 - v.y) / 2 * h : NaN; y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+  const whole = y1 - y0 <= h * 1.05 && y0 > -h * .3 && y1 < h * 1.3, k = whole ? Math.max(1, Math.min(2.2, (y1 - y0 + 12) / avail)) : 1, c = whole ? (y0 + y1) / 2 : h / 2, m = T + avail / 2;
+  camera.setViewOffset(w, h, (w - w * k) / 2, c - m * k, w * k, h * k); return true;
+}
 let cardH = 0, cardRoom = false;   // 확인 카드(js/check.js)가 아래쪽을 덮는 높이
 function viewShift() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -1354,20 +1363,23 @@ function viewShift() {
     // 가로 화면: 오른쪽 서랍이 덮으면 왼쪽으로, 왼쪽 고치기 카드가 덮으면 오른쪽으로 옮겨 그려요. PC는 고치는 곳이 카드 밑에 숨을 때만 옮겨요
     const card = [...view.querySelectorAll('.chkcard')].find(c => !c.hidden), cut = LAND.matches && sheet.classList.contains('open') ? sheet.offsetWidth - $('sTabs').offsetWidth : 0;
     const dx = Math.round(cut ? cut / 2 : card ? (cardRoom || (LAND.matches && !cardDx) ? -(card.offsetLeft + card.offsetWidth) / 2 : cardDx) : 0);
-    if (dx) camera.setViewOffset(w, h, dx, 0, w, h); else camera.clearViewOffset(); return;
+    const up = fTray && LAND.matches && !dx ? Math.round(fTray.panel() / 2) : 0;   // 가로 화면에서 색·크기를 고르는 동안
+    if (dx || up) camera.setViewOffset(w, h, dx, up, w, h); else camera.clearViewOffset(); return;
   }
+  if (fTray && !cardH && mode === 'ov' && fTray.low() && trayShift(w, h)) return;
+  if (fTray && !cardH && fTray.panel()) { camera.setViewOffset(w, h, 0, Math.round((fTray.panel() - (view.parentElement.clientHeight - h)) / 2), w, h); return; }   // 색·크기를 고르는 동안
   const dy = MOB.matches && !LAND.matches && cardH ? Math.round(cardRoom ? cardH - h / 2 - 10 : cardH / 2) : MOB.matches && !LAND.matches && sheet.classList.contains('open') ? Math.round((sheet.offsetHeight - (view.parentElement.clientHeight - h)) / 2) : 0;
   if (dy > 0) camera.setViewOffset(w, h, 0, dy, w, h); else camera.clearViewOffset();
 }
 function sheetClose() { if (MOB.matches) sheetSet(false); }
 let gripD = null;
-grip.addEventListener('pointerdown', e => { if (!MOB.matches || LAND.matches) return; gripD = { y: e.clientY, t: performance.now(), open: sheet.classList.contains('open'), h: sheet.offsetHeight, peek: view.parentElement.clientHeight - view.clientHeight, moved: false }; grip.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
+grip.addEventListener('pointerdown', e => { if (!MOB.matches || LAND.matches) return; if (fTray && fTray.gripStart(e)) return grip.setPointerCapture(e.pointerId); gripD = { y: e.clientY, t: performance.now(), open: sheet.classList.contains('open'), h: sheet.offsetHeight, peek: view.parentElement.clientHeight - view.clientHeight, moved: false }; grip.setPointerCapture(e.pointerId); sheet.classList.add('drag'); });
 grip.addEventListener('pointermove', e => {
-  if (!gripD) return; const dy = e.clientY - gripD.y; if (Math.abs(dy) > 6) gripD.moved = true;
+  if (fTray && fTray.gripMove(e)) return; if (!gripD) return; const dy = e.clientY - gripD.y; if (Math.abs(dy) > 6) gripD.moved = true;
   const closedY = gripD.h - gripD.peek, y = Math.max(0, Math.min(closedY, (gripD.open ? 0 : closedY) + dy)); sheet.style.transform = `translateY(${y}px)`;
 });
 const gripEnd = e => {
-  if (!gripD) return; const d = gripD; gripD = null; sheet.classList.remove('drag'); sheet.style.transform = '';
+  if (fTray && fTray.gripEnd(e)) return; if (!gripD) return; const d = gripD; gripD = null; sheet.classList.remove('drag'); sheet.style.transform = '';
   const dy = e.clientY - d.y, v = dy / Math.max(1, performance.now() - d.t);
   if (!d.moved) sheetSet(!d.open); else sheetSet(v < -.3 || (v <= .3 && (d.open ? dy < d.h * .3 : -dy > d.h * .25)));
 };
@@ -2246,7 +2258,7 @@ function refreshF() {
   });
   $('fClear').textContent = own() || !bare ? '🗑 가구 전체 없애기' : '🛋 예시 가구 다시 놓기';
   $('fBack').hidden = own() || !bare || !cleared().length; furnBar();
-  const sel = $('fSel'); sel.hidden = !selF;
+  const sel = $('fSel'); sel.hidden = !selF; if (fTray) fTray.sync();
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
@@ -2307,16 +2319,45 @@ function hitsWallStrict(f) {
 }
 // 크기 입력 확인: 조용히 무시하지 않고 무엇이 잘못됐는지 알려줘요
 function fErr(t) { const el = $('fErr'); el.textContent = t; el.hidden = !t; [fW, fD, fH].forEach(i => i.removeAttribute('aria-invalid')); }
+const sizeWhy = (nm, raw, lo, hi) => { const n = +raw; return raw === '' ? `${nm}를 적어 주세요.` : !isFinite(n) ? `${nm}에는 숫자만 적어 주세요.` : n <= 0 ? `${nm}는 0보다 커야 해요. cm 단위로 적어 주세요(예: 120).` : n < lo ? `${nm}가 너무 작아요. ${lo}cm 이상으로 적어 주세요.` : n > hi ? `${nm}가 너무 커요. ${hi}cm 이하로 적어 주세요. 혹시 mm로 적으셨다면 10으로 나눠 주세요.` : ''; };
 function checkSize() {
   const v = [[fW, '가로', 10, 800], [fD, '깊이', 10, 800], [fH, '높이', 1, 300]];
   for (const [el, nm, lo, hi] of v) {
-    const raw = el.value.trim(), n = +raw;
-    const why = raw === '' ? `${nm}를 적어 주세요.` : !isFinite(n) ? `${nm}에는 숫자만 적어 주세요.` : n <= 0 ? `${nm}는 0보다 커야 해요. cm 단위로 적어 주세요(예: 120).` : n < lo ? `${nm}가 너무 작아요. ${lo}cm 이상으로 적어 주세요.` : n > hi ? `${nm}가 너무 커요. ${hi}cm 이하로 적어 주세요. 혹시 mm로 적으셨다면 10으로 나눠 주세요.` : '';
+    const why = sizeWhy(nm, el.value.trim(), lo, hi);
     if (why) { fErr(why); el.setAttribute('aria-invalid', 'true'); el.focus(); return false; }
   }
   fErr(''); return true;
 }
 [fW, fD, fH].forEach(el => el.addEventListener('input', () => { if (!$('fErr').hidden) checkSize(); }));
+// 새 가구를 빈 자리에 놓아요. auto면 알맞은 방을 골라 놓고, 놓은 방 이름을 돌려줘요
+function putNew(data, auto = false) {
+  const t = FTYPES[data.type], [x, y] = spawnPoint(), tmp = Object.assign({ ang: 0 }, data, { x: Math.round(x), y: Math.round(y) }); let room = null;
+  const ex = stageFor(t);
+  { const now = furn; if (t.m === 'fx' && hasStage()) furn = now.concat(stageAll.items); try { room = auto && roomSpot(tmp); if (!room) freeSpot(tmp, x, y); } finally { furn = now; } }   // 붙박이를 놓을 때는 예시 가구가 그대로 있으니 피해서 놓아요
+  const put = addF(Object.assign(data, { x: tmp.x, y: tmp.y, ang: tmp.ang })); exToast(put, ex); return [put, room, !!ex];
+}
+// 첫 가구를 놓으면 예시 가구가 치워져요. 같이 두고 싶으면 한 번에 되살려요
+const stageFor = t => t.m !== 'fx' && hasStage() && stageAll.items.length ? stageAll : null;
+function exToast(put, ex) {
+  if (ex) toast('예시 가구는 치웠어요', { label: '예시도 같이 두기', go: () => {
+    if (!furn.includes(put) || bare) return;   // 그사이 지웠거나 전체를 비웠으면 그만둬요
+    adoptStage(null, ex, put); saveF(); toast('겹치는 것만 빼고 예시 가구를 함께 놓았어요');
+  } });
+}
+// 가구마다 어울리는 방. 벽에 등을 대는 가구는 벽에 붙여 놓아요. 한 방을 가까이 보고 있으면 보고 있는 곳에 놓아요
+const ROOM_FOR = [/침실|안방/, /거실/, /주방|식당|부엌/, /드레스|침실|안방/, /알파|서재|침실/, /거실/, null, /침실[2-9]|침실|안방/, /욕실|화장실/], ROOM_TYPE = { washer: /다용도|세탁|발코니/, dryer: /다용도|세탁|발코니/, topload: /다용도|세탁|발코니/, washtower: /다용도|세탁|발코니/, fxcounter: /주방|부엌/, fxtall: /주방|부엌/, fxcab: /침실|안방|드레스/, fxlow: /주방|거실/, shoes: /현관/, aircon: /거실/, purifier: /거실/, fan: /거실/, robovac: /거실/, vacuum: /거실/ };
+const TO_WALL = /^(bed|lowbed|bunk|crib|bumperbed|sofa|lsofa|recliner|tvset|wardrobe|shelf|tallshelf|desk|vanity|mirror|piano|console|hanger|fridge\d?|panelfridge|chest|washer|topload|washtower|styler|aircon|range|dish|kidshelf|toybox|playkit|cattower|fx)$/;
+function roomSpot(f) {
+  if (mode !== 'ov' || camera.position.distanceTo(orbit.target) < 9) return null;
+  const t = FTYPES[f.type], want = ROOM_TYPE[f.type] || ROOM_FOR[t.cat]; if (!want) return null;
+  const wall = TO_WALL.test(t.m) || (t.m === 'drawer' && f.type !== 'island'), at = q => fxAtWall(q) && !hitsWall(q);
+  for (const r of rooms.filter(r => r.posMm && want.test(r.name)).sort((a, b) => (b.areaM2 || 0) - (a.areaM2 || 0))) {
+    const mine = q => roomAt(q.x, q.y) === r, [x, y] = r.posMm;
+    for (const ang of wall ? [0, 90, 270, 180] : [0]) { const q = { ...f, x, y, ang }; if (freeSpot(q, x, y, [], v => mine(v) && (!wall || at(v)))) { snapF(q); if (!conflicts(q).length) { f.x = Math.round(q.x); f.y = Math.round(q.y); f.ang = ang; return r.name; } } }
+    if (wall) { const q = { ...f, x, y }; if (freeSpot(q, x, y, [], mine)) { f.x = q.x; f.y = q.y; return r.name; } }
+  }
+  return false;   // 어울리는 방이 없거나 빈 자리가 없어요
+}
 $('fForm').addEventListener('submit', e => {
   e.preventDefault(); if (typeof mjT === 'function') mjT('furniture_add', { type: $('fType').value });
   if (!checkSize()) return;
@@ -2324,14 +2365,7 @@ $('fForm').addEventListener('submit', e => {
   const t = FTYPES[fType.value], data = { type: fType.value, name: fName.value.trim() || shortName(t), w, d, h, color: colorTouched ? fColor.value : null };
   if (editing && editing.lock) { endEdit(); return; }
   if (editing && furn.includes(editing)) { Object.assign(editing, data); rebuildF(editing); snapF(editing); placeF(editing); selF = editing; refreshF(); saveF(); endEdit(); return; }
-  const [x, y] = spawnPoint(), tmp = Object.assign({ ang: 0 }, data, { x: Math.round(x), y: Math.round(y) });
-  const ex = t.m !== 'fx' && hasStage() && stageAll.items.length ? stageAll : null;   // 첫 가구를 놓으면 예시 가구가 치워져요. 같이 두고 싶으면 한 번에 되살려요
-  { const now = furn; if (t.m === 'fx' && hasStage()) furn = now.concat(stageAll.items); try { freeSpot(tmp, x, y); } finally { furn = now; } }   // 붙박이를 놓을 때는 예시 가구가 그대로 있으니 피해서 놓아요
-  const put = addF(Object.assign(data, { x: tmp.x, y: tmp.y }));
-  if (ex) toast('예시 가구는 치웠어요', { label: '예시도 같이 두기', go: () => {
-    if (!furn.includes(put) || bare) return;   // 그사이 지웠거나 전체를 비웠으면 그만둬요
-    adoptStage(null, ex, put); saveF(); toast('겹치는 것만 빼고 예시 가구를 함께 놓았어요');
-  } });
+  putNew(data);
   sheetClose();   // 휴대폰: 놓은 가구가 바로 보이게 시트를 내려요
   fName.value = '';
   // 입력칸에 글자 커서가 남아 있으면 W·A·S·D·방향키가 칸으로 들어가 사람이 안 움직여요 → 놓은 뒤 커서를 빼요
@@ -2351,7 +2385,7 @@ $('fBack').onclick = () => {
 // 3D가 처음 열리면 예시 가구를 둘지 화면에서 바로 고르게 해요. 고른 뒤에는 '가구 놓기' 맨 위 단추로 언제든 바꿔요
 function furnBar() { let seen = false; try { seen = !!localStorage.getItem(FOKEY); } catch (e) { } $('furnBar').hidden = seen || !!shared || !dollReady || mode !== 'ov' || measuring || !hasStage() || !stageAll.items.length; }
 const furnOk = () => { try { localStorage.setItem(FOKEY, '1'); } catch (e) { } furnBar(); };
-$('fbKeep').onclick = () => { furnOk(); toast("'가구 놓기'에서 언제든 없앨 수 있어요"); if (typeof mjT === 'function') mjT('stage_keep'); };
+$('fbKeep').onclick = () => { furnOk(); toast(MOB.matches ? "'가구 놓기 → 놓은 가구'에서 언제든 없앨 수 있어요" : "'가구 놓기'에서 언제든 없앨 수 있어요"); if (typeof mjT === 'function') mjT('stage_keep'); };
 $('fbClear').onclick = () => { furnOk(); clearF(); };
 function clearF() {
   const clear = own() || !bare; if (editing) endEdit(); furnOk();
@@ -2401,12 +2435,12 @@ function flashF(f) {
 }
 // 도구 상자 안에 잠깐 뜨는 안내(복사할 자리가 없을 때 등)
 let fNoteT = 0;
-function fNote(t) { const el = $('fNote'); if (!el) return; el.textContent = t; el.hidden = !t; clearTimeout(fNoteT); if (t) fNoteT = setTimeout(() => { el.hidden = true; }, 5000); }
+function fNote(t) { const el = $('fNote'); if (!el) return; if (MOB.matches) { if (t) toast(t); return; } el.textContent = t; el.hidden = !t; clearTimeout(fNoteT); if (t) fNoteT = setTimeout(() => { el.hidden = true; }, 5000); }
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
 try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; bare = saved.some(d => d && d.bare);   // 먼저 정해야 놓는 동안 저장될 때 빠지지 않아요
-  putSty((saved.find(d => d && d.sty) || {}).sty);
+  putSty((saved.find(d => d && d.sty) || {}).sty || (saved.length ? null : house.sty));
   (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
@@ -2618,12 +2652,14 @@ function bakeIn(fr) {
   { const best = Object.keys(face).sort((a, b) => face[b] * (b === 'y1' ? 1.25 : 1) - face[a] * (a === 'y1' ? 1.25 : 1))[0] || 'y1'; const [x, z] = { y1: [-.42, .9], 'y-1': [-.42, -.9], x1: [.9, .42], 'x-1': [-.9, .42] }[best]; sunDir.set(x, .52, z); }
   const seen = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), m = Math.ceil(L / 70); for (let k = 1; k < m; k++) { const i = ((x0 + (x1 - x0) * k / m - fr[0]) / S) | 0, j = ((y0 + (y1 - y0) * k / m - fr[1]) / S) | 0; if (wall[j * W + i]) return false; } return true; };
   const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100 + (f.lift || 0), 1]));
+  // 집 파일에 적힌 간접조명(lights: [x, y, 높이 m, 세기]): 전등갓 없이 벽·바닥만 은은하게 밝혀요. 가구를 모두 치우면 같이 꺼요
+  const hidden = Array.isArray(house.lights) && !(bare && !own()) ? house.lights : [];
   // 주방 상판 위 은은한 조명
   const kitchen = []; fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm, hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return; const k = Math.round(L / 600); for (let q = 0; q < k; q++) { const t = (q + .5) / k; kitchen.push([hz ? r[0] + L * t : (r[0] + r[2]) / 2, hz ? (r[1] + r[3]) / 2 : r[1] + L * t, 1.3, .16]); } });
   const A = new Float32Array(n), B = new Float32Array(n);
   for (let p = 0; p < n; p++) { if (wall[p] || out[p]) continue; const [x, y] = ctr(p % W, (p / W) | 0);
     for (const [sx, sy, nx, ny, w] of src) { const dx = x - sx, dy = y - sy, d2 = (dx * dx + dy * dy) / 1e6, c = (dx * nx + dy * ny) / 1000; if (c < -.05 || d2 > 64) continue; const v = w * (c + .15) / (Math.sqrt(d2) + .3) / (d2 + .9); if (v > .004 && seen(sx, sy, x, y)) A[p] += v; }
-    for (const [lx, ly, , w] of lamps.concat(kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
+    for (const [lx, ly, , w] of lamps.concat(hidden, kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
   // 벽 칸은 옆 방 칸의 밝기를 이어받아, 경계가 검게 보이지 않게 해요
   for (let t = 0; t < 2; t++) for (const F of [A, B]) { const o = F.slice(); for (let p = 0; p < n; p++) if (wall[p] && !o[p]) { let m = 0; const x = p % W; for (const [d, ok] of [[-1, x > 0], [1, x < W - 1], [-W, p >= W], [W, p < n - W]]) if (ok) m = Math.max(m, o[p + d]); F[p] = m; } }
   const B0 = new Uint8Array(n);
@@ -2642,17 +2678,19 @@ function bakeIn(fr) {
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { if (out[j * W + i]) continue; let e = i; while (e < W && !out[j * W + e]) e++; const k = V.length / 3, x0 = wx(fr[0] + i * S), x1 = wx(fr[0] + e * S), z0 = wz(fr[1] + j * S), z1 = wz(fr[1] + (j + 1) * S); V.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); I.push(k, k + 2, k + 1, k, k + 3, k + 2); i = e; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setIndex(I);
   rlRoof = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); rlRoof.castShadow = true; rlRoof.renderOrder = -5; rlRoof.frustumCulled = false; lightG.add(rlRoof);
-  lamps.forEach(([x, y, h]) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 })); s.scale.setScalar(.6); s.position.set(wx(x), h - (h > 1.2 ? .22 : .12), wz(y)); lightG.add(s); });
+  lamps.forEach(([x, y, h]) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: cozy() ? .6 : .8, color: cozy() ? 0xff9850 : 0xffffff })); s.scale.setScalar(cozy() ? 1.15 : .6); s.position.set(wx(x), h - (h > 1.2 ? .22 : .12), wz(y)); lightG.add(s); });
   lightMode();
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
+const cozy = () => house.mood === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
   lightG.visible = on; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
   M.wall.color.copy(WALL_WARM); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; sun.position.copy(sunDir).multiplyScalar(11);
-  if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36; }
+  if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
+    if (cozy()) { RL.rlK.value.set(.4, 2.5, 1, MINI_H); sun.color.set(0xffc182); sun.intensity = 2.3; sun2.color.set(0xffdcb0); sun2.intensity = .2; hemi.intensity = .2; } }   // 아늑한 집(mood): 낮 빛을 낮추고 전등 빛을 키워요
   else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5); }
 }
 function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeLight, 160); }
@@ -3105,8 +3143,8 @@ const grips = MirissokResize.start({
 $('fFit').onclick = () => { if (!selF || selF.lock) return; toast(grips.fit(selF) ? '벽까지 채웠어요. 마음에 안 들면 되돌리기를 눌러 주세요' : '더 채울 자리가 없어요. 흰 손잡이를 끌어 크기를 바꿀 수 있어요'); };
 let toolSide = 0;
 function placeTool() {
-  grips.place();
-  if (!selF || fDrag) { fTool.hidden = true; return; }
+  grips.place(); if (fTray) fTray.tick(!measuring && !(fDrag && fDrag.fresh) && !frameBar && !renderOverlay && !wallUI.building() && !wallUI.digging());
+  if (!selF || fDrag || MOB.matches) { fTool.hidden = true; return; }
   const box = screenBox(selF); if (!box) { fTool.hidden = true; return; }
   const vwid = view.clientWidth, vhei = view.clientHeight;
   if (box[2] < -20 || box[0] > vwid + 20 || box[3] < -20 || box[1] > vhei + 20) { fTool.hidden = true; return; }
@@ -4475,7 +4513,7 @@ if ('CloseWatcher' in window) {
     [() => $('frameNo'), () => $('frameNo').click()],
     [() => shown('vMenu'), closeMenu], [() => shown('fxPop'), hideFxPop], [() => shown('wallTap'), () => wallUI.hidePop()], [() => shown('decorTap'), () => decorUI.hidePop()],
     [() => shown('wallPop'), closeWallEdit], [() => shown('decorCard'), () => decorUI.close()], [() => shown('wallCard') || view.classList.contains('digging'), () => wallUI.close()], [() => shown('chkCard'), () => checkUI && checkUI.close()],
-    [() => selF, () => selectF(null)], [() => MOB.matches && sheet.classList.contains('open'), () => sheetSet(false)]];
+    [() => fTray.sub(), () => fTray.back()], [() => selF, () => selectF(null)], [() => fTray.big(), () => fTray.small()], [() => MOB.matches && sheet.classList.contains('open'), () => sheetSet(false)]];
   let cw = null;
   setInterval(() => {
     const top = LAYERS.find(l => l[0]());
@@ -4483,6 +4521,39 @@ if ('CloseWatcher' in window) {
   }, 250);
 }
 orbit.addEventListener('start', () => { wallUI.hidePop(); decorUI.hidePop(); });   // 시점을 움직이면 작은 단추는 접어요
+// ---------- 휴대폰 가구 놓기: 그림 줄과 고른 가구 막대 ----------
+// 그림 줄에서 놓은 가구를 맞추는 동안에는 벽을 낮춰서, 앞쪽 벽에 가리지 않고 다 보이게 해요. 다른 것을 고르거나 완료하면 되돌아와요
+let fresh = null, peekK = MINI_H;
+function peekWalls() {
+  if (fresh && fresh !== selF && !(fDrag && fDrag.f === fresh)) fresh = null; const mini = doll && mode === 'ov'; if (!mini) { peekK = MINI_H; return; }
+  const to = (fresh || (selF && MOB.matches)) && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
+  peekK = Math.abs(to - peekK) < .02 ? to : peekK + (to - peekK) * .3; [wallG, tallG, upper, hung, doorG].forEach(g => { g.scale.y = peekK; });
+}
+const newData = type => { const t = FTYPES[type]; return { type, name: shortName(t), w: t.w, d: t.d, h: t.h, color: null }; };
+// 그림 줄에서 끌어 온 가구를 손가락 조금 위(lift)에 만들어 그대로 끌게 해요. 손을 그림 줄로 되돌려 떼면(back) 없던 일로 해요
+function dragNew(type, e, lift, back) {
+  const p = new THREE.Vector3(); if (!rayAt({ clientX: e.clientX, clientY: e.clientY - lift }).ray.intersectPlane(plane, p)) return false;
+  const was = selF, ex = stageFor(FTYPES[type]); restoring = true; const f = addF({ ...newData(type), x: Math.round(p.x * 1000 + CX), y: Math.round(p.z * 1000 + CY) }); restoring = false;
+  const undo = () => { if (fDrag && fDrag.f === f) fDrag = null; furnG.remove(f.g); furn = furn.filter(o => o !== f); selF = was; dragTip(null); orbit.enabled = mode === 'ov'; refreshF(); saveF(); };
+  if (!startFDrag(f, e, true)) { undo(); return false; } fDrag.fresh = true; fresh = f; if (navigator.vibrate) navigator.vibrate(10);
+  const off = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', no, true); }, no = q => { if (q.pointerId === e.pointerId) { off(); undo(); } };
+  const up = q => { if (q.pointerId !== e.pointerId) return; if (back(q)) return no(q); off(); setTimeout(() => {
+    if (!furn.includes(f)) return; if (typeof mjT === 'function') mjT('furniture_add', { type, by: 'drag' });
+    if (hitsWallStrict(f)) { const s = { ...f, x: f.x, y: f.y }, r = roomSpot(s) || (freeSpot(s, ...spawnPoint()) && ' '); if (r) { f.x = s.x; f.y = s.y; f.ang = s.ang; placeF(f); refreshF(); saveF(); undoS.pop(); histBtns(); toast(r === ' ' ? '집 안 빈 자리에 놓았어요' : `${r}에 놓았어요`); } }
+    exToast(f, ex);
+  }, 0); };
+  addEventListener('pointerup', up, true); addEventListener('pointercancel', no, true); return true;
+}
+fTray = MirissokTray.start({
+  sheet, view, MOB, LAND, types: FTYPES, cats: FCATS, order: FCAT_ORDER, shortName, colors: FPRESETS, toast, badText, why: sizeWhy, isFx, tab: () => sTab, mode: () => mode, shift: viewShift, sel: () => selF, pick: selectF,
+  count: () => furn.filter(f => !isFx(f)).length, baseColor: f => hex(defCol(FTYPES[f.type])), still: () => !fDrag && !grips.busy(), open: () => { sheetTab('furn'); sheetSet(true); }, close: sheetClose, canDrag: () => mode === 'ov' && !measuring, drag: dragNew,
+  slide: () => wallUI.build(null, true), fit: () => $('fFit').onclick(), rot: rot90, copy: dupF, del: delF, lock: lockF,
+  put: type => { if (typeof mjT === 'function') mjT('furniture_add', { type }); const [put, room, ex] = putNew(newData(type), true); fresh = put; sheetClose(); if (room && !ex) toast(`${room}에 놓았어요. 끌어서 옮길 수 있어요`); else if (room === false && !ex) toast('어울리는 방에 빈 자리가 없어 빈 곳에 놓았어요. 끌어서 옮겨 주세요'); },
+  turn: (f, a) => { f.ang = a; placeF(f); paintF(f); }, turned: f => { snapF(f); placeF(f); refreshF(); saveF(); },
+  color: (f, c, end) => { if (f.lock) return; f.color = c; rebuildF(f); paintF(f); if (end) { refreshF(); saveF(); } },
+  resized: (f, name) => { if (!name) { rebuildF(f); snapF(f); placeF(f); } refreshF(); saveF(); },
+  seen: k => { try { const q = 'mirissok-tip-' + k, had = localStorage.getItem(q); localStorage.setItem(q, '1'); return !!had; } catch (e) { return true; } }
+});
 $('digBtn').onclick = () => wallUI.dig();
 $('wallBtn').onclick = () => { sheetClose(); toast('고칠 벽이나 창문을 꾹 눌러 주세요'); };
 $('buildBtn').onclick = () => wallUI.build();
@@ -4510,7 +4581,7 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   if (mode === 'ov') { orbit.update(); clampOverviewTarget();
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } } else step(dt);
-  if (!renderOverlay) { sizeLabels(); placeTool(); wallUI.place(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
+  if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
 
 addEventListener('pagehide', () => { const f = photoFlag(); if (f.run) photoFlag({ step: f.step || 0 }); });   // 스스로 나간 건 고장으로 세지 않아요

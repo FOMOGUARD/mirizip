@@ -558,3 +558,106 @@ body .view:has(.joy:not([hidden])) .meas{bottom:12px;left:calc(124px + env(safe-
 .gatechip[hidden]{display:none}
 .gatechip button{min-height:44px;padding:0 2px 0 10px;border:0;background:none;color:var(--acc);font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 .gatechip .x{min-width:32px;padding:0 10px 0 6px;color:var(--mute);font-weight:500}
+
+/* 휴대폰 가구 놓기 (js/furn-tray.js): 그림 줄·전체 목록·고른 가구 막대 */
+.tray,.fbar{display:none}
+@media(max-width:760px),(max-height:500px){
+.tray button,.fbar button{font:inherit;color:var(--ink);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sheet.traying .tray{display:flex;flex-direction:column;min-height:0}
+.sheet.traying .shead,.sheet.traying .sbody{display:none}
+.sheet.listing .sbody{display:block}
+.sheet.listing .tcards,.sheet.traying .tfind,.sheet.finding:not(.full) .tchiprow{display:none}
+.sheet.finding .tfind,.sheet.full .tfind{display:flex}
+.furn>#fForm,.furn>#fSel{display:none}
+.sheet.listing .flist:empty::after{content:'아직 놓은 가구가 없어요';display:block;padding:10px 0;font-size:14px;color:var(--mute)}
+.fxbox .flist:empty::after{content:none!important}
+.tfind{align-items:center;gap:8px;height:48px;margin:0 0 8px;padding:0 4px 0 14px;border:2px solid var(--line);border-radius:24px;background:var(--bg);flex:none}
+.tfind:focus-within{border-color:var(--acc)}
+.tfind input{flex:1;min-width:0;height:44px;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;outline:none;-webkit-appearance:none;appearance:none}
+.tfind input::-webkit-search-cancel-button{display:none}
+.tray .tfx,.tray .tshut{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:17px}
+.sheet.full:not(.finding) .tfx{visibility:hidden}
+.tchiprow{display:flex;align-items:center;margin:0 -14px 6px 0;flex:none}
+.tchips{display:flex;gap:7px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;margin-left:-14px;padding-left:14px;position:relative;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+.tchips::after{content:'';flex:0 0 16px}
+.tchips::-webkit-scrollbar,.tcards::-webkit-scrollbar,.fbsw::-webkit-scrollbar{display:none}
+.tchips button{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--bg);font-size:14px;font-weight:600;white-space:nowrap}
+.tchips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.tcards{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px 10px;touch-action:pan-x;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.tcard{flex:none;width:112px;min-height:130px;padding:5px 5px 8px;border:1px solid var(--line);border-radius:14px;background:var(--chip);text-align:center;touch-action:inherit;overflow:hidden}
+.tcard:active,.tcard.up{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.tcard img,.tpic{display:block;width:100%;height:78px;object-fit:contain;border-radius:10px;background:#f1f2f5;pointer-events:none}
+.tpic{font-size:40px;line-height:78px}
+.tcard b{display:block;margin-top:5px;font-size:13.5px;line-height:1.3;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard i{display:block;font-style:normal;font-size:12px;line-height:1.35;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard u{text-decoration:none}.sheet.listing .fhist span{display:none}
+.tnone{display:flex;align-items:center;gap:12px;min-height:130px;font-size:14px;color:var(--mute)}
+.tray .tnone button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--acc);color:var(--accink);font-weight:700}
+.tghost{position:absolute;left:0;top:0;z-index:20;pointer-events:none}
+.tghost img{position:absolute;width:132px;height:99px;left:-66px;top:-70px;object-fit:contain;filter:drop-shadow(0 8px 8px rgb(0 0 0/.3))}
+/* 고른 가구 막대 */
+.fbar{display:block;position:absolute;z-index:6;left:0;right:0;bottom:var(--kb,0px);padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border:1px solid var(--line);border-width:1px 0 0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgb(0 0 0/.14)}
+.fbar[hidden],.fbar [hidden]{display:none!important}
+.fbhead{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:8px}
+.fbname{flex:1;min-width:0}.fbname b,.fbname span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbname b{font-size:16px;line-height:1.35}.fbname span{font-size:13px;line-height:1.35;color:var(--mute)}.fbname .ok{color:var(--k6)}.fbname .bad{color:var(--k2);font-weight:700}
+.fbar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fbk,.fbpin{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);flex:none}
+.fbk{border:0;margin-left:-8px}
+.fbar .fbpin[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.fbar .fbdone{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--acc);color:var(--accink);font-size:15px;font-weight:700;flex:none}
+.fbmain{display:flex;gap:6px}
+.fbmain button{flex:1;min-width:0;height:58px;padding:0;border:0;border-radius:12px;background:var(--chip);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px;font-weight:600;line-height:1.3;white-space:nowrap;touch-action:none}
+.fbmain button:active{box-shadow:inset 0 0 0 2px var(--acc)}.fbmain button:disabled{opacity:.4}
+.fbar .fb-del{color:var(--k2)}
+.fbcol,.fbsize{display:none}
+.fbar[data-sub=color] .fbmain,.fbar[data-sub=size] .fbmain{display:none}
+.fbar[data-sub=color] .fbcol,.fbar[data-sub=size] .fbsize{display:block}
+.fbsw{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:5px 10px 8px;overscroll-behavior-x:contain}
+.fbsw button{flex:none;width:62px;padding:0;border:0;background:none;font-size:12px;line-height:1.3;white-space:nowrap}
+.fbsw i{display:block;width:44px;height:44px;margin:0 auto 5px;border-radius:50%;border:1px solid rgb(128 128 128/.4);box-sizing:border-box}
+.fbar .fbsw button[aria-pressed=true]{color:var(--acc);font-weight:700}.fbsw button[aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}
+.fbown{position:relative;display:flex;align-items:center;justify-content:center;height:46px;border:1px solid var(--line);border-radius:12px;background:var(--chip);font-size:14px;font-weight:600;overflow:hidden}
+.fbown input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.fbnum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.fbsize label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+.fbsize input{width:100%;height:46px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;box-sizing:border-box}
+.fbsize input[aria-invalid]{border-color:#d92d20}
+.fbsize .fwarn{margin:0 0 8px}
+.selon .vtoast{bottom:calc(var(--fbar,0px) - var(--peek) + 12px)}
+.selon .joy{bottom:calc(var(--fbar,0px) - var(--peek) + 14px)}
+}
+/* 휴대폰 세로 */
+@media(max-width:559px),(max-width:760px) and (min-height:501px){
+/* 열었을 때 탭은 늘 맨 아래에 있어요 */
+.sheet.open .stabs{order:9;padding-top:8px;border-top:1px solid var(--line)}
+.sheet.open.traying{height:auto;bottom:var(--kb,0px)}
+.sheet.traying.full{height:calc(100% - 70px - var(--kb,0px))}
+.sheet.traying.drag{transition:none}
+.sheet.traying .grip{padding-bottom:6px}.sheet.traying .grip::after{height:36px}
+.sheet.listing .sbody{flex:none;height:min(300px,42vh);border-top:0}
+.sheet.full .tray{flex:1}
+.sheet.full .tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));align-content:start;flex:1;min-height:0;overflow:hidden auto;touch-action:pan-y}
+.sheet.full .tcard{width:auto}
+.kbon .sheet.traying .stabs{display:none}
+}
+/* 휴대폰 가로: 오른쪽 서랍에 목록, 막대는 아래 한 줄 */
+@media(max-height:500px) and (min-width:560px){
+.sheet.traying .tray{grid-column:1;grid-row:1/3;padding:10px 0 0 14px}
+.sheet.listing .tray{grid-row:1}
+.sheet.traying .tchiprow{margin-right:0}
+.sheet.traying .tfind{margin-right:12px}
+.sheet.traying .tcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;flex:1;min-height:0;overflow:hidden auto;touch-action:pan-y;margin:0 0 0 -14px;padding-right:12px}
+.sheet.listing .tcards{display:none}
+.tcard{width:auto}.tcard u{display:none}
+.fbar{left:calc(var(--safel,env(safe-area-inset-left,0px)) + 8px);right:calc(var(--rail) + 8px);bottom:max(8px,var(--kb,0px));border-width:1px;border-radius:16px;padding:6px 8px;display:flex;align-items:center;gap:8px;max-width:620px;margin:0 auto}
+.fbhead{margin:0;flex:1 1 130px;min-width:0}
+.fbar[data-sub='']{flex-direction:row}.fbar[data-sub=''] .fbhead{display:contents}.fbar[data-sub=''] .fbname{order:0}.fbar[data-sub=''] .fbmain{order:1;flex:0 1 290px}.fbar[data-sub=''] .fbpin{order:2}.fbar[data-sub=''] .fbdone{order:3;padding:0 14px}
+.fbmain button{height:46px;gap:0;font-size:11.5px}.fbar svg{width:18px;height:18px}
+.fbar:not([data-sub='']){display:block}.fbar:not([data-sub='']) .fbhead{margin-bottom:4px}
+.fbsw{padding:4px 8px 4px;margin:0 -8px}.fbsw i{width:36px;height:36px;margin-bottom:3px}
+.fbcol .fbsw button{width:56px}.fbown{height:44px}
+.fbar[data-sub=size] .fbsize{display:grid;grid-template-columns:3fr 1.4fr;gap:0 8px}.fbsize .fwarn{grid-column:1/-1;order:-1}.fbnum{margin:0}.fbsize input{height:44px}
+.selon .vtoast{bottom:calc(var(--fbar,0px) + 16px)}
+.selon .joy{bottom:calc(var(--fbar,0px) + 16px)}
+}
