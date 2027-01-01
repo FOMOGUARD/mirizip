@@ -3076,8 +3076,8 @@ function dollStage(full) {
     onWall('tv', L, TV, { gap: 600 }, null, tvs); if (!tvs.length) { TV.w = 120; onWall('tv', L, TV, { gap: 600 }, null, tvs); }   // 창을 가리지 않고 TV를 둘 수 있는 자리들
     // 소파와 마주 보는 TV 자리: 옆으로 어긋난 정도가 작을수록 좋아요
     const facing = f => { const v = FRONT[f.ang]; let b = null, bo = 900; for (const t of tvs) { if (t.ang !== (f.ang + 180) % 360) continue; const dist = v[0] ? (t.x - f.x) * v[0] : (t.y - f.y) * v[1], off = Math.abs(v[0] ? t.y - f.y : t.x - f.x); if (dist > 1900 && dist < 4800 && off < bo) { bo = off; b = t; } } return b && [b, bo]; };
-    const sofa = onWall('sofa', L, { w: 205, d: 92, h: 82, color: '#8b9a72' }, { gap: 900 }, (f, w, v) => { const t = facing(f); return (w ? -40 : 0) + (t ? 40 - t[1] / 40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300; })
-      || onWall('sofa2', L, { w: 150, d: 85, h: 80, color: '#8b9a72' }, { gap: 700 }, (f, w) => (w ? -40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300);
+    const sofa = onWall('sofa', L, { w: 205, d: 92, h: 82, color: '#777a60' }, { gap: 900 }, (f, w, v) => { const t = facing(f); return (w ? -40 : 0) + (t ? 40 - t[1] / 40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300; })
+      || onWall('sofa2', L, { w: 150, d: 85, h: 80, color: '#777a60' }, { gap: 700 }, (f, w) => (w ? -40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300);
     if (sofa) { const v = FRONT[sofa.ang], opp = (sofa.ang + 180) % 360;
       const m = facing(sofa), tv = m && fits(m[0], L, { gap: 600 }) ? add(m[0]) : onWall('tv', L, TV, { gap: 600 }, (f, w) => w ? -1e9 : f.ang === sofa.ang ? -200 : -Math.hypot(f.x - sofa.x, f.y - sofa.y) / 300);
       const face = tv && tv.ang === opp, dist = face ? Math.abs(v[0] ? tv.x - sofa.x : tv.y - sofa.y) : 2400;
