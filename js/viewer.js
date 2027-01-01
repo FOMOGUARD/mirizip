@@ -3447,7 +3447,7 @@ function putFxOff(list) {
   allFx.forEach((f, i) => { const was = fxOff.includes(i), off = list.includes(i); if (was !== off) fxMesh.get(f).forEach(([g, m]) => off ? g.remove(m) : g.add(m)); });
   fxOff = list; try { localStorage.setItem(FXKEY, JSON.stringify(fxOff)); } catch (e) { }
   fixtures = fxActive();
-  COL = solidRects();
+  COL = solidRects(); if (shellG.children.length) buildShell();   // 설비 벽을 없애거나 되살리면 미니어처 벽도 다시 맞춰요
   repaintFloor(); refreshFx(); hideFxPop();
 }
 function setFxOff(i, off) {
