@@ -463,7 +463,7 @@ def fridge(w, d, h, kind):   # 매끈한 문 + 가는 은색 테 + 손을 넣는
     BD = .062; y0 = -d / 2; DK = 0x26282b; g = .0026; box(w, d - BD - .01, h - .034, 0, (BD + .01) / 2, .03, 'gloss', 0xd3d2ce, r=.006); bx(w - .01, .012, h - .05, 0, y0 + BD + .004, .036, 'matte', DK); bx(w - .06, d - .14, .03, 0, .02, .008, 'matte', DK); box(w - .012, d - BD - .03, .006, 0, (BD + .012) / 2, h - .006, 'gloss', 0xdfdedb, r=.002, seg=1)
     [cyl(.02, .014, a * (w / 2 - .07), y0 + .05, .007, col=DK, seg=14) for a in (-1, 1)]
     def door(x0, x1, z0, z1):   # 문: 은색 몸통 위에 색 입힌 앞판
-        ww, hh = x1 - x0 - 2 * g, z1 - z0 - 2 * g; x = (x0 + x1) / 2; box(ww, BD - .006, hh, x, y0 + BD / 2 + .003, z0 + g, 'metal', 0xc6c7c6, r=.004, seg=2); box(ww - .004, .012, hh - .004, x, y0 + .006, z0 + g + .002, 'Tgloss', r=.0045, seg=3)
+        ww, hh = x1 - x0 - 2 * g, z1 - z0 - 2 * g; x = (x0 + x1) / 2; box(ww, BD - .006, hh, x, y0 + BD / 2 + .003, z0 + g, 'metal', 0x9a9692, r=.004, seg=2); box(ww - .004, .012, hh - .004, x, y0 + .006, z0 + g + .002, 'Tgloss', r=.0045, seg=3)
     def groove(x, z0, z1, up=True): box(.02, .02, z1 - z0, x, y0 + .0085, z0, 'matte', DK, r=.006, seg=2); box(.005, .008, z1 - z0 - .01, x + (.0085 if x > 0 else -.0085), y0 + .003, z0 + .005, 'metal', 0xdadad8, r=.002, seg=1)
     def pocket(z, a=0, ww=None): bx((ww or w) - .012, .012, .022, a, y0 + .03, z, 'matte', DK); box((ww or w) - .012, .006, .004, a, y0 + .012, z + .019, 'metal', 0xdadad8, r=.0015, seg=1)
     if kind == 2:
