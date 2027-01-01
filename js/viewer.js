@@ -2440,7 +2440,7 @@ $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
 try { const saved = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; bare = saved.some(d => d && d.bare);   // 먼저 정해야 놓는 동안 저장될 때 빠지지 않아요
-  putSty((saved.find(d => d && d.sty) || {}).sty);
+  putSty((saved.find(d => d && d.sty) || {}).sty || (saved.length ? null : house.sty));
   (saved.length ? saved : (house.furnPreset || [])).forEach(d => { if (d.bare) bare = true; else if (FTYPES[d.type] && d.w > 0) addF(d, false); }); } catch (e) { }
 restoring = false; lastS = serF(); histBtns();
 
@@ -2652,12 +2652,14 @@ function bakeIn(fr) {
   { const best = Object.keys(face).sort((a, b) => face[b] * (b === 'y1' ? 1.25 : 1) - face[a] * (a === 'y1' ? 1.25 : 1))[0] || 'y1'; const [x, z] = { y1: [-.42, .9], 'y-1': [-.42, -.9], x1: [.9, .42], 'x-1': [-.9, .42] }[best]; sunDir.set(x, .52, z); }
   const seen = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), m = Math.ceil(L / 70); for (let k = 1; k < m; k++) { const i = ((x0 + (x1 - x0) * k / m - fr[0]) / S) | 0, j = ((y0 + (y1 - y0) * k / m - fr[1]) / S) | 0; if (wall[j * W + i]) return false; } return true; };
   const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100 + (f.lift || 0), 1]));
+  // 집 파일에 적힌 간접조명(lights: [x, y, 높이 m, 세기]): 전등갓 없이 벽·바닥만 은은하게 밝혀요. 가구를 모두 치우면 같이 꺼요
+  const hidden = Array.isArray(house.lights) && !(bare && !own()) ? house.lights : [];
   // 주방 상판 위 은은한 조명
   const kitchen = []; fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm, hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return; const k = Math.round(L / 600); for (let q = 0; q < k; q++) { const t = (q + .5) / k; kitchen.push([hz ? r[0] + L * t : (r[0] + r[2]) / 2, hz ? (r[1] + r[3]) / 2 : r[1] + L * t, 1.3, .16]); } });
   const A = new Float32Array(n), B = new Float32Array(n);
   for (let p = 0; p < n; p++) { if (wall[p] || out[p]) continue; const [x, y] = ctr(p % W, (p / W) | 0);
     for (const [sx, sy, nx, ny, w] of src) { const dx = x - sx, dy = y - sy, d2 = (dx * dx + dy * dy) / 1e6, c = (dx * nx + dy * ny) / 1000; if (c < -.05 || d2 > 64) continue; const v = w * (c + .15) / (Math.sqrt(d2) + .3) / (d2 + .9); if (v > .004 && seen(sx, sy, x, y)) A[p] += v; }
-    for (const [lx, ly, , w] of lamps.concat(kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
+    for (const [lx, ly, , w] of lamps.concat(hidden, kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
   // 벽 칸은 옆 방 칸의 밝기를 이어받아, 경계가 검게 보이지 않게 해요
   for (let t = 0; t < 2; t++) for (const F of [A, B]) { const o = F.slice(); for (let p = 0; p < n; p++) if (wall[p] && !o[p]) { let m = 0; const x = p % W; for (const [d, ok] of [[-1, x > 0], [1, x < W - 1], [-W, p >= W], [W, p < n - W]]) if (ok) m = Math.max(m, o[p + d]); F[p] = m; } }
   const B0 = new Uint8Array(n);
@@ -2676,17 +2678,19 @@ function bakeIn(fr) {
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { if (out[j * W + i]) continue; let e = i; while (e < W && !out[j * W + e]) e++; const k = V.length / 3, x0 = wx(fr[0] + i * S), x1 = wx(fr[0] + e * S), z0 = wz(fr[1] + j * S), z1 = wz(fr[1] + (j + 1) * S); V.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); I.push(k, k + 2, k + 1, k, k + 3, k + 2); i = e; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setIndex(I);
   rlRoof = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); rlRoof.castShadow = true; rlRoof.renderOrder = -5; rlRoof.frustumCulled = false; lightG.add(rlRoof);
-  lamps.forEach(([x, y, h]) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 })); s.scale.setScalar(.6); s.position.set(wx(x), h - (h > 1.2 ? .22 : .12), wz(y)); lightG.add(s); });
+  lamps.forEach(([x, y, h]) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: cozy() ? .6 : .8, color: cozy() ? 0xff9850 : 0xffffff })); s.scale.setScalar(cozy() ? 1.15 : .6); s.position.set(wx(x), h - (h > 1.2 ? .22 : .12), wz(y)); lightG.add(s); });
   lightMode();
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
+const cozy = () => house.mood === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
   lightG.visible = on; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
   M.wall.color.copy(WALL_WARM); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; sun.position.copy(sunDir).multiplyScalar(11);
-  if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36; }
+  if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
+    if (cozy()) { RL.rlK.value.set(.4, 2.5, 1, MINI_H); sun.color.set(0xffc182); sun.intensity = 2.3; sun2.color.set(0xffdcb0); sun2.intensity = .2; hemi.intensity = .2; } }   // 아늑한 집(mood): 낮 빛을 낮추고 전등 빛을 키워요
   else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5); }
 }
 function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeLight, 160); }
