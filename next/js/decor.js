@@ -88,7 +88,7 @@
     else for (let i = 0; i < 64; i += 2) { x.fillStyle = `rgba(60,50,40,${.05 + rnd(i) * .2})`; x.fillRect(i, 0, 1, 64); x.fillStyle = `rgba(60,50,40,${.05 + rnd(i + 99) * .2})`; x.fillRect(0, i, 64, 1); }
     const t = texs[d] = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
   }
-  const defCur = w => { const r = w.rectMm; return Math.max(r[2] - r[0], r[3] - r[1]) >= 1500 && (w.sillM || 0) < .7 && !w.bare ? { t: 'sheer', o: 'o' } : { t: 'none' }; };   // 넓은 창에는 처음부터 속커튼을 달아 둬요
+  const defCur = w => { const r = w.rectMm; return Math.max(r[2] - r[0], r[3] - r[1]) >= 1500 && (w.sillM || 0) < .7 && !w.bare ? { t: 'drape', c: '#f6f1e7', o: 'o' } : { t: 'none' }; };   // 넓은 창에는 처음부터 크림색 천 커튼을 걷어 둬요
   // 가로가 창 방향, +z가 방 안쪽인 묶음을 만들어요
   function curtain(w, e, M, H, HEAD) {
     const g = new THREE.Group(), r = w.rectMm, L = Math.max(r[2] - r[0], r[3] - r[1]) / 1000, sill = w.sillM || 0, top = Math.min(H - .06, HEAD + .07), full = sill < .7 || L >= 1.5, col = new THREE.Color(e.c || BASE[e.t]);

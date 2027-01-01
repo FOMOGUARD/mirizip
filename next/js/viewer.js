@@ -245,7 +245,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
     .replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\n  if (rlGrade > 0.) { vec3 gc = max(gl_FragColor.rgb, 0.); float gl = dot(gc, vec3(.2126, .7152, .0722)); gc = max(mix(vec3(gl), gc, 1.1), 0.) * mix(vec3(1.025, .98, .93), vec3(1.01, .98, .965), smoothstep(.7, 1., gl)); gl_FragColor.rgb = mix(gl_FragColor.rgb, pow(gc, vec3(1.19)), rlGrade); }   // 아늑한 집: 조금 더 진하고 따뜻하게')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (this.userData.glow ? '\n  totalEmissiveRadiance *= mix(vec3(.94, .62, .3), vec3(1.), smoothstep(.45, .97, vColor.g));' : ''))
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (this.userData.glow ? '\n  totalEmissiveRadiance *= mix(vec3(.96, .74, .6), vec3(1.), smoothstep(.45, .97, vColor.g));' : ''))
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (this.userData.wall ? '\n  if (rlGrain > 0.) normal = wallGrain(normal);' : '')).replace('#include <aomap_fragment>', (this.userData.cloth ? '{ float fz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.5); reflectedLight.directDiffuse *= 1. + .45 * fz; reflectedLight.indirectDiffuse *= 1. + .35 * fz; reflectedLight.directSpecular *= .3; }   // 천 가장자리의 보송한 잔털\n' : '') + `if (rlReal > 0.) { reflectedLight.directSpecular *= metalnessFactor * .5; }   // 빛 자리마다 생기는 점 모양 반짝임을 빼요. 반짝임은 방 사진(환경 반사)이 맡아요
 #include <aomap_fragment>
   if (rlK.x + rlK.y + rlK.z > 0.) {
@@ -302,10 +302,10 @@ const TILE_M = 1.6, tileTex = canvasTex(1024, 1024, (x, w, h) => {
 });
 // 조리대 상판: 옅은 결이 흐르는 밝은 인조대리석 (한 장이 1.2m)
 const stoneTex = canvasTex(1024, 1024, (x, w, h) => {
-  x.fillStyle = '#e6ddd1'; x.fillRect(0, 0, w, h); const wrap = f => { for (const a of [-w, 0, w]) for (const b of [-h, 0, h]) { x.save(); x.translate(a, b); f(); x.restore(); } };
-  for (let k = 0; k < 60; k++) { const px = Math.random() * w, py = Math.random() * h, r = 60 + Math.random() * 150, a = .05 + Math.random() * .06; wrap(() => { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k % 3 ? `rgba(196,184,168,${a})` : `rgba(255,255,255,${a * 2})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }); }
-  for (let k = 0; k < 26; k++) { let px = Math.random() * w, py = Math.random() * h, a = .5 + Math.random() * .7; const P = [[px, py]]; for (let i = 0; i < 26; i++) { a += (Math.random() - .5) * .9; a = Math.max(.1, Math.min(1.4, a)); px += Math.cos(a) * 20; py += Math.sin(a) * 20; P.push([px, py]); } wrap(() => { x.strokeStyle = `rgba(150,136,118,${.08 + (k % 5) * .035})`; x.lineWidth = .8 + (k % 4) * .7; x.beginPath(); P.forEach(([u, v], i) => i ? x.lineTo(u, v) : x.moveTo(u, v)); x.stroke(); }); }
-  for (let i = 0; i < 9000; i++) { const z = 1.4 + Math.random() * 3; x.fillStyle = `rgba(${i % 3 ? '140,122,102' : '255,255,255'},${Math.random() * .3})`; x.fillRect(Math.random() * w, Math.random() * h, z, z); }
+  x.fillStyle = '#dfd5c9'; x.fillRect(0, 0, w, h); const wrap = f => { for (const a of [-w, 0, w]) for (const b of [-h, 0, h]) { x.save(); x.translate(a, b); f(); x.restore(); } };
+  for (let k = 0; k < 60; k++) { const px = Math.random() * w, py = Math.random() * h, r = 60 + Math.random() * 150, a = .08 + Math.random() * .09; wrap(() => { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k % 3 ? `rgba(196,184,168,${a})` : `rgba(255,255,255,${a * 2})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }); }
+  for (let k = 0; k < 26; k++) { let px = Math.random() * w, py = Math.random() * h, a = .5 + Math.random() * .7; const P = [[px, py]]; for (let i = 0; i < 26; i++) { a += (Math.random() - .5) * .9; a = Math.max(.1, Math.min(1.4, a)); px += Math.cos(a) * 20; py += Math.sin(a) * 20; P.push([px, py]); } wrap(() => { x.strokeStyle = `rgba(150,136,118,${.13 + (k % 5) * .05})`; x.lineWidth = .8 + (k % 4) * .7; x.beginPath(); P.forEach(([u, v], i) => i ? x.lineTo(u, v) : x.moveTo(u, v)); x.stroke(); }); }
+  for (let i = 0; i < 15000; i++) { const z = 1.6 + Math.random() ** 2 * 6; x.fillStyle = `rgba(${i % 3 ? '140,122,102' : '255,255,255'},${Math.random() * .42})`; x.fillRect(Math.random() * w, Math.random() * h, z, z); }
 });
 // 거울: 회청색 바탕에 비스듬한 빛 반사 줄
 const mirrorTex = canvasTex(128, 256, (x, w, h) => {
@@ -371,7 +371,7 @@ matLook(true);
 const COZY = MOOD === 'cozy';
 M.trim = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf3ece3).convertSRGBToLinear(), roughness: .6, envMapIntensity: .3 });
 M.sash = COZY ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc3c1bd).convertSRGBToLinear(), roughness: .34, metalness: .45, envMapIntensity: 1.3 }) : M.frame;   // 아늑한 집의 창틀은 얇은 은빛 새시
-if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiplyScalar(.97); }
+if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiply(new THREE.Color(.94, .92, .91)); }
 const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 // 미니어처 벽: 윗면은 회베이지, 안팎 면은 벽지 결이 있는 미색. 창은 은회색 금속 틀과 옅은 통유리
 const SHELL = { side: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94, envMapIntensity: .35 }), out: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x958c87).convertSRGBToLinear(), roughness: .95, envMapIntensity: .35 }), top: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x959193).convertSRGBToLinear(), roughness: .95, envMapIntensity: .3 }),
@@ -3278,10 +3278,10 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=8'), get('models/kit3.bin?v=9').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=9'), get('models/kit3.bin?v=10').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
-  get('models/kit.bin?v=10').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+  get('models/kit.bin?v=11').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
       more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
