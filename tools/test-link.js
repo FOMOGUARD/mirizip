@@ -46,7 +46,7 @@ ok(`이미 보낸 링크 ${SENT.length}개가 같은 내용으로 열림`, SENT.
   const mineOld = '/viewer.html#d=' + oldLink({ v: 1, n: '', f, fx: [], h: { ...houses.at(-1), name: '고양장항 44A' } }), sn = L.pack({ f: [] }), settle = () => p.waitForTimeout(4000);
   p = await open(mineOld); const t1 = await p.title(); await p.goto(o + '/viewer.html#s=seongnam-55b.' + sn).catch(() => { }); await settle();
   ok('다른 집을 보던 탭에서 링크를 열면 링크의 집으로 바뀜', t1.includes('고양장항') && (await p.title()) === title && (await p.textContent('#src')).includes('성남금토'), await p.title());
-  await p.goBack().catch(() => { }); await settle(); ok('뒤로 가면 다시 앞의 집', (await p.title()).includes('고양장항'));
+  await p.goBack().catch(() => { }); await p.waitForFunction(() => document.title.includes('고양장항'), null, { timeout: 30000 }).catch(() => { }); ok('뒤로 가면 다시 앞의 집', (await p.title()).includes('고양장항'));
   await p.evaluate(async () => { localStorage.setItem('mirijip-furn:samples/goyang-55a', '[{"type":"sofa","name":"내 소파","w":210,"d":92,"h":85,"x":3000,"y":6000,"ang":0,"color":null}]'); }); await p.goto(o + '/viewer.html?s=ab12#s=seongnam-55b.' + sn); await settle();
   ok('기기에 다른 집·가구가 저장돼 있어도 링크의 집', (await p.title()) === title && (await p.textContent('#src')).includes('성남금토')); await p.context().close();
   for (const u of ['/viewer.html', '/viewer.html?s=ab12', '/viewer.html#s=', '/viewer.html?house=samples/seongnam-55b#d=']) { p = await open(u); ok('집 정보가 없는 링크는 예시 집 대신 안내: ' + u, ((await p.textContent('#loading').catch(() => '')) || '').includes('집 정보가 없어요')); await p.context().close(); }
