@@ -34,7 +34,7 @@
     function card(k) {
       const t = withSlide[k], b = el('button', 'tcard'), par = (t.n.match(/\(([^)]*)\)/) || [])[1] || ''; b.dataset.k = k;
       if (k === 'slide_') { b.append(el('span', 'tpic', '🚪'), el('b', '', '중문'), el('i', '', '현관에 달기')); return b; }
-      const im = el('img'); im.alt = ''; im.width = 112; im.height = 84; im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.onerror = () => { im.style.visibility = 'hidden'; }; im.src = `images/furn/${k}.webp?v=3`;
+      const im = el('img'); im.alt = ''; im.width = 112; im.height = 84; im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.onerror = () => { im.style.visibility = 'hidden'; }; im.src = `images/furn/${k}.webp?v=4`;
       b.append(im, el('b', '', C.shortName(t)), el('i', '', `${t.w}×${t.d}cm`, par && par.length < 5 ? par + ' ' : '')); b.setAttribute('aria-label', `${t.n}, 가로 ${t.w} 깊이 ${t.d} 센티미터, 집에 놓기`); return b;
     }
     function fill() {
