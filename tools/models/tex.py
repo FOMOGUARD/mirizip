@@ -15,12 +15,12 @@ c = 44; u, v = x * c + .10 * smooth(.004, .05, 1), y * c + .10 * smooth(.05, .00
 warp = np.sin(np.pi * fu) ** .7 * (.62 + .38 * np.where(odd == 0, np.sin(np.pi * fv), -np.sin(np.pi * fv) * .8)); weft = np.sin(np.pi * fv) ** .7 * (.62 + .38 * np.where(odd == 1, np.sin(np.pi * fu), -np.sin(np.pi * fu) * .8))
 h = np.maximum(warp, weft); slub = .10 * smooth(.0035, .09, 5) + .10 * smooth(.09, .0035, 6); h = np.clip(h * .9 + slub, 0, 1.15) / 1.15; save('linen', h, .0016, .84, .006, .2)
 # 고리 털 러그: 줄지어 박은 통통한 고리. 줄마다 살짝 어긋나고 크기가 달라요
-h = np.zeros((N, N)); nx, ny = 28, 36
+h = np.zeros((N, N)); nx, ny = 22, 30
 for r in range(ny):
     for q in range(nx):
-        cx = (q + .5 * (r % 2) + rs.normal(0, .13)) / nx; cy = (r + .5 + rs.normal(0, .1)) / ny; a = rs.normal(0, .35); sx, sy = .62 / nx * rs.uniform(.85, 1.15), .66 / ny * rs.uniform(.85, 1.2); dx, dy = (x - cx + .5) % 1 - .5, (y - cy + .5) % 1 - .5; p, s = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a); d = (p / sx) ** 2 + (s / sy) ** 2
+        cx = (q + .5 * (r % 2) + rs.normal(0, .13)) / nx; cy = (r + .5 + rs.normal(0, .1)) / ny; a = rs.normal(0, .35); sx, sy = .70 / nx * rs.uniform(.9, 1.12), .74 / ny * rs.uniform(.9, 1.12); dx, dy = (x - cx + .5) % 1 - .5, (y - cy + .5) % 1 - .5; p, s = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a); d = (p / sx) ** 2 + (s / sy) ** 2
         h = np.maximum(h, np.sqrt(np.clip(1 - d, 0, 1)) * rs.uniform(.72, 1) * (.9 + .1 * np.sin(p / sx * 7 + s / sy * 3)))
-save('loop', h, .0055, .74, .008, .5)
+save('loop', h, .0075, .70, .006, .5)
 # 굵은 뜨개: V자로 이어지는 코
 cx, cy = 12, 16; u = x * cx; i = np.floor(u); f = u - i; side = np.where(f < .5, -1, 1); g = np.abs(f - .5) * 2; v = y * cy + g * .62; fv = v - np.floor(v)
 h = np.sqrt(np.clip(1 - ((g - .5) / .52) ** 2, 0, 1)) * np.sqrt(np.clip(1 - ((fv - .5) / .56) ** 2, 0, 1)); h = np.clip(h + .05 * smooth(.004, seed=9), 0, 1); save('knit', h, .008, .66, .008, .3)

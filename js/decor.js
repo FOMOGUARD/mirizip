@@ -106,7 +106,7 @@
     });
     const thin = () => mat({ transparent: true, opacity: .5, depthWrite: false }, ''), PART = { o: .24, h: .38, x: .515 }[e.o] || .24;
     if (e.t === 'sheer') { rod(0); cloth(PART, mat({ transparent: true, opacity: .5, depthWrite: false }, e.d), 0, true); }
-    else if (e.t === 'drape') { rod(0); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({ emissive: col.clone().convertSRGBToLinear(), emissiveIntensity: .16 }, e.d), 0); }   // 얇은 천에 빛이 스며요
+    else if (e.t === 'drape') { rod(0); cloth(e.o === 'h' ? .34 : e.o === 'x' ? .515 : Math.min(.15, .36 / L), mat({ emissive: col.clone().convertSRGBToLinear(), emissiveIntensity: .16 }, e.d), 0); }   // 얇은 천에 빛이 스며요
     else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({}, e.d), .05); }
     else {
       const bot = Math.max(.03, sill - (sill > .3 ? .12 : 0)), all = top - bot, h = all * ({ o: .16, h: .55, x: 1 }[e.o] || .55), W = L + .08, z = -.05;

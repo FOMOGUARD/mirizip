@@ -376,7 +376,7 @@ def ficus(w, d, h, seed=1):   # 잎이 큰 고무나무: 휘어진 줄기 여러
         tube(P, .0095, 'matte', 0x86704f, 6, .0045, 4); n = 9 - s // 2
         for k in range(n): t = .34 + .66 * k / (n - 1); p = P[0].lerp(P[1], t * 2) if t < .5 else P[1].lerp(P[2], t * 2 - 1); spots.append((p, k * 2.4 + s * 1.1, .15 + .55 * t ** 3 + rnd.uniform(-.25, .25)))
         spots.append((P[2], a - 1.57, 1.0))
-    leaves(spots, R * .40, R * .115, GREEN, rnd, 6)
+    leaves(spots, R * .46, R * .165, (0x5d8a45, 0x6f9a50, 0x4d7a3c, 0x86a95c), rnd, 6)
 def florets(c, r, col, rnd, out, n=46, sq=.85):   # 수국 한 송이: 네 잎짜리 작은 꽃이 공처럼 모여요
     V, F, K = out.setdefault(col, ([], [], [])); off = rnd.random() * 6.28; m = len(V); N0, N1 = 10, 5
     for i in range(N1 + 1):   # 안쪽을 채우는 어두운 속
@@ -398,8 +398,8 @@ def hydrangea(x, y, z, h, vr, vh, n, spread, br, seed, cols=WHITES, glass=True, 
     if glass: glassvase(x, y, z, vr, vh, P, rnd)
     else: lathe([(vr * .62, 0), (vr * .8, .006), (vr, vh * .36), (vr * .84, vh * .7), (vr * .42, vh * .9), (vr * .46, vh), (vr * .36, vh * .97)], x, y, z, 'gloss', vc, 28); [tube([(x, y, z + vh * .9), tuple(p)], .0026, 'leaf', 0x7fa05a, 4) for p in P]
     for k, p in enumerate(P): florets(p, br * rnd.uniform(.85, 1.12), cols[k % len(cols)], rnd, fl)
-    for k in range(n * 4): a = k * 2.4 + 1; R = spread * rnd.uniform(.35, 1.0); sp.append((Vector((x + math.cos(a) * R * .55, y + math.sin(a) * R * .55, z + vh + (h - vh) * rnd.uniform(.05, .62))), a - 1.57, rnd.uniform(.1, .9)))
-    leaves(sp, spread * .95, spread * .26, GREEN[:2] + GREEN[3:], rnd, 4); bloomout(fl)
+    for k in range(int(n * 2.6)): a = k * 2.4 + 1; R = spread * rnd.uniform(.35, .85); sp.append((Vector((x + math.cos(a) * R * .55, y + math.sin(a) * R * .55, z + vh + (h - vh) * rnd.uniform(.05, .62))), a - 1.57, rnd.uniform(.1, .9)))
+    leaves(sp, spread * .8, spread * .24, GREEN[:3], rnd, 4); bloomout(fl)
 def sprays(x, y, z, h, vr, vh, n, seed, glass=True, vc=0xf6f1e8, fc=(0xfffdf4, 0xf3f2dc), spread=.5):   # 잔꽃과 잎이 달린 가지를 풍성하게 꽂은 꽃병
     rnd = random.Random(seed); T = []; sp = []; fl = {}
     for k in range(n): a = k * 2.4; R = h * spread * rnd.uniform(.35, 1) * .6; T.append(Vector((x + math.cos(a) * R, y + math.sin(a) * R, z + h * rnd.uniform(.78, 1) - R * .25)))
@@ -412,7 +412,7 @@ def sprays(x, y, z, h, vr, vh, n, seed, glass=True, vc=0xf6f1e8, fc=(0xfffdf4, 0
         if k % 4 < 3:
             for j in range(3): florets(p + Vector((rnd.uniform(-.03, .03), rnd.uniform(-.03, .03), rnd.uniform(-.02, .02))), h * rnd.uniform(.042, .062), fc[(k + j) % len(fc)], rnd, fl, 11)
     leaves(sp, h * .16, h * .042, GREEN, rnd, 3); bloomout(fl)
-def flowers(x, y, z, s=1, **k): hydrangea(x, y, z, .37 * s, .064 * s, .18 * s, 10, .14 * s, .064 * s, 2)
+def flowers(x, y, z, s=1, **k): hydrangea(x, y, z, .41 * s, .07 * s, .19 * s, 11, .165 * s, .072 * s, 2)
 # ---------- 크리스마스 트리 ----------
 def xtree(w, d, h):
     rnd = random.Random(11); R = w / 2; z0 = h * .13
@@ -1386,7 +1386,11 @@ def p_cutboard():   # 벽에 기대 세운 손잡이 도마
     o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0xa9713f, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
 def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x8a4f24, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xa9713f, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xc98f52, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
 def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x, y, z, .037, c) for x, y, z, c in ((-.07, .035, .016, 0xa9bf4e), (.01, .045, .016, 0x9db548), (.08, .025, .016, 0xb4c65c), (-.035, -.04, .016, 0x9db548), (.05, -.045, .016, 0xa9bf4e), (.005, .0, .068, 0xb4c65c))]
-KIT3X = {'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
+def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람 구멍
+    c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
+    cyl(R, .01, x0, y + .003, z0, 'y', 'matte', 0x3c3f42, 48); [ring(R * k / 6, .0032, x0, y - .008, z0, 'y', 'matte', 0xe4e1d8, 48, 4) for k in range(1, 7)]; [bar((x0, y - .008, z0), (x0 + math.cos(a) * R, y - .008, z0 + math.sin(a) * R), .003, 'matte', 0xe4e1d8, 4) for a in [math.pi * k / 6 for k in range(12)]]; cyl(R * .2, .012, x0, y - .01, z0, 'y', 'gloss', 0xdedbd2, 24)
+    [bx(w * .15, .003, .006, w * .39, y, z0 - h * .3 + .028 * k, 'matte', 0x8a8c8c) for k in range(16)]; [bx(.003, d * .7, .006, a * (w / 2 + .0005), 0, z0 - h * .3 + .028 * k, 'matte', 0x9a9c9c) for k in range(16) for a in (-1,)]; tube([(w / 2, .05, .2), (w / 2 + .05, .05, .2), (w / 2 + .06, d / 2, .2)], .014, 'matte', 0xf0eee8, 8)
+KIT3X = {'outdoor': (.8, .34, .72, m_outdoor), 'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
 KIT3 = {'panelfridge': (.91, .93, 1.85, m_panelfridge), 'rolltv': (.62, .4, 1.08, m_rolltv), 'washtower': (.7, .83, 1.89, m_washtower), 'tallshelf': (.8, .28, 2.02, m_tallshelf), 'foldchange': (.74, .65, 1.3, m_foldchange), 'bumperbed': (1.4, 1.96, .5, m_bumperbed), 'edutable': (.5, .42, .45, m_edutable), 'hentoy': (.26, .21, .22, m_hentoy), 'mobile': (.54, .46, .85, m_mobile)}
 KIT3.update(KIT3X); KIT3.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sBig=p_bigthrow, bStack=p_stack, lCandle=p_candletray, tShower=p_shower, tSoap=p_bottles3, kCut=p_cutboard, kAmber=p_ambers, dGreen=p_appledish, bMobile=p_cribmobile, dTumbler=p_tumbler, bHen=lambda: hen(0, 0, 0, .9)).items()})
 KIT.update(KIT3)

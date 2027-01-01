@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const LIGHT = {
-    basic: { w: 1, c: .1, y: .8, halo: 1 }, rabbit: { w: .5, c: 0, y: .5, halo: 1.25 }, pleat: { w: .8, c: .05, y: .74, halo: 1 }, arc: { w: 1.05, c: .15, y: .86, halo: .95, dx: .3 },
+    basic: { w: 1, c: .1, y: .8, halo: 1 }, rabbit: { w: .5, c: 0, y: .5, halo: 1.25 }, pleat: { w: .8, c: .05, y: .74, halo: 1 }, arc: { w: 1.05, c: .15, y: .8, halo: .55, dx: .3 },
     paper: { w: .75, c: .05, y: .55, halo: 1.5 }, desk: { w: .95, c: .75, y: .86, halo: .6, dx: -.12 }, lantern: { w: .5, c: 0, y: .45, halo: .8 }, globe: { w: .7, c: .2, y: .68, halo: 1.05 }
   };
   const SIZE = { rabbit: [.22, .2, .38], pleat: [.28, .28, .44], arc: [.8, .32, 1.7], paper: [.34, .34, 1.1], desk: [.34, .18, .46], lantern: [.17, .17, .3], globe: [.24, .24, .36] };
