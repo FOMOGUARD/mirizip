@@ -341,8 +341,7 @@ const M = {
   slide: new THREE.MeshStandardMaterial({ color: 0x3b3d41, roughness: .5, metalness: .25 }),   // 중문 틀
   sill: new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: .3 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0xd3bf9f, roughness: .55 }),   // 방문: 벽(흰색)과 구분되게 연한 나무색
-  swing: new THREE.MeshBasicMaterial({ color: 0x2346c8, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide }),
-  swingLine: new THREE.LineDashedMaterial({ color: 0x2346c8, transparent: true, opacity: .6, dashSize: .06, gapSize: .04 })
+  ...Object.fromEntries([['', 0xffffff, .3, .9], ['On', 0x2346c8, .16, .8], ['Bad', 0xd92d20, .3, .95]].flatMap(([k, c, a, b]) => ['swing', 'swingLine'].map((n, i) => [n + k, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), transparent: true, opacity: i ? b : a, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })])))   // 방문이 열리는 자리: 평소 흰색, 가구를 고르면 파랑, 막히면 빨강
 };
 // 화면에 보이는 색 그대로 나오게: 위에 적은 색은 화면 색(sRGB)이라 빛 계산용 값으로 바꿔야 해요. 안 바꾸면 하얗게 떠 보여요.
 // 사진 저장은 예전 색에 맞춰 빛을 조절해 둬서, 찍는 동안만 예전 색으로 되돌려요(matLook(false)).
@@ -368,7 +367,7 @@ img.onload = () => {
   floorTex = new THREE.Texture(img); floorTex.encoding = THREE.sRGBEncoding; floorTex.needsUpdate = true;
   topMats.forEach(applyTop);
   let t, pix = null;
-  try { pix = planLost ? null : planPixels(img); } catch (e) { } planPix = pix;
+  try { pix = planLost || house.floor.redraw ? null : planPixels(img); } catch (e) { } planPix = pix;   // 바닥을 새로 그린 집은 그림에 문이 없으니 짐작해서 달아요
   try { buildDoors(pix); } catch (e) { console.warn(e); }
   try { refreshF(); } catch (e) { }
   try { stageReady = true; if (dollReady) { dollStageBuilt = null; syncDollVisual(); } } catch (e) { console.warn(e); }   // 방문 자리를 안 뒤에 예시 가구를 놓아야 문을 막지 않아요
@@ -625,7 +624,7 @@ ground.receiveShadow = true; scene.add(ground);
 const struct = new THREE.Group(), upper = new THREE.Group(), wallG = new THREE.Group(), tallG = new THREE.Group(), hung = new THREE.Group(), doorG = new THREE.Group();
 scene.add(struct, upper, wallG, tallG, hung, doorG);
 let hiddenNow = [];
-const swings = [];
+const swings = []; let doorsOn_ = true;
 // bare: 예시 가구를 더 보여주지 않기. '가구 전체 없애기'를 눌렀거나 예시를 내 가구로 바꾼 집이에요. 저장할 때는 배치 끝에 {bare:1}로 남겨요
 // 옮긴 붙박이(세면대·싱크대 등)만 있을 때는 예시 가구를 그대로 보여줘요
 const isFx = f => (FTYPES[f.type] || {}).m === 'fx', own = () => furn.some(f => !isFx(f));
@@ -729,6 +728,12 @@ function doorFrame(r, mat) {
   if (horiz) { box([r[0], r[1] - e, r[0] + f, r[3] + e], 0, HEAD, mat, upper); box([r[2] - f, r[1] - e, r[2], r[3] + e], 0, HEAD, mat, upper); box([r[0], r[1] - e, r[2], r[3] + e], HEAD - .04, HEAD, mat, upper); }
   else { box([r[0] - e, r[1], r[2] + e, r[1] + f], 0, HEAD, mat, upper); box([r[0] - e, r[3] - f, r[2] + e, r[3]], 0, HEAD, mat, upper); box([r[0] - e, r[1], r[2] + e, r[3]], HEAD - .04, HEAD, mat, upper); }
 }
+// 문선: 벽면에 덧댄 얇은 테두리(폭 5cm). 문이 있는 자리가 멀리서도 보여요
+function casing(r) {
+  const hz = (r[2] - r[0]) >= (r[3] - r[1]), L = hz ? r[2] - r[0] : r[3] - r[1], T = hz ? r[3] - r[1] : r[2] - r[0]; if (L < 550 || L > 1150) return;
+  const q = (a, b, u, v) => hz ? [r[0] + a, r[1] + u, r[0] + b, r[1] + v] : [r[0] + u, r[1] + a, r[0] + v, r[1] + b];
+  [[-16, 0], [T, T + 16]].forEach(([u, v]) => { [[-50, 0], [L, L + 50]].forEach(([a, b]) => box(q(a, b, u, v), 0, HEAD + .05, M.frame, upper)); box(q(0, L, u, v), HEAD, HEAD + .05, M.frame, upper); });
+}
 // 중문: 짙은 얇은 틀에 유리를 끼운 미닫이문. 1.1m부터는 세 짝(3연동), 그보다 좁으면 두 짝이에요
 // d.slide: 문짝이 모이는 쪽(1 앞쪽 끝, -1 뒤쪽 끝), d.shut: 닫힘. 처음에는 열려 있어서 지나다닐 길이 보여요
 function slide3D(d) {
@@ -744,7 +749,7 @@ function slide3D(d) {
   }
 }
 function buildFrames() {
-doors.forEach(d => { box(d.rectMm, HEAD, H, wallMats, upper); if (d.slide) slide3D(d); else doorFrame(d.rectMm, M.frame); });
+doors.forEach(d => { box(d.rectMm, HEAD, H, wallMats, upper); if (d.slide) slide3D(d); else { doorFrame(d.rectMm, M.frame); casing(d.rectMm); } });
 entry.forEach(d => {
   const r = d.rectMm, horiz = (r[2] - r[0]) >= (r[3] - r[1]), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
   box(r, HEAD, H, wallMats, upper); doorFrame(r, M.dark);
@@ -755,18 +760,23 @@ buildFrames();
 // ---------- 방문: 평면도에 그려진 문 열림 호(1/4 원)를 찾아 경첩 위치와 여는 방향을 정해요 ----------
 // pix: 평면도 그림의 밝기 정보. 못 찾으면 방 안쪽으로 열리게 추정해요.
 function buildDoors(pix) {
-  // 그 점 주변(약 ±3픽셀)에 선이 지나가는지: 아주 어둡거나 밝기 차가 크면 선이 있어요
-  const line = (x, y) => {
-    if (!pix) return false;
-    const px = Math.round((x - fr[0]) / pix.sx), py = Math.round((y - fr[1]) / pix.sy);
-    let mn = 255, mx = 0;
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const u = px + dx, v = py + dy; if (u < 0 || v < 0 || u >= pix.W || v >= pix.H) continue;
-      const l = pix.L[v * pix.W + u]; if (l < mn) mn = l; if (l > mx) mx = l;
-    }
-    return mn < 150 || mx - mn > 42;
+  // 그 자리에 가는 선이 지나가는지: 선을 가로지르는 방향(nx, ny)으로 양옆보다 밝으면 +, 어두우면 - (차이만큼). 타일·글씨처럼 한쪽만 다른 곳은 0
+  const lum = (x, y) => { const a = (x - fr[0]) / pix.sx - .5, b = (y - fr[1]) / pix.sy - .5, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i >= pix.W - 1 || j >= pix.H - 1) return NaN; const p = a - i, q = b - j, k = j * pix.W + i, L = pix.L; return (L[k] * (1 - p) + L[k + 1] * p) * (1 - q) + (L[k + pix.W] * (1 - p) + L[k + pix.W + 1] * p) * q; };
+  const wd = pix ? Math.max(45, 2.2 * pix.sx) : 0;
+  const ridge = (x, y, nx, ny) => { let m = 0; for (const q of [-pix.sx, 0, pix.sx]) { const X = x + nx * q, Y = y + ny * q, c = lum(X, Y), d1 = c - lum(X + nx * wd, Y + ny * wd), d2 = c - lum(X - nx * wd, Y - ny * wd); if (d1 * d2 > 0) { const v = Math.min(Math.abs(d1), Math.abs(d2)); if (v > Math.abs(m)) m = Math.sign(d1) * v; } } return m; };
+  // 경첩 H에서 u(닫힘)·v(열림) 쪽으로 난 문 그림 점수: 열린 문짝(곧은 막대)이나 열림 호(1/4 원). 실제 도면 13장의 문 70개로 맞춘 값이에요(70개 중 47개 → 61개)
+  const drawn = (H, u, v, W) => {
+    let bar = 0, arc = 0;
+    for (let a = 44; a <= 92; a += 2) { const t = a * Math.PI / 180, dx = Math.cos(t) * u[0] + Math.sin(t) * v[0], dy = Math.cos(t) * u[1] + Math.sin(t) * v[1], nx = -Math.sin(t) * u[0] + Math.cos(t) * v[0], ny = -Math.sin(t) * u[1] + Math.cos(t) * v[1];
+      for (let o = -10; o <= 70; o += 16) { const at = k => ridge(H[0] + o * u[0] + W * k * dx, H[1] + o * u[1] + W * k * dy, nx, ny); let P = 0, Q = 0, e = 0, n = 0;
+        for (let k = .2; k < .949; k += .05) { const g = at(k); n++; if (g > 7) P++; else if (g < -7) Q++; } if (Math.max(P, Q) / n < .5) continue;
+        const sg = P >= Q ? 1 : -1; for (let k = 1.15; k < 1.449; k += .05) if (at(k) * sg > 7) e++;   // 문 길이를 지나서도 이어지면 타일 줄이나 가구 선이에요
+        bar = Math.max(bar, Math.max(P, Q) / n - Math.max(0, e / 6 - .2) - (a >= 86 ? .2 : 0) - (sg < 0 ? .3 : 0)); } }
+    for (let r = .9; r < 1.099; r += .02) { let c = 0, n = 0; for (let a = 12; a < 80; a += 4) { const t = a * Math.PI / 180, nx = Math.cos(t) * u[0] + Math.sin(t) * v[0], ny = Math.cos(t) * u[1] + Math.sin(t) * v[1]; n++; if (ridge(H[0] + W * r * nx, H[1] + W * r * ny, nx, ny) < -6) c++; } arc = Math.max(arc, c / n); }
+    if (arc >= .58) arc += .3; return Math.max(bar, arc) + .3 * Math.min(bar, arc);
   };
-  const roomAt = (x, y) => rooms.find(r => r.rectMm && x >= r.rectMm[0] && x <= r.rectMm[2] && y >= r.rectMm[1] && y <= r.rectMm[3]);
+  // 그 자리의 방. 겹치면 작은 방(거실 테두리는 옆방까지 덮어요), 테두리를 모르면 벽에 안 막히고 보이는 가장 가까운 방 이름표
+  const roomAt = (x, y) => rooms.filter(r => r.rectMm && x >= r.rectMm[0] && x <= r.rectMm[2] && y >= r.rectMm[1] && y <= r.rectMm[3]).sort((a, b) => (a.rectMm[2] - a.rectMm[0]) * (a.rectMm[3] - a.rectMm[1]) - (b.rectMm[2] - b.rectMm[0]) * (b.rectMm[3] - b.rectMm[1]))[0] || rooms.filter(r => r.posMm).map(r => [Math.hypot(r.posMm[0] - x, r.posMm[1] - y), r]).filter(([d, r]) => { if (d > 3500) return false; for (let k = 0; k < 1; k += 60 / d) if (isWall(x + (r.posMm[0] - x) * k, y + (r.posMm[1] - y) * k)) return false; return true; }).sort((a, b) => a[0] - b[0]).map(q => q[1])[0];
   const OPENSPACE = /거실|주방|식당|현관|복도|홀/;
   doors.forEach(d => {
     const r = d.rectMm, horiz = (r[2] - r[0]) >= (r[3] - r[1]), L = horiz ? r[2] - r[0] : r[3] - r[1];
@@ -784,53 +794,96 @@ function buildDoors(pix) {
       // 경첩점, 문이 닫혔을 때 방향 u, 열리는 쪽 n
       const hinge = horiz ? [h ? r[2] - 40 : r[0] + 40, n > 0 ? r[3] : r[1]] : [n > 0 ? r[2] : r[0], h ? r[3] - 40 : r[1] + 40];
       const u = horiz ? [h ? -1 : 1, 0] : [0, h ? -1 : 1], nv = horiz ? [0, n] : [n, 0];
-      const at = (k, t, off = 0) => [hinge[0] + leafW * k * (Math.cos(t) * u[0] + Math.sin(t) * nv[0]) + off * u[0], hinge[1] + leafW * k * (Math.cos(t) * u[1] + Math.sin(t) * nv[1]) + off * u[1]];
-      // ① 열림 호(1/4 원)가 그려져 있는지
-      let hits = 0, tot = 0;
-      for (let a = 20; a <= 75; a += 5) { const t = a * Math.PI / 180; tot++; if ([.9, .96, 1.02].some(k => line(...at(k, t)))) hits++; }
-      // ② 열린 문짝(막대)이 45~90도 사이 어느 각도로 그려져 있는지
-      let best = 0;
-      for (let a = 45; a <= 90; a += 3) {
-        const t = a * Math.PI / 180; let lh = 0, lt = 0;
-        for (let k = .25; k <= .92; k += .067) { lt++; if ([0, 30, 60].some(o => line(...at(k, t, o)))) lh++; }
-        best = Math.max(best, lh / lt);
-      }
-      const score = Math.max(hits / tot, best);
-      cands.push({ hinge, u, nv, score, arc: hits / tot, bar: best });
+      const q = roomAt((r[0] + r[2]) / 2 + nv[0] * 700, (r[1] + r[3]) / 2 + nv[1] * 700);
+      cands.push({ hinge, u, nv, score: pix ? drawn(hinge, u, nv, leafW) + (q && /침실|안방|욕실|화장실|다용도|대피/.test(q.name) ? .2 : 0) : 0 });   // 문은 보통 방·욕실 안쪽으로 열려요
     }
     cands.sort((a, b) => b.score - a.score);
     let c = cands[0];
-    if (pix && c.score < .5 && !d.leaf) return;            // 평면도에 문이 안 그려진 곳은 문 없는 통로예요 (직접 단 문은 빼고)
-    if (!pix || c.score < .5) {
+    const mx = (r[0] + r[2]) / 2, my = (r[1] + r[3]) / 2, priv = [-1, 1].some(n => { const q = horiz ? roomAt(mx, my + n * 700) : roomAt(mx + n * 700, my); return q && !/거실|현관/.test(q.name) && /침실|안방|욕실|화장실|서재|작은방|큰방|다용도실|세탁실|실외기실|발코니|대피/.test(q.name); });
+    if (pix && c.score < .8 && !d.leaf && !priv) return;   // 평면도에 문이 안 보이는 곳은 문 없는 통로예요. 침실·욕실과 직접 단 문은 방향을 짐작해서 달아요
+    const guess = !pix || c.score < .8;
+    if (guess) {
       // 추정: 방(침실·욕실 등) 쪽으로 열리고, 경첩은 벽 모서리 쪽
       const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
       const inside = n => { const p = horiz ? [cx, cy + n * 700] : [cx + n * 700, cy]; const rm = roomAt(p[0], p[1]); return rm && !OPENSPACE.test(rm.name) ? 2 : (isWall(p[0], p[1]) ? 0 : 1); };
       const n = inside(1) >= inside(-1) ? 1 : -1;
       const pool = cands.filter(k => (horiz ? k.nv[1] : k.nv[0]) === n);
-      c = pool.find(k => isWall(k.hinge[0] - k.u[0] * 120 + k.nv[0] * 150, k.hinge[1] - k.u[1] * 120 + k.nv[1] * 150)) || pool[0];
+      // 붙박이에 안 부딪히고, 열면 옆벽에 붙는 쪽
+      const cost = k => { let v = isWall(k.hinge[0] - k.u[0] * 120 + k.nv[0] * 150, k.hinge[1] - k.u[1] * 120 + k.nv[1] * 150) ? 0 : 1; const fx = [].concat(...fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]));
+        for (let a = 15; a <= 90; a += 15) for (const q of [.5, .75, 1]) { const t = a * Math.PI / 180, x = k.hinge[0] + leafW * q * (Math.cos(t) * k.u[0] + Math.sin(t) * k.nv[0]), y = k.hinge[1] + leafW * q * (Math.cos(t) * k.u[1] + Math.sin(t) * k.nv[1]); if (fx.some(f => x > f[0] && x < f[2] && y > f[1] && y < f[3]) || (a < 80 && isWall(x, y))) v += .5; } return v - k.score; };
+      c = pool.map(k => [cost(k), k]).sort((a, b) => a[0] - b[0])[0][1];
     }
     const { hinge, u, nv } = c;
-    if (params.get('dbg')) console.log('door', JSON.stringify(r), 'hinge', JSON.stringify(hinge.map(Math.round)), 'u', JSON.stringify(u), 'n', JSON.stringify(nv), 'score', cands.map(k => k.arc.toFixed(2) + ':' + k.bar.toFixed(2)).join(' / '), c === cands[0] ? 'arc' : 'guess');
-    door3D(r, hinge, u, nv, leafW);
+    if (params.get('dbg')) console.log('door', JSON.stringify(r), 'hinge', JSON.stringify(hinge.map(Math.round)), 'u', JSON.stringify(u), 'n', JSON.stringify(nv), 'score', cands.map(k => k.score.toFixed(2)).join(' / '), guess ? 'guess' : 'drawn');
+    door3D(r, hinge, u, nv, leafW, guess);
   });
-  function door3D(r, hinge, u, nv, leafW) {
-    swings.push({ hinge, u, nv, R: leafW, r });
-    // 열린 문짝 (90도로 활짝 연 모습, 두께 40mm)
-    const a0 = [hinge[0] + u[0] * 5, hinge[1] + u[1] * 5], a1 = [hinge[0] + u[0] * 45 + nv[0] * leafW, hinge[1] + u[1] * 45 + nv[1] * leafW];
-    const lr = [Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.max(a0[0], a1[0]), Math.max(a0[1], a1[1])];
-    const leaf = box(lr, .01, HEAD - .01, M.leaf, doorG); leaf.userData.leaf = true; leaf.userData.at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
-    const hx = [hinge[0] + nv[0] * (leafW - 60) + u[0] * 25, hinge[1] + nv[1] * (leafW - 60) + u[1] * 25];
-    // 레버 손잡이: 문짝 양면으로 튀어나오게, 문짝에 붙여서 같이 숨겨져요
-    const hr = u[0] ? [hx[0] - 45, hx[1] - 50, hx[0] + 45, hx[1] + 50] : [hx[0] - 50, hx[1] - 45, hx[0] + 50, hx[1] + 45];
-    const hd = box(hr, .95, .985, M.handle, doorG, false); if (leaf && hd) leaf.attach(hd);
-    // 바닥에 문이 휩쓰는 범위 (가구 놓을 때 피해야 할 자리)
-    const pts = [new THREE.Vector3(wx(hinge[0]), 0, wz(hinge[1]))];
-    for (let a = 0; a <= 90; a += 6) { const t = a * Math.PI / 180; pts.push(new THREE.Vector3(wx(hinge[0] + leafW * (Math.cos(t) * u[0] + Math.sin(t) * nv[0])), 0, wz(hinge[1] + leafW * (Math.cos(t) * u[1] + Math.sin(t) * nv[1])))); }
-    const idx = []; for (let k = 1; k < pts.length - 1; k++) idx.push(0, k, k + 1);
-    const g = new THREE.BufferGeometry().setFromPoints(pts); g.setIndex(idx); g.computeVertexNormals();
-    const fan = new THREE.Mesh(g, M.swing); fan.position.y = .004; fan.renderOrder = 1; fan.userData.swing = true; doorG.add(fan);
-    const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.slice(1)), M.swingLine); arc.computeLineDistances(); arc.position.y = .006; arc.userData.swing = true; doorG.add(arc);
+  function door3D(r, hinge, u, nv, leafW, guess = false) {
+    const sw = { hinge, u, nv, R: leafW, r, guess, max: 90, by: null, at: null, side: u[0] * nv[1] - u[1] * nv[0] }; swings.push(sw);
+    const leaf = new THREE.Mesh(leafGeo(leafW / 1000, HEAD - .05, sw.side), [M.leaf, M.handle]); leaf.position.set(wx(hinge[0]), .01, wz(hinge[1]));
+    leaf.castShadow = leaf.receiveShadow = true; leaf.userData.leaf = true; leaf.userData.at = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; doorG.add(leaf); sw.leaf = leaf;
+    // 바닥에 문이 휩쓰는 자리(1/4 원)와 테두리: 가구 놓을 때 피해야 할 자리. 러그(1cm) 위에서도 보이게 살짝 띄워요
+    const P2 = (k, a) => { const t = a * Math.PI / 180; return [wx(hinge[0] + k * (Math.cos(t) * u[0] + Math.sin(t) * nv[0])), 0, wz(hinge[1] + k * (Math.cos(t) * u[1] + Math.sin(t) * nv[1]))]; };
+    const geo = (pos, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([].concat(...pos), 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+    const fp = [P2(0, 0)], fi = [], lp = [], li = []; for (let a = 0; a <= 90; a += 5) { fp.push(P2(leafW, a)); if (a) fi.push(0, fp.length - 2, fp.length - 1); }
+    for (let a = 0; a < 90; a += 7.5) { const n = lp.length; lp.push(P2(leafW - 26, a), P2(leafW, a), P2(leafW - 26, a + 4.5), P2(leafW, a + 4.5)); li.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }   // 점선
+    sw.fan = [geo(fp, fi), geo(lp, li)].map((g, i) => { const m = new THREE.Mesh(g, i ? M.swingLine : M.swing); m.position.y = .014 + i * .002; m.renderOrder = 1; m.userData.swing = true; doorG.add(m); return m; });
   }
+  doorLimits(); doorPose(0, true);
+}
+// 문짝: 경첩이 원점, 닫힌 쪽이 +x. 앞뒤 면에 얇은 몰딩 두 칸, 양면에 레버 손잡이. 한 덩어리라 숨길 때 통째로 숨겨져요
+function leafGeo(w, h, side) {
+  const pos = [], nor = [], uv = [], idx = [], groups = []; const T = .036;
+  const add = (x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), n = pos.length / 3; g.translate((x0 + x1) / 2, (y0 + y1) / 2, side > 0 ? -(z0 + z1) / 2 : (z0 + z1) / 2); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array); g.index.array.forEach(i => idx.push(i + n)); g.dispose(); };
+  const mark = (fn, m) => { const s0 = idx.length; fn(); groups.push([s0, idx.length - s0, m]); };
+  mark(() => {
+    add(.003, w - .003, 0, h, 0, T);
+    const mx = .11, b = .014, e = .006, mid = h * .44;
+    for (const [z0, z1] of [[-e, 0], [T, T + e]]) for (const [y0, y1] of [[.13, mid - .05], [mid + .05, h - .13]]) { add(mx, w - mx, y0, y0 + b, z0, z1); add(mx, w - mx, y1 - b, y1, z0, z1); add(mx, mx + b, y0 + b, y1 - b, z0, z1); add(w - mx - b, w - mx, y0 + b, y1 - b, z0, z1); }
+  }, 0);
+  mark(() => { const x = w - .06, y = .96; for (const f of [-1, 1]) { const z = v => f < 0 ? -v : T + v, q = (a, b2) => [Math.min(z(a), z(b2)), Math.max(z(a), z(b2))]; add(x - .024, x + .024, y - .024, y + .024, ...q(0, .008)); add(x - .009, x + .009, y - .009, y + .009, ...q(.008, .045)); add(x - .125, x + .011, y - .01, y + .01, ...q(.036, .052)); } for (const v of [.25, h - .25]) add(-.006, .012, v - .05, v + .05, side > 0 ? 0 : 0, .006); }, 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); groups.forEach(q => g.addGroup(...q)); return g;
+}
+// ---------- 방문이 실제로 어디까지 열리는지 ----------
+const AJAR = 68, CLOSE_R = 2.5, OPEN_R = 1.7;   // 전체 보기에서는 살짝 덜 연 모습(벽에 붙으면 위에서 안 보여요). 걸을 때는 1.7m 안에서 열리고 2.5m 밖에서 닫혀요
+// 문짝에 부딪힐 수 있는 가구: 납작한 러그·매트, 문보다 높이 걸린 것은 빼요
+const inDoorway = f => f.h >= 3 && (f.lift || 0) < HEAD - .05 && (FTYPES[f.type] || {}).m !== 'rug';
+const doorFurn = () => !dollReady ? [] : (own() || !dollG.visible ? furn : stageAll.items.concat(furn)).filter(inDoorway);
+// 가구 f 때문에 문이 멈추는 각도(0~90). 90이면 다 열려요
+function limitOf(sw, f) {
+  if (Math.hypot(f.x - sw.hinge[0], f.y - sw.hinge[1]) > sw.R + Math.hypot(f.w, f.d) * 5) return 90;
+  for (let a = 0; a <= 90; a += 2) { const t = a * Math.PI / 180, x = Math.cos(t) * sw.u[0] + Math.sin(t) * sw.nv[0], y = Math.cos(t) * sw.u[1] + Math.sin(t) * sw.nv[1]; for (let k = 40; k <= sw.R; k += 30) if (insideF(f, sw.hinge[0] + x * k, sw.hinge[1] + y * k, 15)) return Math.max(0, a - 2); }
+  return 90;
+}
+const doorW = (sw, a = sw.max) => a >= 88 ? sw.R : Math.max(0, sw.R * Math.sin(a * Math.PI / 180) - 36);   // 그만큼 열렸을 때 사람이 지나갈 폭(mm)
+function doorLimits() {
+  const list = doorFurn(); swings.forEach(sw => { sw.max = 90; sw.by = null; list.forEach(f => { const a = limitOf(sw, f); if (a < sw.max) { sw.max = a; sw.by = f; } }); });
+  doorHot();
+}
+// 바닥 표시 색: 평소에는 옅게, 가구를 고르거나 끄는 동안에는 진하게, 가구에 막힌 문은 빨갛게
+function doorHot() {
+  const edit = dollReady && !!(selF || fDrag);
+  swings.forEach(sw => { const k = sw.max < 85 ? 'Bad' : edit ? 'On' : ''; sw.fan[0].material = M['swing' + k]; sw.fan[1].material = M['swingLine' + k]; });
+}
+// 가구 f가 막는 문 중 가장 덜 열리는 것을 말로: '문이 40°까지만 열려요 · 지나갈 폭 약 45cm'
+function doorTell(f) {
+  let best = null; swings.forEach(sw => { const a = limitOf(sw, f); if (a < 85 && (!best || a < best[0])) best = [a, sw]; }); if (!best) return '';
+  const [a, sw] = best, cm = Math.round(doorW(sw, a) / 10); return a < 8 ? '문이 안 열려요' : `문이 ${Math.round(a / 5) * 5}°까지만 열려요 · ` + (cm < 30 ? '지나가기 힘들어요' : `지나갈 폭 약 ${cm}cm`);
+}
+// 막힌 문짝은 걸을 때도 실제로 걸려요
+const leafSeg = sw => { const t = sw.max * Math.PI / 180; return [sw.hinge[0], sw.hinge[1], sw.hinge[0] + sw.R * (Math.cos(t) * sw.u[0] + Math.sin(t) * sw.nv[0]), sw.hinge[1] + sw.R * (Math.cos(t) * sw.u[1] + Math.sin(t) * sw.nv[1])]; };
+function segD([x0, y0, x1, y1], X, Y) { const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((X - x0) * dx + (Y - y0) * dy) / (dx * dx + dy * dy))); return Math.max(0, Math.hypot(X - x0 - t * dx, Y - y0 - t * dy) - 18); }
+function doorPose(dt, now = false) {
+  swings.forEach(sw => {
+    let to = Math.min(sw.max, AJAR);
+    if (mode !== 'ov') { const d = Math.hypot(P.x - wx((sw.r[0] + sw.r[2]) / 2), P.z - wz((sw.r[1] + sw.r[3]) / 2)); if (d < OPEN_R) sw.open = true; else if (d > CLOSE_R) sw.open = false; to = sw.open ? sw.max : 0; } else sw.open = false;
+    if (sw.at === to) return; sw.at = now || sw.at == null || Math.abs(to - sw.at) < .3 ? to : sw.at + (to - sw.at) * Math.min(1, dt * 7);
+    const t = sw.at * Math.PI / 180; sw.leaf.rotation.y = -Math.atan2(Math.cos(t) * sw.u[1] + Math.sin(t) * sw.nv[1], Math.cos(t) * sw.u[0] + Math.sin(t) * sw.nv[0]);
+  });
+}
+// 문짝과 바닥 표시를 켜고 꺼요. 벽을 낮추면 문짝도 벽만큼 낮아져요
+function doorShow() {
+  doorG.visible = doorsOn_; const cut = low && !(doll && mode === 'ov');
+  doorG.children.forEach(o => { if (o.userData.leaf) { o.visible = doorsOn_; o.scale.y = cut ? .42 : 1; } if (o.userData.swing) o.visible = doorsOn_; });
 }
 
 // ---------- 붙박이 설비 ----------
@@ -1294,11 +1347,11 @@ function furnD(f, X, Y) {
   const u = (a - m.x0) / FC - .5, v = (b - m.y0) / FC - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= m.W - 1 || j >= m.D - 1) return Math.max(far, FPAD - FC);
   const p = j * m.W + i, x = u - i, y = v - j; return (m.d[p] * (1 - x) + m.d[p + 1] * x) * (1 - y) + (m.d[p + m.W] * (1 - x) + m.d[p + m.W + 1] * x) * y;
 }
-let nearC = [], nearF = [], nearAt = null;
-function gather(X, Y) { const R = 2200; nearAt = [X, Y]; nearC = COL.filter(r => rectD(r, X, Y) < R); nearF = petFurn().filter(f => Math.hypot(f.x - X, f.y - Y) - Math.hypot(f.w, f.d) * 5 < R); }   // 걷는 자리 둘레 것만 재요 (한 프레임에 한 번 새로 모아요)
+let nearC = [], nearF = [], nearL = [], nearAt = null;
+function gather(X, Y) { const R = 2200; nearAt = [X, Y]; nearC = COL.filter(r => rectD(r, X, Y) < R); nearF = petFurn().filter(f => Math.hypot(f.x - X, f.y - Y) - Math.hypot(f.w, f.d) * 5 < R); nearL = doorsOn_ ? swings.filter(w => w.max < 75 && Math.hypot(w.hinge[0] - X, w.hinge[1] - Y) < R).map(leafSeg) : []; }   // 걷는 자리 둘레 것만 재요 (한 프레임에 한 번 새로 모아요)
 function wallD(X, Y) { let m = 2000; for (const r of nearC) { const d = rectD(r, X, Y); if (d < m) m = d; } return m; }
-function bodyD(X, Y) { let m = wallD(X, Y); for (const f of nearF) { if (Math.hypot(X - f.x, Y - f.y) - Math.hypot(f.w, f.d) * 5 - 100 > m) continue; const d = furnD(f, X, Y); if (d < m) m = d; } return m; }
-const byFurn = (X, Y) => nearF.some(f => furnD(f, X, Y) < 15);
+function bodyD(X, Y) { let m = wallD(X, Y); for (const f of nearF) { if (Math.hypot(X - f.x, Y - f.y) - Math.hypot(f.w, f.d) * 5 - 100 > m) continue; const d = furnD(f, X, Y); if (d < m) m = d; } for (const q of nearL) { const d = segD(q, X, Y); if (d < m) m = d; } return m; }
+const byFurn = (X, Y) => nearF.some(f => furnD(f, X, Y) < 15) || nearL.some(q => segD(q, X, Y) < 15);
 function free(x, z, withFurn = true, R = 0) {   // R: 사람이 서는 데 필요한 둘레 (없으면 옆으로 돌아선 몸)
   const X = x * 1000 + CX, Y = z * 1000 + CY;
   if (who === WHO.person) { gather(X, Y); return (withFurn ? bodyD(X, Y) : wallD(X, Y)) >= (R || WALK.SIDE) - 2; }
@@ -1562,15 +1615,15 @@ function setMeas(on) { if (on && !measuring) if (typeof mjT === 'function') mjT(
 // 벽 낮추기: 벽과 키 큰 장만 약 1m로 낮추고, 변기·싱크대 같은 설비는 실제 높이 그대로예요 (어느 보기에서나)
 function setLow(on) {
   showAll(); low = on; tLow.setAttribute('aria-pressed', on);
-  wallG.scale.y = tallG.scale.y = on ? .42 : 1; upper.visible = hung.visible = !on; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = !on && doorsOn_; });
+  wallG.scale.y = tallG.scale.y = on ? .42 : 1; upper.visible = hung.visible = !on;
+  doorShow();
   ceil.visible = mode === 'fp' && !on; placeLabels(); if (dollReady) syncDollVisual();
 }
 // 1·3인칭에서 카메라 바로 앞의 방 이름표는 화면을 가리니 잠깐 숨겨요
 const lblTmp = new THREE.Vector3();
 function nearLabels() { labels.children.forEach(s => { s.getWorldPosition(lblTmp); s.visible = mode === 'ov' || lblTmp.distanceTo(camera.position) > 2.2; }); }
 function placeLabels() { labels.position.y = mode === 'fp' ? .6 : mode === 'tp' ? .75 : (doll && mode === 'ov' ? 0 : low ? -.6 : 0); }
-let doorsOn_ = true;
-function setDoors(on) { showAll(); doorsOn_ = on; tDoor.setAttribute('aria-pressed', !on); doorG.visible = on; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = on && !low; }); try { refreshF(); } catch (e) { } }
+function setDoors(on) { showAll(); doorsOn_ = on; tDoor.setAttribute('aria-pressed', !on); doorShow(); try { refreshF(); } catch (e) { } }
 const tDoor = $('t-door'); tDoor.onclick = () => setDoors(!doorsOn_);
 // 방 이름 숨기기: 가구를 놓을 때 이름표가 방해되면 끌 수 있어요(이 기기에 기억해요)
 const tLbl = $('t-lbl'), LBLKEY = 'mirijip-labels-off';
@@ -2304,7 +2357,7 @@ function conflicts(f) {
   const seat = f.seat && f.seat[0] === f.x && f.seat[1] === f.y && f.seat[2] === f.ang;
   if (!seat && (any(walls) || any(windows.map(w => w.rectMm)) || any(entry.map(d => d.rectMm)))) out.push('벽에 걸려요');
   if (any([].concat(...fixtures.map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
-  if (doorsOn_ && swings.some(sw => pts.some(([x, y]) => { const dx = x - sw.hinge[0], dy = y - sw.hinge[1], a = dx * sw.u[0] + dy * sw.u[1], b = dx * sw.nv[0] + dy * sw.nv[1]; return a > 0 && b > 0 && a * a + b * b < sw.R * sw.R; }))) out.push('방문이 열리는 범위에 걸려요');
+  if (doorsOn_ && inDoorway(f) && swings.some(sw => limitOf(sw, f) < 85)) out.push('방문이 열리는 범위에 걸려요');
   if (furn.some(o => clash(f, o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
   return out;
 }
@@ -2349,9 +2402,9 @@ function snapF(f, pushOnly = false) {
 }
 const RED = new THREE.Color(0xd92d20), OKC = 0x16a34a;   // 걸림 = 빨강, 잘 들어감 = 초록
 // 벽·문에 걸린 경우는 같은 말로 알려줘요
-const badText = bad => bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요' : bad[0];
+const badText = (bad, f) => bad.some(t => /벽/.test(t)) ? '벽이나 문에 걸려 있어요' : f && /방문/.test(bad[0]) && doorTell(f).split(' · ')[0].replace('까지만', '만') || bad[0];
 function paintF(f) {
-  const bad = conflicts(f); f.bad = bad; if (isFx(f)) f.g.userData.atWall = fxAtWall(f);
+  const bad = conflicts(f); f.bad = bad; clearTimeout(doorLimits.t); doorLimits.t = setTimeout(doorLimits, 0); if (isFx(f)) f.g.userData.atWall = fxAtWall(f);
   f.g.traverse(o => { if (o.userData.deco) return; if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
     else if (o.isMesh && o.material.isMeshStandardMaterial && o.material !== M.mirror) {
       const m = o.material;
@@ -2458,10 +2511,10 @@ function refreshF() {
   });
   $('fClear').textContent = own() || !bare ? '🗑 가구 전체 없애기' : '🛋 예시 가구 다시 놓기';
   $('fBack').hidden = own() || !bare || !cleared().length; furnBar();
-  const sel = $('fSel'); sel.hidden = !selF; if (fTray) fTray.sync();
+  const sel = $('fSel'); sel.hidden = !selF; if (fTray) fTray.sync(); doorLimits();
   if (selF) {
     $('fSelName').textContent = selF.name; $('fSelSize').textContent = `가로 ${selF.w} · 깊이 ${selF.d} · 높이 ${selF.h} cm`;
-    const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
+    const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.map(t => /방문/.test(t) && doorTell(selF) || t).join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
     if (selF.lock) { w.textContent = '📌 고정돼 있어요. 꾹 누르면 옮길 수 있고, 돌리거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
     $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
     $('fLock').setAttribute('aria-pressed', !!selF.lock);
@@ -2890,7 +2943,7 @@ function bakeIn(fr) {
   lightMode();
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
-const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
+const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.98, .86, .735);
 const WALL_COZY = new THREE.Color().setRGB(.95, .875, .835), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
 const cozy = () => house.mood === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
@@ -3099,7 +3152,7 @@ function syncDollVisual() {
     if (dollStageBuilt !== stageKey()) buildDollhouse();
     dollG.visible = true;
     wallG.scale.y = tallG.scale.y = MINI_H; miniHeight(true); upper.visible = hung.visible = true; winHeads(false);   // 창·문도 벽과 같은 비율로, 넓은 창 위 벽은 빼요
-    doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_; if (o.userData.swing) o.visible = false; });   // 바닥의 문 열림 표시만 숨겨요
+    doorShow();
     ceil.visible = false;
     camera.fov = 36; camera.updateProjectionMatrix();
     sun.color.set(0xffd2a0); sun.intensity = 1.7; sun.position.set(-4.5, 8.5, 7); sun2.position.set(5, 6, -6); sun2.intensity = .16; hemi.intensity = .5; if (envSoft) scene.environment = envSoft;
@@ -3109,14 +3162,14 @@ function syncDollVisual() {
     dollG.visible = hasStage();   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
     if (dollG.visible && dollStageBuilt !== true) buildDollhouse();
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
-    doorG.visible = doorsOn_; doorG.children.forEach(o => { if (o.userData.leaf) o.visible = doorsOn_ && !low; if (o.userData.swing) o.visible = doorsOn_; });
+    doorShow();
     ceil.visible = mode === 'fp' && !low;
     camera.fov = mode === 'fp' ? who.fov : 60; camera.updateProjectionMatrix();
     sun.color.set(0xffe3b8); sun.intensity = mode === 'ov' ? .95 : .3; sun.position.set(-5, 8, 6); sun2.position.set(5, 6, -6); sun2.intensity = .32; hemi.intensity = mode === 'ov' ? .72 : .6;
     ground.material.color.set(0xe9dfd0); M.wallTop.color.set(0x2b2d31); renderer.toneMappingExposure = 1.16; floorMat.color.set(0xffffff);
   }
   tLow.setAttribute('aria-pressed', low && !on); lightMode(); if (!RL.rlMap.value) bakeSoon();
-  skyCol(); placeLabels(); furnBar();
+  skyCol(); placeLabels(); furnBar(); doorLimits();
 }
 function setDoll(on) {
   doll = on;
@@ -3310,7 +3363,7 @@ const fDragTip = document.createElement('div'); fDragTip.className = 'fdragtip';
 function dragTip(f, text) {
   clearTimeout(exTipT); const b = f && screenBox(f); if (!b) { fDragTip.hidden = true; return; }
   const bad = f.bad && f.bad.length;
-  fDragTip.textContent = text || (bad ? '⚠ ' + f.bad[0] : '✓ 잘 들어가요'); fDragTip.className = 'fdragtip ' + (bad ? 'bad' : 'ok'); fDragTip.hidden = false;
+  fDragTip.textContent = text || (bad ? '⚠ ' + (/방문/.test(f.bad[0]) && doorTell(f) || f.bad[0]) : '✓ 잘 들어가요'); fDragTip.className = 'fdragtip ' + (bad ? 'bad' : 'ok'); fDragTip.hidden = false;
   const w = fDragTip.offsetWidth, h = fDragTip.offsetHeight, W = view.clientWidth, H = view.clientHeight;
   let y = b[1] - h - 8; if (y < 62) y = Math.min(H - h - 6, b[3] + 8);
   const x = Math.max(6, Math.min(W - w - 6, (b[0] + b[2]) / 2 - w / 2));
@@ -4301,7 +4354,7 @@ function renderPayload(opts = {}) {
     leaves: doorG.children.filter((o) => o.userData.leaf).map((o) => [o, o.visible]) };
   ceil.visible = true; upper.visible = true; hung.visible = true; doorG.visible = doorsOn_;
   wallG.scale.y = 1; tallG.scale.y = 1;
-  prevState.leaves.forEach(([o]) => { o.visible = doorsOn_; });
+  prevState.leaves.forEach(([o]) => { o.visible = doorsOn_; o.scale.y = 1; });
   // 가구 userData에는 서로를 가리키는 참조(furn<->가구 정보)와 이름표 텍스처가 들어 있어요.
   // 그대로 복제하면 순환 참조로 실패해 실사 렌더가 캡처로 떨어져요. 복제 동안만 비워 둬요.
   const savedUserData = [];
@@ -4342,7 +4395,7 @@ function renderPayload(opts = {}) {
     photoLook(false);
     ceil.visible = prevState.ceil; upper.visible = prevState.upper; hung.visible = prevState.hung;
     doorG.visible = prevState.doorG; wallG.scale.y = prevState.wallY; tallG.scale.y = prevState.tallY;
-    prevState.leaves.forEach(([o, v]) => { o.visible = v; });
+    prevState.leaves.forEach(([o, v]) => { o.visible = v; }); doorShow();
   }
   // 같은 그림 텍스처가 dataURL로 중복돼 페이로드가 커지는 걸 막아요 (설비 윗면 등)
   if (Array.isArray(json.images) && Array.isArray(json.textures)) {
@@ -4546,13 +4599,19 @@ function paceNow(dt) {
   const want = on ? .42 : w < WALK.EASY ? .72 : 1; walkS.pace = (walkS.pace || 1) + (want - (walkS.pace || 1)) * Math.min(1, dt * 8); return walkS.pace;
 }
 const PASS = { ok: ['#2f9e44', '편하게 지나가요', ''], snug: ['#f08c00', '살짝 불편해요', '조금 좁지만 그대로 지나가요'], side: ['#f08c00', '살짝 불편해요', '몸을 옆으로 돌려 지나가요'], no: ['#e03131', '지나가기 힘들어요', '가구를 조금 옮겨 보세요'] };
+// 가구에 막혀 덜 열리는 문 앞에 서면 어디까지 열리는지, 지나갈 폭이 얼마인지 알려줘요
+function doorGap(X, Y) {
+  if (!doorsOn_) return null; let sw = null, bd = 1100; swings.forEach(w => { const d = Math.hypot((w.r[0] + w.r[2]) / 2 - X, (w.r[1] + w.r[3]) / 2 - Y); if (w.max < 75 && d < bd) { bd = d; sw = w; } }); if (!sw) return null;
+  const t = sw.max * Math.PI / 180, k = sw.R * Math.cos(t), w = doorW(sw);
+  return { w, lv: WALK.level(w), a: [sw.hinge[0] + sw.u[0] * sw.R, sw.hinge[1] + sw.u[1] * sw.R], b: [sw.hinge[0] + k * (Math.cos(t) * sw.u[0] + Math.sin(t) * sw.nv[0]), sw.hinge[1] + k * (Math.cos(t) * sw.u[1] + Math.sin(t) * sw.nv[1])], sub: sw.max < 8 ? '문이 안 열려요' : `문이 ${Math.round(sw.max / 5) * 5}°까지만 열려요` };
+}
 let passEl = null, passG = null, passK = '';
 function passShow(g) {
-  if (mode === 'ov' || photoBusy) g = null; const k = g ? [g.lv, g.w / 10 | 0, g.a[0] | 0, g.a[1] | 0].join() : ''; if (k === passK) return; passK = k;
+  if (mode === 'ov' || photoBusy) g = null; const k = g ? [g.sub || '', g.lv, g.w / 10 | 0, g.a[0] | 0, g.a[1] | 0].join() : ''; if (k === passK) return; passK = k;
   if (!passEl) { if (!g) return; passEl = document.createElement('div'); passEl.id = 'passTip'; passEl.className = 'passtip'; passEl.setAttribute('role', 'status'); view.appendChild(passEl);
     passG = new THREE.Group(); const m = () => new THREE.MeshBasicMaterial({ transparent: true, opacity: .92, depthTest: false, depthWrite: false, toneMapped: false }); for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m()); o.renderOrder = 40; passG.add(o); } scene.add(passG); }
   passEl.hidden = !g; passG.visible = !!g; if (!g) return;
-  const [c, t, sub] = PASS[g.lv], cm = Math.floor(g.w / 10 + .05); passEl.dataset.lv = g.lv; passEl.innerHTML = `<b><i></i>${t}</b><span>통로 폭 ${cm}cm${sub ? ' · ' + sub : ''}</span>`;
+  const [c, t, sub0] = PASS[g.lv], sub = g.sub || sub0, cm = Math.floor(g.w / 10 + .05); passEl.dataset.lv = g.lv; passEl.innerHTML = `<b><i></i>${t}</b><span>통로 폭 ${cm}cm${sub ? ' · ' + sub : ''}</span>`;
   const ax = wx(g.a[0]), az = wz(g.a[1]), bx = wx(g.b[0]), bz = wz(g.b[1]), L = Math.hypot(bx - ax, bz - az) || .01; passG.position.set((ax + bx) / 2, .025, (az + bz) / 2); passG.rotation.y = -Math.atan2(bz - az, bx - ax);
   passG.children.forEach((o, i) => { o.material.color.set(c).convertSRGBToLinear(); o.scale.set(i ? .025 : L, 1, i ? .2 : .045); o.position.x = i ? (i * 2 - 3) * (L / 2 - .0125) : 0; });
 }
@@ -4578,7 +4637,7 @@ function step(dt) {
   if (man && wf) { const X = P.x * 1000 + CX, Y = P.z * 1000 + CY, now = performance.now() / 1000; walkT = Math.max(walkT + dt, now);
     gather(X, Y); const cold = nearF.find(f => !footMaps.has(footKey(f))); if (cold) footMap(cold);   // 다가가기 전에 한 프레임에 하나씩 미리 재 둬요
     const q = WALK.step(walkS, X, Y, dx * 1000, dz * 1000, dt, walkT, bodyD); P.x = wx(q.x); P.z = wz(q.y); if (q.x === X && q.y === Y && (f || s)) { P.vx *= .8; P.vz *= .8; }
-    passShow(WALK.watch(walkS, q.x, q.y, X, Y, walkT, bodyD, byFurn)); }
+    const wg = WALK.watch(walkS, q.x, q.y, X, Y, walkT, bodyD, byFurn); passShow(doorGap(q.x, q.y) || wg); }
   else { passShow(null);
   if (dx) { if (free(P.x + dx, P.z, wf)) P.x += dx; else P.vx = 0; }
   if (dz) { if (free(P.x, P.z + dz, wf)) P.z += dz; else P.vz = 0; } }
@@ -4638,7 +4697,7 @@ function digAt(e) {
 const wallUI = MirijipWalls.start({
   dropFx: (list, note) => { putFxOff(fxOff.concat(list)); refreshF(); saveF(); toast(note, { label: '되돌리기', go: undoF }); },
   // 그 문이 지금 열리는 모양: [경첩 끝, 여는 쪽], 문짝이 없으면 null
-  swing: r => { const s = swings.find(q => q.r.join() === r.join()); return s ? [s.u[0] + s.u[1] < 0 ? 1 : 0, s.nv[0] + s.nv[1]] : null; }, showDoors: () => { if (!doorsOn_) setDoors(true); },
+  swing: r => { const s = swings.find(q => q.r.join() === r.join()); return s ? Object.assign([s.u[0] + s.u[1] < 0 ? 1 : 0, s.nv[0] + s.nv[1]], { guess: s.guess }) : null; }, showDoors: () => { if (!doorsOn_) setDoors(true); },
   view, scene, house: house0, rooms, wx, wz, roomAt, commit: commitEdit, dims: openWallEdit, height: () => H * wallG.scale.y, camera, toast, mats: wallMats, fr,
   ray: (e, y) => { gripRay.constant = -y; const p = new THREE.Vector3(); return rayAt(e).ray.intersectPlane(gripRay, p) && [p.x * 1000 + CX, p.z * 1000 + CY]; }, hits: (e, list) => rayAt(e).intersectObjects(list, false)[0],
   // 벽을 처음 띄울 자리: 전체 보기는 화면 가운데, 1·3인칭은 사람 앞 1.6m
@@ -4743,6 +4802,7 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } }
   else { if (camera.near > .05) { camera.near = .05; camera.updateProjectionMatrix(); } step(dt); }   // 가까이 볼 때 몸이 잘려 보이지 않게
+  doorPose(dt);
   if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
 
