@@ -8,16 +8,20 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
   gtag('config', 'G-XZ9S5RDKSE');
-  // 미리집 주요 행동 세기: mjT('이름', {추가 정보})
+  // 미리쏙 주요 행동 세기: mjT('이름', {추가 정보})
   function mjT(n, p) { try { gtag('event', n, p || {}); } catch (e) { } }
 </script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>내 평면도로 만들기 | 미리집</title>
+<link rel="icon" href="images/icons/favicon.ico" sizes="32x32">
+<link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icons/apple-touch-icon.png">
+<link rel="manifest" href="images/icons/site.webmanifest">
+<title>내 평면도로 만들기 | 미리쏙</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="미리집">
-<meta property="og:title" content="미리집 | 내 평면도로 3D 집 만들기">
+<meta property="og:site_name" content="미리쏙">
+<meta property="og:title" content="미리쏙 | 내 평면도로 3D 집 만들기">
 <meta property="og:description" content="분양 팸플릿 PDF나 평면도 캡처를 올리면 1분 만에 3D 집이 만들어져요.">
 <meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -26,25 +30,33 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/create.css">
+<link rel="stylesheet" href="css/create.css?v=3">
 </head>
 <body>
 <div class="app">
   <aside class="panel">
-    <a class="back" href="./">← 미리집</a>
+    <a class="back" href="./" aria-label="미리쏙 첫 화면으로"><span aria-hidden="true">←</span><picture><source srcset="images/brand/logo-white.svg?v=3" media="(prefers-color-scheme: dark)"><img src="images/brand/logo.svg?v=3" alt="" width="102" height="28"></picture></a>
     <h1>내 평면도로 만들기</h1>
     <ol class="steps" id="steps">
       <li data-s="1">평면도 올리기</li>
-      <li data-s="2">집 부분 고르기 (필요할 때만)</li>
+      <li data-s="2"><span>집 부분 고르기 <span style="white-space:nowrap">(필요할 때만)</span></span></li>
       <li data-s="3">자동으로 3D 만들기</li>
     </ol>
+    <p class="kind" id="s1kind" hidden></p>
 
     <section class="step" id="s1">
-      <p>분양 팸플릿 PDF나 평면도 사진(JPG, PNG)을 올려주세요. 파일은 이 브라우저 안에서만 처리되고 어디에도 전송되지 않아요.</p>
+      <div class="picks">
       <label class="drop" id="drop">
         <input type="file" id="file" accept="application/pdf,image/*">
-        <b>파일 선택</b><span>또는 여기로 끌어다 놓기</span>
+        <b>📄 PDF 파일 선택</b><span>팸플릿 PDF가 있으면 PDF로 올려 주세요. 도면에 적힌 치수까지 읽어서 가장 정확해요.</span><span class="pconly">파일을 이 화면에 끌어다 놓아도 돼요</span>
       </label>
+      <label class="drop2" id="drop2">
+        <input type="file" id="file2" accept="image/*">
+        <b>🖼 이미지로 올리기 <small class="beta">시험 중</small></b>
+        <span>평면도 사진·캡처(JPG, PNG)도 올릴 수 있어요. 흐린 그림은 덜 정확할 수 있어요.</span>
+      </label>
+      </div>
+      <p class="tip safe">🔒 가입·인증 없이 바로 쓸 수 있어요. 파일은 내 기기에서만 처리되고 서버로 보내지 않아요.</p>
       <p class="msg" id="s1msg"></p>
       <div class="thumbs" id="thumbs"></div>
     </section>
@@ -58,8 +70,41 @@
 
     <section class="step" id="sA" hidden>
       <ul class="prog" id="prog"></ul>
+      <div id="slowNote" hidden>
+        <p class="msg">분석이 오래 걸리고 있어요. 한 쪽에 그림이 많으면 그럴 수 있어요. 기다리셔도 되고, 평면도 부분만 직접 감싸면 더 빨리·정확하게 읽어요.</p>
+        <div class="row"><button class="btn" id="slowCrop" type="button">평면도 부분 직접 고르기</button></div>
+      </div>
       <div id="sum" hidden>
         <p class="msg ok" id="sumHead"></p>
+        <div class="risk" id="sumRisk" hidden>
+          <b>불안한 부분</b>
+          <ul id="riskList"></ul>
+        </div>
+        <div class="cmp" id="cmpBar">
+          <span class="cmpT">평면도 그림에서 원본과 인식 결과(빨강 벽·파랑 창문·주황 문)를 비교해 보세요</span>
+          <div class="seg" role="group" aria-label="비교 방법">
+            <button type="button" data-cmp="orig" aria-pressed="false">원본</button><button type="button" data-cmp="mix" aria-pressed="true">겹쳐 보기</button><button type="button" data-cmp="res" aria-pressed="false">결과만</button>
+          </div>
+          <label class="cmpR">결과 진하기 <input type="range" id="cmpA" min="0" max="100" value="80"></label>
+          <button type="button" class="btn small" id="cmpFlip" aria-pressed="false">▶ 번갈아 보기</button>
+        </div>
+        <div class="confirm" id="confirmBox" hidden>
+          <b id="confirmTitle"></b>
+          <p class="tip">원본 그림에서 주황색으로 표시한 방만 확인하면 돼요. 그림 속 방이나 아래 이름을 누르세요.</p>
+          <div class="chips" id="confirmChips"></div>
+          <div class="roomedit" id="roomEdit" hidden>
+            <b id="roomEditTitle"></b><p class="tip" id="roomEditWhy"></p>
+            <div class="chips" id="nameChips"></div>
+            <label class="field">방 이름<input id="editName" list="roomNames"></label>
+            <div class="dims">
+              <label class="field">가로 (m)<input id="editW" type="number" step="0.01" min="0" inputmode="decimal"></label>
+              <label class="field">세로 (m)<input id="editD" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            </div>
+            <p class="tip" id="editArea"></p>
+            <div class="row"><button class="btn primary" type="button" id="editSave">고치고 확인 완료</button><button class="btn" type="button" id="editOk">이대로 맞아요</button></div>
+          </div>
+          <button class="btn whole" type="button" id="confirmAll">전부 맞아요</button>
+        </div>
         <ul class="list" id="sumList"></ul>
         <form id="saveForm">
           <label class="field">집 이름<input id="hName" required></label>
@@ -70,7 +115,13 @@
             <label class="field">천장 높이 (m)<input id="hCeil" type="number" step="0.05" min="2" max="3.5" value="2.3" required></label>
           </details>
           <p class="msg" id="saveMsg"></p>
-          <button class="btn primary big" type="submit">3D로 보기</button>
+          <button class="btn primary big" type="submit" id="goBtn">3D로 보기</button>
+          <div class="escape" id="escape" hidden>
+            <p>어떻게 할까요?</p>
+            <button class="btn" type="button" id="escPdf">📄 PDF로 다시 올리기</button>
+            <button class="btn" type="button" id="escArea">✂️ 집 부분 다시 고르기</button>
+            <button class="btn primary" type="submit" id="escGo">그래도 3D로 진행하기</button>
+          </div>
         </form>
         <p class="tip">빨간색은 벽, 파란색은 창문, 주황색은 문, 보라색은 붙박이 설비예요. 틀린 곳이 있으면 <button class="linkbtn" id="toEdit" type="button">직접 고치기</button></p>
       </div>
@@ -78,7 +129,7 @@
     </section>
 
     <section class="step" id="s3" hidden>
-      <p class="msg bad">그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.</p>
+      <p class="msg bad" id="s3why">그림이 작거나 흐려서 도면 숫자를 자동으로 읽지 못했어요. 숫자 하나만 알려주시면 이어서 만들어요.</p>
       <svg class="howto" viewBox="0 0 300 70" role="img" aria-label="치수선 예시: 3,800이라고 적힌 숫자를 한 번 누르기">
         <line x1="45" y1="40" x2="255" y2="40" stroke="currentColor" stroke-width="1.5"/>
         <line x1="45" y1="22" x2="45" y2="58" stroke="currentColor" stroke-width="3"/>
@@ -87,9 +138,11 @@
         <circle cx="150" cy="28" r="16" fill="none" stroke="#2346c8" stroke-width="3"/><text x="150" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#2346c8">여기 누르기</text>
       </svg>
       <p>① 평면도 바깥의 <b>치수 숫자</b>(예: 3,800) 하나를 누르세요. 양 끝 눈금을 자동으로 찾아 파란 선으로 보여줘요.<br>② 그 숫자를 아래에 입력하세요.</p>
-      <p class="tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
+      <p class="tip" id="s3tip">파란 선이 엉뚱하면 선의 <b>왼쪽 끝 눈금</b>과 <b>오른쪽 끝 눈금</b>을 차례로 직접 눌러도 돼요. 긴 치수(전체 폭 등)를 고를수록 더 정확해요.</p>
+      <div class="s3img" id="s3img" hidden><p class="tip" id="s3imgTip"></p><button class="btn whole" type="button" id="s3whole">페이지 전체 보기</button></div>
       <label class="field">그 구간의 길이 (mm)<input type="number" id="calMm" inputmode="numeric" placeholder="예: 3800" min="100" step="1"></label>
       <p class="msg" id="s3msg">두 점을 눌러주세요.</p>
+      <div class="s3pick" id="s3pick" hidden></div>
       <div class="nav"><button class="btn" data-go="2">이전</button><button class="btn primary" id="s3next" disabled>계속 만들기</button></div>
     </section>
 
@@ -121,15 +174,18 @@
 
   <main class="stage" id="stage">
     <canvas id="cv"></canvas>
-    <p class="empty" id="empty">평면도를 올리면 여기에 보여요.</p>
+    <p class="empty" id="empty">평면도를 올리면 여기에 보여요.<br>파일을 여기에 끌어다 놓아도 돼요.</p>
   </main>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="js/store.js"></script>
-<script src="js/autoplan.js"></script>
-<script src="js/measure.js"></script>
-<script src="js/create.js"></script>
+<script src="js/store.js?v=5"></script>
+<script src="js/autoplan.js?v=7"></script>
+<script src="js/pages.js?v=2"></script>
+<script src="js/measure.js?v=4"></script>
+<script src="js/confirm-core.js?v=2"></script>
+<script src="js/schematic.js?v=1"></script>
+<script src="js/create.js?v=7"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

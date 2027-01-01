@@ -1,0 +1,34 @@
+// 새 가구 시험: THREE_DIR=three@0.147.0 폴더 node tools/test-kit2.js
+// 새 가구를 모두 놓아 보고, 저장·되살리기, 아기용품과 젖병 소독기, kit2.bin이 늦거나 안 올 때를 봐요.
+const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
+const root = path.join(__dirname, '..'), T3 = process.env.THREE_DIR;
+const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': /html$/.test(f) ? 'text/html' : /js$/.test(f) ? 'text/javascript' : /css$/.test(f) ? 'text/css' : 'application/octet-stream' }); s.end(d); }); });
+let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '  ok ' : 'FAIL ', n, v ? '' : x); };
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const open = async (kit2, house = 'goyang-55b') => { const c = await b.newContext({ viewport: { width: 700, height: 500 } }), p = await c.newPage(), errs = []; p.setDefaultTimeout(100000); p.on('pageerror', e => errs.push(e.message));
+    await p.route(/^https:/, r => { const m = r.request().url().match(/three@0\.147\.0\/(.*)$/); return m && T3 ? r.fulfill({ path: path.join(T3, m[1]), contentType: 'text/javascript' }) : r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); });
+    await p.route(/js\/viewer\.js/, async r => { const s = await (await r.fetch()).text(); r.fulfill({ contentType: 'text/javascript', body: s.replace('dollReady = true;\n', 'dollReady = true; window.__ev = x => eval(x);\n') }); }); if (kit2) await p.route(/kit2\.bin/, kit2);
+    const E = x => p.evaluate(x => __ev(x), x), go = async w => { await p.goto(`http://localhost:${srv.address().port}/viewer.html?house=samples/${house}`); await p.waitForFunction(w => window.__ev && __ev(w), w); }; return { p, E, go, errs, c }; };
+  const all = async () => { const { p, E, go, errs, c } = await open(); await go('KIT && kit2On && dollStageBuilt !== null');
+    ok('분류 순서: 직접 만들기가 맨 끝', (await E(`[...fCat.options].map(o => o.textContent).join()`)) === '침실,거실,주방·가전,욕실·싱크대·붙박이장,수납,서재·운동,아기·아이,반려동물·생활,직접 만들기 (모양 고르기)');
+    ok('아기·아이 칸에 베이비룸', await E(`(fCat.value = 7, fCat.onchange(), [...fType.options].some(o => o.value === 'babyroom') && fType.options.length >= 15)`));
+    const r = await E(`(() => { const no = [], ts = Object.keys(FTYPES).filter(k => FTYPES[k].k); ts.forEach((t, i) => { const q = FTYPES[t]; for (const s of [1, .8, 1.3]) { const f = { type: t, name: q.n, w: Math.round(q.w * s), d: q.d, h: q.h, x: 0, y: 0, ang: 0, id: 9000 + i }, g = buildFurn(f), b = new THREE.Box3(); g.traverse(o => { if (o.isMesh && !o.userData.ring && o.geometry.attributes.color) b.expandByObject(o); }); const z = b.getSize(new THREE.Vector3());
+      if (Math.abs(z.x - f.w / 100) > .012 || Math.abs(z.z - f.d / 100) > .012 || Math.abs(z.y - f.h / 100) > .012) no.push(t + ':' + [z.x, z.z, z.y].map(v => v.toFixed(2))); const l = propsFor(f, [f], 0).concat(propsFor(f, [f], 1)); if (l.some(([n]) => !KIT[n])) no.push(t + ' 소품'); } }); return [ts.length, no]; })()`); ok(`새 모양 가구 ${r[0]}가지가 적은 크기 그대로`, r[0] > 55 && !r[1].length, r[1].join(' '));
+    const n = await E(`(() => { ['babyroom', 'lounge', 'crib', 'cart', 'playmat', 'range', 'sofa', 'vanity'].forEach((t, i) => { const q = FTYPES[t]; addF({ type: t, name: q.n, w: q.w, d: q.d, h: q.h, x: rooms[0].posMm[0] + i * 300, y: rooms[0].posMm[1], ang: 0 }, false); }); saveF(); refreshF(); return furn.length; })()`);
+    const has = () => E(`fixtureProps(/true\\|/.test(fxKey))[1].map(e => e[0]).join()`); ok('아기용품이 있으면 젖병 소독기', /kSteril/.test(await has()) && /kMilk/.test(await has()));
+    await go('KIT && kit2On && furn.length'); ok('다시 열어도 그대로', (await E('furn.map(f => f.type).join()')) === 'babyroom,lounge,crib,cart,playmat,range,sofa,vanity' && n === 8, n);
+    ok('소파에 담요, 화장대에 소품', await E(`/sThrow/.test(furn[6].g.userData.propKey) && /bRabbit/.test(furn[7].g.userData.propKey)`)); await E(`(furn.filter(f => /babyroom|crib/.test(f.type)).forEach(delF), refreshF(), 0)`); ok('아기용품을 지우면 젖병도 치움', !/kSteril/.test(await has()));
+    ok('오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
+  const kit3 = async () => {   // 국민템: 소품으로도 나오고, 링크로 보내도 그대로이고, 모델만 못 받아도 집은 나와요
+    const { E, go, p, errs, c } = await open(null, 'goyang-55a'); await go('KIT && kit2On && dollStageBuilt !== null');
+    ok('예시 집에 국민템 가구 7가지', await E(`['panelfridge', 'washtower', 'rolltv', 'tallshelf', 'bumperbed', 'foldchange', 'edutable'].every(t => stageAll.items.some(f => f.type === t))`));
+    ok('텀블러·모빌·꼬꼬닭 소품', await E(`(l => ['dTumbler', 'bMobile', 'bHen'].every(n => l.includes(n)))(stageAll.items.flatMap((f, i, a) => propsFor(f, a, 0).map(q => q[0])))`));
+    ok('국민템끼리 벽·가구에 안 걸림', await E(`(() => { const s = furn, it = stageAll.items, big = it.filter(f => !f.lift && f.h >= 5 && f.type !== 'art'), bad = big.filter(f => { furn = big.filter(q => q !== f); return /^(panelfridge|washtower|rolltv|tallshelf|bumperbed|foldchange)$/.test(f.type) && conflicts(f).length; }); furn = s; return !bad.length; })()`));
+    ok('국민템 오류 없음', !errs.length, errs.join(' | ')); await c.close();
+    const o = await open(null, 'goyang-55a'); await o.p.route(/kit3\.bin/, r => r.fulfill({ status: 404, body: '' })); await o.go('KIT && kit2On && dollStageBuilt !== null'); ok('kit3만 못 받아도 집이 나옴', await o.E(`stageAll.items.length > 20 && !KIT.bHen && !!KIT.lounge`)); ok('kit3가 없을 때 오류 없음', !o.errs.length, o.errs.join(' | ')); await o.c.close(); };
+  const late = async () => { let send; const wait = new Promise(q => { send = q; }), { E, go, p, errs, c } = await open(async r => { await wait; r.continue(); }); await go('KIT && !kitWait && dollStageBuilt !== null'); ok('kit2가 늦어도 집부터 보여줌', !(await E('kit2On'))); const a = await E('stageAll.items.length'); send();
+    await p.waitForFunction(() => __ev('kit2On')); ok('늦게 와도 바꿔 그림', a === await E('stageAll.items.length') && await E(`stageAll.items.some(f => f.type === 'lounge') && !!dollG.children.find(g => g.userData.ex && g.userData.ex.type === 'sofa').userData.prop`)); ok('늦을 때 오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
+  const none = async () => { const { E, go, errs, p, c } = await open(r => r.fulfill({ status: 404, body: '' }), 'goyang-55a'); await go('KIT && !kitWait && dollStageBuilt !== null'); await p.waitForTimeout(500); ok('kit2를 못 받아도 예시 집이 나옴', await E(`!kit2On && stageAll.items.length > 20 && !fixtureProps(true)[1].some(e => !KIT[e[0]])`)); ok('못 받을 때 오류 없음', !errs.length, errs.join(' | ')); await c.close(); };
+  await Promise.all([all(), late(), none(), kit3()]); await b.close(); srv.close(); console.log(bad ? `실패 ${bad}` : '모두 통과'); process.exit(bad ? 1 : 0);
+})();
