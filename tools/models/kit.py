@@ -270,7 +270,7 @@ def drum(r, h, top, n, k=1, fd=.011, inset=.018):   # 둥근 통: 도톰한 상�
     lathe([(r - .012, 0), (r - .003, .004), (r, .012), (r, top - .012), (r - .004, top - .003), (r - .014, top)], 0, 0, h - top, 'Twood', seg=64, sy=k); N = n * 6; R = r - inset; vs = []
     for z in (.0, h - top + .002):
         for i in range(N): a = 2 * math.pi * i / N; q = R - fd * (1 - abs(math.sin(math.pi * (i % 6) / 6)) ** .6); vs.append((q * math.cos(a), q * math.sin(a) * k, z))
-    o = newobj(vs, [(i, (i + 1) % N, N + (i + 1) % N, N + i) for i in range(N)], 'Twood'); o.data['vg'] = 1; q = o.data.attributes.new('k', 'FLOAT', 'POINT'); q.data.foreach_set('value', [(.5, .86, 1, 1.04, 1, .86)[i % 6] for _ in (0, 1) for i in range(N)])
+    o = newobj(vs, [(i, (i + 1) % N, N + (i + 1) % N, N + i) for i in range(N)], 'Twood'); o.data['vg'] = 1; q = o.data.attributes.new('k', 'FLOAT', 'POINT'); q.data.foreach_set('value', [(.62, .9, 1, 1.04, 1, .9)[i % 6] for _ in (0, 1) for i in range(N)])
 def coffee(w, d, h): drum(w / 2, h, .045, max(30, round(w * 46)), d / w)
 def chair(w, d, h):   # 둥글게 감싸는 나무 등받이 + 도톰한 방석
     sh = .43; fx, bx = w / 2 - .03, w / 2 - .035
@@ -370,7 +370,7 @@ def leaves(spots, L, W, cols, rnd, seg=4):
         if V: newobj(V, F, 'leaf', col).data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', K)
 GREEN = [0x55743a, 0x718c48, 0x435f31, 0x829b55]
 def pot(x, y, z, r, h, col):   # 둥글게 부푼 도자기 화분과 흙
-    lathe([(r * .62, 0), (r * .72, .005), (r * .9, h * .25), (r, h * .6), (r * .97, h * .9), (r * .93, h), (r * .86, h), (r * .85, h * .9)], x, y, z, 'matte', col, 32); o = lathe([(r * .86, 0), (r * .5, h * .03), (.004, h * .04)], x, y, z + h * .88, 'matte', 0x5a4636, 20)
+    lathe([(r * .62, 0), (r * .72, .005), (r * .9, h * .25), (r, h * .6), (r * .97, h * .9), (r * .93, h), (r * .86, h), (r * .85, h * .9)], x, y, z, 'matte', col, 32); o = lathe([(r * .86, 0), (r * .5, h * .03), (.004, h * .04)], x, y, z + h * .88, 'matte', 0x8a725a, 20)
 def leafplant(x, y, z, h, n, L, W, pc, seed):
     rnd = random.Random(seed); ph = h * .42; pot(x, y, z, ph * .55, ph, pc); leaves([(Vector((x + rnd.uniform(-.2, .2) * ph, y + rnd.uniform(-.2, .2) * ph, z + ph * .9 + rnd.random() * (h - ph) * .4)), rnd.random() * 6.28, rnd.uniform(.2, 1.2)) for _ in range(n)], L, W, GREEN[:2], rnd, 3)
 def ficus(w, d, h, seed=1):   # 잎이 큰 관엽수: 곧게 벌어진 줄기 여러 대, 줄기 위쪽에만 둥근 잎이 좌우로 번갈아 달려 사이가 비쳐 보여요
@@ -580,7 +580,7 @@ def d_place():   # 한 사람 자리: 매트·접시·밥그릇·수저·컵
     [tube([(.125 + .013 * k, -.1, .008), (.122 + .011 * k, .1, .008)], .0028, 'metal', BRASS, 5, .002) for k in range(2)]; tube([(.165, -.1, .008), (.165, .06, .008)], .003, 'metal', BRASS, 5); ball(.018, .165, .08, .009, 'metal', BRASS, 1, (.75, 1.1, .2)); lathe([(.024, 0), (.029, .004), (.033, .08), (.029, .08), (.026, .02), (.004, .018)], .15, .165, 0, 'gloss', 0xe2e8e4, 16)
 def d_apples():
     lathe([(.06, 0), (.062, .006), (.022, .016), (.018, .055), (.03, .066), (.13, .074), (.145, .094), (.138, .094), (.12, .08), (.004, .078)], 0, 0, 0, 'gloss', WHT, 32); [apple(math.cos(a) * r, math.sin(a) * r, z, .034, c) for a, r, z, c in ((0, .07, .078, 0xa4bd55), (1.26, .068, .078, 0xb3c765), (2.5, .07, .078, 0x9db64e), (3.77, .07, .078, 0xb3c765), (5.02, .069, .078, 0xc8593f), (.6, .022, .128, 0xa4bd55))]
-def d_vase(): sprays(0, 0, 0, .5, .066, .2, 18, 7, spread=.7)
+def d_vase(): sprays(0, 0, 0, .52, .068, .2, 18, 7, spread=.9)
 def d_candle():
     for x, y, h in ((-.04, 0, .16), (.045, .02, .11)): lathe([(.034, 0), (.034, .005), (.008, .012), (.007, h * .8), (.017, h * .88), (.017, h)], x, y, 0, 'metal', BRASS, 16); lathe([(.0095, 0), (.009, .11), (.003, .113)], x, y, h - .008, 'matte', 0xf7efe0, 10); ball(.007, x, y, h + .114, 'glow', 0xffd9a0, 1, (.8, .8, 1.7))
 def d_tea():
@@ -1380,13 +1380,13 @@ def m_juterug(w, d, h):   # 둥글게 엮은 황마 러그: 동심원으로 도�
     lathe(P + [(.002, .013)], 0, 0, 0, 'Trug', 0xffffff, 52, sy=sy)
 def p_bigthrow():   # 소파 앉는 자리에 비스듬히 걸쳐 바닥 쪽으로 흘러내리는 굵은 뜨개 담요. 원점은 앉는 면 높이의 앞 모서리, 앞이 -y
     A = box(2.2, 1.2, .5, 0, .6, -.5, 'x', r=.07, seg=5); PARTS.pop(); z0 = .6; A.data.transform(Matrix.Translation((0, 0, z0))); w, L, nx, ny = .74, 1.5, 30, 58
-    o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xf0e5d2); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
+    o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xe9dac3); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
     for l in o.data.loops: v = o.data.vertices[l.vertex_index].co; uv.data[l.index].uv = (v.x, v.y)
-    for v in o.data.vertices: x, y = v.co.x, v.co.y; f = x / w; v.co = Vector((x * .66, y, .018 * math.sin(f * 17 + 1.2 * math.sin(y * 3)) + .01 * math.sin(f * 31 + y * 5)))   # 세로로 주름을 모아 둔 채 떨어뜨려요
+    for v in o.data.vertices: x, y = v.co.x, v.co.y; f = x / w; v.co = Vector((x * .58, y, .03 * math.sin(f * 21 + 1.3 * math.sin(y * 2.6)) + .012 * math.sin(f * 37 + y * 5)))   # 세로로 주름을 모아 둔 채 떨어뜨려요
     o.data.transform(Matrix.Translation((.05, .36, z0 + .06)) @ Matrix.Rotation(.42, 4, 'Z')); fl = box(6, 6, .02, 0, 0, -.02, 'x'); PARTS.pop(); vg = o.vertex_groups.new(name='p'); vg.add(list(range(ny * (nx + 1) - 5 * (nx + 1), (ny + 1) * (nx + 1))), 1, 'REPLACE'); sim(o, 60, (.5, 14, 5), .4, None, .0, 1, 'p', [A, fl], .01, 60); V = o.data.vertices; n = nx + 1
     for row, nxt in ((0, 1), (ny, ny - 1)):
-        for i in range(0, n, 1): a = V[row * n + i].co; b = V[nxt * n + i].co; t = (a - b).normalized() * .07; e = a + t; e.z -= .012 if row == 0 else 0; e.z = max(.012, e.z); tube([tuple(a), tuple(e)], .0058, 'knit', 0xf0e5d2, 5, .004)
-    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .016; s.offset = 1; apply(o); o.data.shade_smooth(); reg(o, 'knit', 0xf0e5d2); [bpy.data.objects.remove(q) for q in (A, fl)]; [q.data.transform(Matrix.Translation((0, 0, -z0))) for q, *_ in PARTS]
+        for i in range(0, n, 1): a = V[row * n + i].co; b = V[nxt * n + i].co; t = (a - b).normalized() * .07; e = a + t; e.z -= .012 if row == 0 else 0; e.z = max(.012, e.z); tube([tuple(a), tuple(e)], .0058, 'knit', 0xe9dac3, 5, .004)
+    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .016; s.offset = 1; apply(o); o.data.shade_smooth(); reg(o, 'knit', 0xe9dac3); [bpy.data.objects.remove(q) for q in (A, fl)]; [q.data.transform(Matrix.Translation((0, 0, -z0))) for q, *_ in PARTS]
 def p_stack():   # 흰 책 두 권과 작은 화분
     sbox(.25, .18, .028, 0, 0, 0, 'matte', 0xf4efe5, rot=('Z', .06)); sbox(.243, .172, .02, .004, -.003, .004, 'paper', 0xfaf7f0, rot=('Z', .06)); sbox(.225, .165, .026, .004, .002, .0285, 'matte', 0xe9dfce, rot=('Z', -.05)); lathe([(.03, 0), (.046, .012), (.052, .034), (.045, .056), (.034, .066), (.03, .062)], .01, .005, .055, 'gloss', 0xfaf6ee, 24); rnd = random.Random(2); leaves([(Vector((.01, .005, .112)), k * 2.4, rnd.uniform(.2, 1)) for k in range(9)], .042, .024, GREEN, rnd, 3)
 def p_candletray():   # 짙은 올리브색 접시 위 흰 초
@@ -1400,8 +1400,8 @@ def p_cutboard():   # 벽에 기대 세운 손잡이 도마
     sbox(.2, .016, .36, .1, -.006, 0, 'Dwood', 0xc39a68, rot=('X', -.1))   # 뒤에 선 네모 도마
     o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0xa9713f, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
 def p_greens(): sprays(0, 0, 0, .5, .075, .2, 21, 5, True, 0xf7f3eb, (0xfffdf4, 0xf7f3dc, 0xe6e6b4), .8)   # 맑은 유리병에 꽂은 초록 가지와 잔꽃
-def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x8a4f24, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xa9713f, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xc98f52, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
-def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x, y, z, .037, c) for x, y, z, c in ((-.07, .035, .016, 0x94a83a), (.01, .045, .016, 0x879c33), (.08, .025, .016, 0xa2b446), (-.035, -.04, .016, 0x879c33), (.05, -.045, .016, 0x94a83a), (.005, .0, .068, 0xa2b446))]
+def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x7d5a38, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xb09470, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xb89a70, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
+def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x * 1.08, y * 1.08, z, .043, c) for x, y, z, c in ((-.07, .035, .016, 0x94a83a), (.01, .045, .016, 0x879c33), (.08, .025, .016, 0xa2b446), (-.035, -.04, .016, 0x879c33), (.05, -.045, .016, 0x94a83a), (.005, .0, .08, 0xa2b446))]
 def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람 구멍
     c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
     cyl(R, .01, x0, y + .003, z0, 'y', 'matte', 0x3c3f42, 48); [ring(R * k / 6, .0032, x0, y - .008, z0, 'y', 'matte', 0xe4e1d8, 48, 4) for k in range(1, 7)]; [bar((x0, y - .008, z0), (x0 + math.cos(a) * R, y - .008, z0 + math.sin(a) * R), .003, 'matte', 0xe4e1d8, 4) for a in [math.pi * k / 6 for k in range(12)]]; cyl(R * .2, .012, x0, y - .01, z0, 'y', 'gloss', 0xdedbd2, 24)
@@ -1435,7 +1435,7 @@ def finish(name, w, d, h):
             for dr in dirs:
                 v = t * dr.x + b * dr.y + nn * dr.z; hit = bvh.ray_cast(q, v, D); wt = dr.z + .25; ws += wt; s += wt * (1 if hit[0] is None else min(1, hit[3] / D) ** .7)
             ao[i] = s / ws
-        a = np.clip(ao * 1.06, 0, 1); a = .58 + .42 * a if name == 'crib' else .25 + .75 * a   # 가는 살이 촘촘한 침대는 그늘이 겹쳐 까맣게 돼서 옅게 해요
+        a = np.clip(ao * 1.06, 0, 1); a = .58 + .42 * a if name in ('crib', 'table', 'round', 'coffee', 'side', 'cround') else .25 + .75 * a   # 가는 살이 촘촘한 침대는 그늘이 겹쳐 까맣게 돼서 옅게 해요
         a = a if role not in ('glow', 'screen', 'paper') else np.ones(len(p)); a = .5 + .5 * a if role == 'leaf' and min(col) > .5 else a; C = np.outer(a, col)   # 꽃잎은 빛이 비쳐서 안쪽도 밝아요
         # 질감 좌표: 가장 넓게 향한 면으로 투영 (1 = 1m). 나뭇결은 긴 쪽을 따라가요
         ext = P.max(0) - P.min(0); UV = np.empty((len(P), 2)); fn = np.cross(P[1::3] - P[::3], P[2::3] - P[::3]); ax = np.repeat(np.abs(fn).argmax(1), 3)
