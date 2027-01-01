@@ -197,11 +197,11 @@ const FLOOR_MIRROR = `
   if (rlMirK.x > 0.) { vec4 m = rlMirM * vec4(vRl, 1.); vec2 uv = m.xy / m.w; float c = saturate(dot(normal, normalize(vViewPosition))); reflectedLight.indirectSpecular += texture2D(rlMir, uv + rlMirK.zw).rgb * rlMirK.y * (.045 + .955 * pow(1. - c, 5.)); }`;
 // 사진용 빛이 벽·바닥 바로 앞에 놓였을 때 그 둘레만 하얗게 타지 않게, 아주 가까운 거리의 세기를 눌러요 (평소 화면은 안 써요)
 for (const k in THREE.ShaderChunk) THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 0.07 )');
-const RL = { rlReal: { value: 0 }, rlIbl: { value: 1 }, rlOak: { value: null }, rlMir: { value: null }, rlMirM: { value: new THREE.Matrix4() }, rlMirK: { value: new THREE.Vector4() }, rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율
+const RL = { rlReal: { value: 0 }, rlIbl: { value: 1 }, rlOak: { value: null }, rlMir: { value: null }, rlMirM: { value: new THREE.Matrix4() }, rlMirK: { value: new THREE.Vector4() }, rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) }, rlCove: { value: 0 } };   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율. rlCove: 천장 둘레 간접등이 벽을 타고 내려오는 빛
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
   Object.assign(sh.uniforms, RL);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain, rlIbl;' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain, rlIbl, rlCove;' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
     .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.floor && !this.userData.own ? FLOOR_MAP : ''))
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
@@ -215,6 +215,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     if (rlK.w < 1. && y > ${(H - .02).toFixed(3)}) reflectedLight.directDiffuse *= 1. - .9 * side;   // 낮춘 벽보다 키 큰 가구(냉장고·책장)의 옆면에 햇빛 경계가 줄처럼 생기지 않게
     reflectedLight.directDiffuse *= 1. - .56 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .7, .44) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
+    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .6, .31) * rlCove * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .88, .74) * .3 * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
     float up = (vRl.y - .95) * .9;
     reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1., .93, .82) * L.r * rlK.x * (.75 + .25 * rn.y) + vec3(1., .66, .34) * L.g * rlK.y / (1. + up * up * 1.6)) * ao;
   }`);
@@ -2652,14 +2653,15 @@ function bakeIn(fr) {
   { const best = Object.keys(face).sort((a, b) => face[b] * (b === 'y1' ? 1.25 : 1) - face[a] * (a === 'y1' ? 1.25 : 1))[0] || 'y1'; const [x, z] = { y1: [-.42, .9], 'y-1': [-.42, -.9], x1: [.9, .42], 'x-1': [-.9, .42] }[best]; sunDir.set(x, .52, z); }
   const seen = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), m = Math.ceil(L / 70); for (let k = 1; k < m; k++) { const i = ((x0 + (x1 - x0) * k / m - fr[0]) / S) | 0, j = ((y0 + (y1 - y0) * k / m - fr[1]) / S) | 0; if (wall[j * W + i]) return false; } return true; };
   const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(f => [f.x, f.y, f.h / 100 + (f.lift || 0), 1]));
-  // 집 파일에 적힌 간접조명(lights: [x, y, 높이 m, 세기]): 전등갓 없이 벽·바닥만 은은하게 밝혀요. 가구를 모두 치우면 같이 꺼요
+  // 집 파일에 적힌 집 자체의 등(lights: [x, y, 높이 m, 세기, 퍼짐 m]): 기구는 안 보이고 빛만 보여요. 퍼짐을 적으면 천장등처럼 넓고 고르게, 없으면 매입등처럼 동그랗게 비춰요. 가구를 모두 치우면 같이 꺼요
   const hidden = Array.isArray(house.lights) && !(bare && !own()) ? house.lights : [];
   // 주방 상판 위 은은한 조명
   const kitchen = []; fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm, hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return; const k = Math.round(L / 600); for (let q = 0; q < k; q++) { const t = (q + .5) / k; kitchen.push([hz ? r[0] + L * t : (r[0] + r[2]) / 2, hz ? (r[1] + r[3]) / 2 : r[1] + L * t, 1.3, .16]); } });
   const A = new Float32Array(n), B = new Float32Array(n);
   for (let p = 0; p < n; p++) { if (wall[p] || out[p]) continue; const [x, y] = ctr(p % W, (p / W) | 0);
     for (const [sx, sy, nx, ny, w] of src) { const dx = x - sx, dy = y - sy, d2 = (dx * dx + dy * dy) / 1e6, c = (dx * nx + dy * ny) / 1000; if (c < -.05 || d2 > 64) continue; const v = w * (c + .15) / (Math.sqrt(d2) + .3) / (d2 + .9); if (v > .004 && seen(sx, sy, x, y)) A[p] += v; }
-    for (const [lx, ly, , w] of lamps.concat(hidden, kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
+    for (const [lx, ly, , w, R] of hidden) { if (!R) continue; const q = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6 / (R * R); if (q < 1 && seen(lx, ly, x, y)) B[p] += w * (1 - q) ** 2; }
+    for (const [lx, ly, , w] of lamps.concat(hidden.filter(l => !l[4]), kitchen)) { const d2 = ((x - lx) ** 2 + (y - ly) ** 2) / 1e6; if (d2 > 7) continue; const v = w * .42 / (d2 + .28) * (1 - d2 / 7) ** 2; if (v > .004 && seen(lx, ly, x, y)) B[p] += v; } }
   // 벽 칸은 옆 방 칸의 밝기를 이어받아, 경계가 검게 보이지 않게 해요
   for (let t = 0; t < 2; t++) for (const F of [A, B]) { const o = F.slice(); for (let p = 0; p < n; p++) if (wall[p] && !o[p]) { let m = 0; const x = p % W; for (const [d, ok] of [[-1, x > 0], [1, x < W - 1], [-W, p >= W], [W, p < n - W]]) if (ok) m = Math.max(m, o[p + d]); F[p] = m; } }
   const B0 = new Uint8Array(n);
@@ -2687,11 +2689,12 @@ const cozy = () => house.mood === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
-  lightG.visible = on; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
+  lightG.visible = on; RL.rlCove.value = on && cozy() ? (mini ? 1.3 : .8) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .18 : .4) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
   M.wall.color.copy(WALL_WARM); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
-    if (cozy()) { RL.rlK.value.set(.4, 2.5, 1, MINI_H); sun.color.set(0xffc182); sun.intensity = 2.3; sun2.color.set(0xffdcb0); sun2.intensity = .2; hemi.intensity = .2; } }   // 아늑한 집(mood): 낮 빛을 낮추고 전등 빛을 키워요
-  else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5); }
+    if (cozy()) { RL.rlK.value.set(.15, 2.8, 1, MINI_H); sun.color.set(0xffb56c); sun.intensity = 1.15; sun2.color.set(0xffd3a0); sun2.intensity = .2; hemi.intensity = .1; } }   // 아늑한 집(mood): 해 질 무렵처럼 낮 빛을 낮추고 집 안 등이 방을 밝히게 해요
+  else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5);
+    if (cozy()) { RL.rlK.value.set(.2, 1.5, 1, 1); sun.color.set(0xffc182); sun.intensity = 1.3; hemi.intensity = .24; renderer.toneMappingExposure = .96; sun2.color.set(0xffdcb0); } }
 }
 function bakeSoon() { clearTimeout(bakeT); bakeT = setTimeout(bakeLight, 160); }
 // ---------- 예시 배치 ----------
