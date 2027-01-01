@@ -1114,7 +1114,7 @@ def m_washtower(w, d, h):   # 세탁·건조 타워: 폭을 거의 채우는 둥
     P0, P1 = h * .515, h * .57; yf = y0 + F / 2
     for z0, hh, z in ((.03, P0 - .032, h * .29), (P1 + .002, h - P1 - .002, h * .79)):
         box(w, F, hh, 0, yf, z0, 'Tgloss', r=.005, seg=3); R = min(w * .432, .303)
-        def L(prof, role, col, seg=72): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((0, y0, z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
+        def L(prof, role, col, seg=56): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((0, y0, z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
         L([(R + .001, -.002), (R + .001, .018), (R - .002, .0215)], 'metal', 0xe3e3e1); L([(R - .001, .016), (R - .003, .024), (R - .012, .0285), (R * .82, .0315), (R * .70, .0325)], 'gloss', 0x0d0e10)   # 얇은 은색 테와 검은 유리
         Q = R * .70; L([(Q, .0326), (Q - .006, .0329)], 'gloss', 0x33373c); L([(Q - .006, .0329), (Q * .8, .0331)], 'gloss', 0x23272b); L([(Q * .8, .0334), (Q * .5, .0337)], 'gloss', 0x32383d); L([(Q * .5, .0341), (Q * .27, .0344)], 'gloss', 0x262b2f); L([(Q * .27, .0348), (Q * .23, .0354), (.004, .0356)], 'gloss', 0x4b5258)   # 유리 너머로 보이는 스테인리스 통
         [ball(.0034, math.cos(t) * Q * f, y0 - .0338, z + math.sin(t) * Q * f, 'gloss', 0x6b747b, 1, (1, .2, 1)) for f, n in ((.88, 26), (.7, 20)) for t in [2 * math.pi * i / n for i in range(n)]]
@@ -1201,7 +1201,7 @@ def m_edutable(w, d, h):   # 놀이 테이블: 건반·불빛 버튼·돌림판�
     for k in range(4):   # 테두리가 있는 큼직한 버튼 네 개
         bx_, by_ = w * .02 + (k % 2) * .07, .018 + (k // 2) * .07; lathe([(.031, 0), (.031, .004), (.028, .0065), (.026, .0065)], bx_, by_, q, 'gloss', 0xe8e1d2, 28); lathe([(.0255, 0), (.0255, .009), (.0225, .0145), (.012, .0175), (.001, .018)], bx_, by_, q + .002, 'gloss', C[(k * 3 + 1) % 4], 28); star = [(bx_ + math.cos(t) * (.0105 if j % 2 == 0 else .005), by_ + math.sin(t) * (.0105 if j % 2 == 0 else .005), q + .0205) for j, t in enumerate([math.pi / 2 + j * math.pi / 5 for j in range(10)])]; newobj(star, [tuple(range(10))], 'gloss', W)
     [cyl(.013, .008, w * u, v, q + .003, role='gloss', col=C[3], seg=20, e=.003) for u, v in ((.24, -.01), (.36, .1))]; tube([(w * .24, -.01, q), (w * .245, -.005, q + .04), (w * .3, .045, q + .055), (w * .355, .095, q + .04), (w * .36, .1, q)], .0055, 'gloss', W, 12, smooth=8); [ball(.017, w * u, v, q + zz, 'gloss', c, 3, (1, 1, .92)) for u, v, zz, c in ((.264, .012, .0495, C[0]), (.3, .045, .054, C[1]), (.336, .078, .0495, C[2]))]
-def egg(prof, x, y, z, role, col, seg=36, sx=1, sy=1, lean=0):   # 아래에서 위로 이어지는 매끈한 몸: 점 사이를 곡선으로 잇고 위로 갈수록 앞(-y)으로 기울여요
+def egg(prof, x, y, z, role, col, seg=30, sx=1, sy=1, lean=0):   # 아래에서 위로 이어지는 매끈한 몸: 점 사이를 곡선으로 잇고 위로 갈수록 앞(-y)으로 기울여요
     P = [Vector((r, q, 0)) for r, q in prof]; Q = []
     for i in range(len(P) - 1):
         p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]; Q += [.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3) for t in (0, .25, .5, .75)]
@@ -1256,7 +1256,7 @@ def mobile_top(X, Y, Z, R=.17):   # 모빌 윗부분: 흰 돔, 분홍·민트 �
             if sg > 0: plush(v.x, v.y, ze - .032, i)
             else: q = (PK, 0xb63a63, MT)[i]; [petal(v.x - math.cos(t) * .012, v.y - math.sin(t) * .012, ze, t, .03, .03, -.004, q if n % 2 else (MT if i < 2 else 0xf6f3ec), .075, 5, 2) for n, t in enumerate([2 * math.pi * n / 5 for n in range(5)])]; ball(.011, v.x, v.y, ze - .012, 'fab', q, 2, (1, 1, 1.5))
 def music_box(X, Y, Z):   # 둥근 뮤직박스: 민트 버튼판, 가운데 둥근 창, 양옆 스피커. 앞은 -y
-    def L(prof, x, z, role, col, seg=36): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((X + x, Y, Z + z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
+    def L(prof, x, z, role, col, seg=30): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((X + x, Y, Z + z)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
     W = 0xfdfcf9; L([(.072, -.03), (.084, -.022), (.0875, -.004), (.084, .014), (.072, .025), (.05, .0295), (.004, .031)], 0, 0, 'gloss', W, 48); L([(.0635, .0255), (.0635, .0285), (.061, .0305), (.004, .032)], 0, -.004, 'gloss', 0x8edcc8, 44)
     L([(.0365, .031), (.0365, .0355), (.033, .0365), (.031, .0365)], 0, -.017, 'gloss', W, 36); L([(.031, .0368), (.004, .0374)], 0, -.017, 'glow', 0xe4f5ee, 32); [ball(r, X + a, Y - .0374, Z - .017 + b, 'glow', c, 2, (1, .12, 1)) for r, a, b, c in ((.012, 0, .001, 0xf5a9bb), (.008, -.013, -.012, 0x7fc4a4), (.008, .013, -.012, 0x7fc4a4), (.004, 0, .001, 0xf6d27a))]
     for t, c in zip((168, 141, 114, 90, 66, 39, 12), (0x2f9b8f, 0xf0b040, 0xb9bcc0, 0xf5a9bb, 0xe8809c, 0xb63a63, 0x55b9a8)): t = math.radians(t); L([(.0085, .029), (.0085, .0345), (.0065, .0365), (.001, .037)], math.cos(t) * .051, math.sin(t) * .048 - .006, 'gloss', c, 18)
@@ -1374,9 +1374,9 @@ def m_roundrug(w, d, h):   # 물방울무늬 둥근 러그: 가장자리에 짧�
 def m_juterug(w, d, h):   # 둥글게 엮은 황마 러그: 동심원으로 도톰한 줄
     r = w / 2 - .01; sy = d / w; P = [(r, 0), (r + .008, .006)]; n = 17
     for k in range(n): a, b = r * (1 - k / n), r * (1 - (k + 1) / n); P += [(a - .004, .012), ((a + b) / 2, .0175), (b + .004, .012)]
-    lathe(P + [(.002, .013)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy)
+    lathe(P + [(.002, .013)], 0, 0, 0, 'Trug', 0xffffff, 52, sy=sy)
 def p_bigthrow():   # 소파 앉는 자리에 비스듬히 걸쳐 바닥 쪽으로 흘러내리는 굵은 뜨개 담요. 원점은 앉는 면 높이의 앞 모서리, 앞이 -y
-    A = box(2.2, 1.2, .5, 0, .6, -.5, 'x', r=.07, seg=5); PARTS.pop(); z0 = .6; A.data.transform(Matrix.Translation((0, 0, z0))); w, L, nx, ny = .74, 1.5, 34, 64
+    A = box(2.2, 1.2, .5, 0, .6, -.5, 'x', r=.07, seg=5); PARTS.pop(); z0 = .6; A.data.transform(Matrix.Translation((0, 0, z0))); w, L, nx, ny = .74, 1.5, 30, 58
     o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xf0e5d2); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
     for l in o.data.loops: v = o.data.vertices[l.vertex_index].co; uv.data[l.index].uv = (v.x, v.y)
     for v in o.data.vertices: x, y = v.co.x, v.co.y; f = x / w; v.co = Vector((x * .66, y, .018 * math.sin(f * 17 + 1.2 * math.sin(y * 3)) + .01 * math.sin(f * 31 + y * 5)))   # 세로로 주름을 모아 둔 채 떨어뜨려요
