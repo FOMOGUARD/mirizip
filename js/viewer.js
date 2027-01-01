@@ -1125,7 +1125,7 @@ function fxFurn(g, f, kind) {
   fxTops.length = t0;
   // 재질은 가구마다 따로 둬요 (걸림 표시로 빨갛게 바꿀 때 집 전체가 물들지 않게)
   const own = new Map(), col = f.color && new THREE.Color(f.color).convertSRGBToLinear(), tint = kind === 'counter' ? [M.cabDoor] : [M.cab, M.cabDoor, M.woodDoor, M.porcelain, M.shaft];
-  const mine = m => { if (m === M.mirror) return m; if (!own.has(m)) { const c = m.clone(); if (col && tint.includes(m)) c.color.copy(col); own.set(m, c); } return own.get(m); };
+  const mine = m => { if (m === M.mirror) return m; if (!own.has(m)) { const c = m.clone(); c.visible = true; if (col && tint.includes(m)) c.color.copy(col); own.set(m, c); } return own.get(m); };
   FXG.forEach((src, k) => {
     const sub = new THREE.Group(), ms = src.children.slice(n[k]); if (!ms.length) return;
     ms.forEach(m => { m.material = Array.isArray(m.material) ? m.material.map(mine) : mine(m.material); sub.add(m); });
