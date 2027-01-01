@@ -6,7 +6,7 @@ const html = fs.readFileSync(path.join(root, 'viewer.html'), 'utf8');
 let fail = 0;
 const ok = (name, cond) => { console.log((cond ? 'OK  ' : 'FAIL') + ' ' + name); if (!cond) fail++; };
 ok('기본값 미니어처 켜짐(?doll=0만 끔)', js.includes("doll = params.get('doll') !== '0'") && html.includes('id="t-doll" aria-pressed="true"'));
-ok('벽·창·문을 같은 비율(0.72)로, 넓은 창 위 벽은 숨김', js.includes('const MINI_H = .72') && js.includes('wallG.scale.y = tallG.scale.y = MINI_H; miniHeight(true)') && js.includes('hd.userData.winHead = true'));
+ok('벽·창·문을 같은 비율(0.88)로, 넓은 창 위 벽은 숨김', js.includes('const MINI_H = .88') && js.includes('wallG.scale.y = tallG.scale.y = MINI_H; miniHeight(true)') && js.includes('hd.userData.winHead = true'));
 ok('앞쪽 위에서 보는 구도, 집 네 귀퉁이가 다 들어오게', js.includes('camera.fov = 36') && js.includes('function fitMiniature()') && js.includes('box8.forEach'));
 ok('따뜻한 햇빛/밝은 배경/소프트 섀도', js.includes('sun.color.set(0xffd2a0)') && js.includes('0xfbf8f3') && js.includes('sun.shadow.mapSize.set(2048, 2048)'));
 ok('재질 색을 화면 색 그대로(선형 변환)', js.includes('function matLook(on)') && js.includes('matLook(true);'));
