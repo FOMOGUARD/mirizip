@@ -369,7 +369,7 @@ M.sash = COZY ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc3c1bd
 if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiplyScalar(.97); }
 const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
 // 미니어처 벽: 윗면은 회베이지, 안팎 면은 벽지 결이 있는 미색. 창은 은회색 금속 틀과 옅은 통유리
-const SHELL = { side: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94, envMapIntensity: .35 }), out: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x968b83).convertSRGBToLinear(), roughness: .95, envMapIntensity: .35 }), top: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x959193).convertSRGBToLinear(), roughness: .95, envMapIntensity: .3 }),
+const SHELL = { side: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94, envMapIntensity: .35 }), out: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x958c87).convertSRGBToLinear(), roughness: .95, envMapIntensity: .35 }), top: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x959193).convertSRGBToLinear(), roughness: .95, envMapIntensity: .3 }),
   post: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x72706b).convertSRGBToLinear(), roughness: .42, metalness: .55, envMapIntensity: 1.1 }), rail: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb3b1ad).convertSRGBToLinear(), roughness: .3, metalness: .5, envMapIntensity: 1.3 }),
   glass: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd8ddd2).convertSRGBToLinear(), transparent: true, opacity: .16, roughness: .05, metalness: .1, envMap: skyEnv, envMapIntensity: .9, depthWrite: false }) };
 SHELL.slab = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb9a48d).convertSRGBToLinear(), roughness: .8, envMapIntensity: .3 }); SHELL.slab.userData.stucco = true;
@@ -631,7 +631,7 @@ function topMat(r, color) { const m = new THREE.MeshStandardMaterial({ color, ro
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD), floorMat);
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 // 이용자가 고른 바닥재: 도면으로 그린 바닥은 그대로 두고 그 위에 얇게 덮어요 (js/decor.js). 깨지거나 잘못 읽힌 바닥도 이걸로 가려져요
-const topFloorMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .34, clearcoat: .28, clearcoatRoughness: .5, envMapIntensity: .55, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), TOP_DOLL = new THREE.Color(.8, .755, .69), TOP_WARM = new THREE.Color(.97, .72, .575);
+const topFloorMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .34, clearcoat: .28, clearcoatRoughness: .5, envMapIntensity: .55, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), TOP_DOLL = new THREE.Color(.8, .755, .69), TOP_WARM = new THREE.Color(1, .765, .64);
 topFloorMat.userData.floor = topFloorMat.userData.own = true; topFloorMat.customProgramCacheKey = () => 'own-floor';
 const topFloor = new THREE.Mesh(floor.geometry, topFloorMat); topFloor.position.z = .002; topFloor.receiveShadow = true; topFloor.visible = false; floor.add(topFloor);
 topFloor.onBeforeRender = () => { topFloorMat.roughness = floorMat.roughness; topFloorMat.clearcoat = floorMat.clearcoat; if (floorMat.color.getHex() === DOLL_FLOOR) topFloorMat.color.copy(cozy() ? TOP_WARM : TOP_DOLL); else topFloorMat.color.set(cozy() ? 0xfff0de : 0xffffff); };
@@ -2970,7 +2970,7 @@ function bakeIn(fr) {
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
-const WALL_COZY = new THREE.Color().setRGB(.59, .525, .49), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
+const WALL_COZY = new THREE.Color().setRGB(.605, .552, .53), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
 const cozy = () => MOOD === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
