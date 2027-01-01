@@ -16,7 +16,7 @@ const [, , outDir, list] = process.argv, THREE_DIR = process.env.THREE_DIR, BASE
         .replace('dollReady = true;\n', `dollReady = true; window.__v = { scene, camera, orbit, renderer, P, dollG, rooms, wx, wz, labels, THREE,
           shot(s) { if (s.fov) camera.fov = s.fov; if (s.cam) { camera.position.set(...s.cam.slice(0, 3)); orbit.target.set(...s.cam.slice(3)); camera.clearViewOffset(); camera.lookAt(orbit.target); } camera.updateProjectionMatrix();
             if (!s.mode) { scene.background = s.bg ? new THREE.Color(s.bg) : null; renderer.setClearColor(0, 0); }
-            renderer.render(scene, camera); return cv.toDataURL('image/png'); } };\n`);
+            if (s.mode) renderer.render(scene, camera); else still.force(s.n || 48); return cv.toDataURL('image/png'); } };\n`);
       r.fulfill({ contentType: 'text/javascript', body: t });
     });
     await p.goto(`${BASE}/viewer.html?house=samples/${s.house}`); await p.waitForFunction(() => window.__v, null, { timeout: 60000 }); await p.waitForTimeout(3500);

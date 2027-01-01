@@ -258,7 +258,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     reflectedLight.directDiffuse *= 1. - .68 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .76, .55) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
     vec4 rlo = rlObjK > 0. ? texture2D(rlObj, (vRl.xz + rn.xz * .15 - rlMin) * rlInv) : vec4(0.); float room = rlObjK > 0. ? clamp(.22 + 2.3 * L.g, 0., 1.5) : 1.;   // 방마다 다른 밝기와 빛 색
-    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .79, .6), vec3(.93, .89, .84), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * .04 * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
+    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .79, .6), vec3(.93, .89, .84), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * (.04 + .13 * smoothstep(.25, -.35, dot(rn.xz, rlLeaf.xy))) * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
     float up = (vRl.y - .95) * .9;
     reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1., .93, .82) * L.r * rlK.x * (.75 + .25 * rn.y) + mix(rlTint, vec3(.95, .91, .86), rlo.a) * L.g * rlK.y / (1. + up * up * 1.6)) * ao;
     if (rlObjK > 0.) { vec4 o = texture2D(rlObj, (vRl.xz + rn.xz * .1 - rlMin) * rlInv); float hh = o.g / max(o.r, .02) * 2.5;
@@ -4144,7 +4144,7 @@ async function photoSheet(shrink, real) {
 }
 // 전체보기·미니어처·벽 낮추기 사진: 화면과 같은 빛으로 조금씩 어긋나게 여러 장 그려 평균 내요. real이면 정밀 모델을 끼우고 해를 조금씩 옮겨 그림자를 부드럽게 해요
 async function screenPhoto(onStep, real) {
-  const t0 = performance.now(), hidden = [], hide = o => { if (o && o.visible) { hidden.push(o); o.visible = false; } }, pr = renderer.getPixelRatio(), sp = sun.position.clone(), oak = RL.rlOak.value, N = real ? 160 : 16, trash = []; let swap = null, done = 0;
+  const t0 = performance.now(), hidden = [], hide = o => { if (o && o.visible) { hidden.push(o); o.visible = false; } }, pr = renderer.getPixelRatio(), sp = sun.position.clone(), oak = RL.rlOak.value, soft = doll && mode === 'ov' && !low && still.on, N = real ? 160 : soft ? 48 : 16, trash = []; let swap = null, done = 0;
   photoBusy = true;
   try {
     [labels, dimG, mGroup].forEach(hide); scene.traverse(o => { if (o.userData && (o.userData.swing || o.userData.ring) || o.isLine || o.isLineSegments) hide(o); });
@@ -4160,10 +4160,11 @@ async function screenPhoto(onStep, real) {
       trash.push(sum, part, tex, quad.geometry, add, put); const draw = (m, t, to) => { quad.material = m; m.uniforms.t.value = t; renderer.setRenderTarget(to); renderer.autoClear = false; renderer.render(quad, flat); renderer.autoClear = auto; };
       const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); const wipe = t => { renderer.setRenderTarget(t); renderer.setClearColor(0, 1); renderer.clear(); renderer.setClearColor(cc, ca); }; wipe(sum); wipe(part); let rest = performance.now();
       try {
+        if (soft) skyShadow(true);   // 전체 보기 사진은 화면이 멈췄을 때와 같은 부드러운 그늘로
         for (let n = 0; n < N; n++) {
-          const q = k => (.5 + n * [.8191725134, .6710436067, .5497004779, .4502995221][k]) % 1; camera.setViewOffset(W, D, q(0) - .5, q(1) - .5, W, D);
-          if (real) { const a = q(2) * 6.2832, b = Math.sqrt(q(3)) * .3; sun.position.set(sp.x + Math.cos(a) * b, sp.y + Math.sin(a) * b * .4, sp.z + Math.sin(a) * b); }
-          renderer.setRenderTarget(null); renderer.render(scene, camera); renderer.copyFramebufferToTexture(at, tex); add.uniforms.k.value = 1 / B; draw(add, tex, part); done = n + 1; if (done % B === 0) { add.uniforms.k.value = B / N; draw(add, part.texture, sum); wipe(part); }   // 조금씩 모아야 색이 틀어지지 않아요
+          const q = k => (.5 + n * [.8191725134, .6710436067, .5497004779, .4502995221][k]) % 1; if (!soft) camera.setViewOffset(W, D, q(0) - .5, q(1) - .5, W, D);
+          if (real && !soft) { const a = q(2) * 6.2832, b = Math.sqrt(q(3)) * .3; sun.position.set(sp.x + Math.cos(a) * b, sp.y + Math.sin(a) * b * .4, sp.z + Math.sin(a) * b); }
+          renderer.setRenderTarget(null); if (soft) still.shade(n, W, D, 1, () => renderer.render(scene, camera)); else renderer.render(scene, camera); renderer.copyFramebufferToTexture(at, tex); add.uniforms.k.value = 1 / B; draw(add, tex, part); done = n + 1; if (done % B === 0) { add.uniforms.k.value = B / N; draw(add, part.texture, sum); wipe(part); }   // 조금씩 모아야 색이 틀어지지 않아요
          
           if (n % 2) renderer.readRenderTargetPixels(sum, 0, 0, 1, 1, new Uint16Array(4)); if (photoStop) throw new Error('photo stopped'); if (gl.isContextLost()) throw new Error('context lost');
           if (performance.now() - rest > 60) { onStep && onStep(done / N); await new Promise(r => setTimeout(r, 0)); rest = performance.now(); if (real && rest - t0 > PHOTO_REAL.maxMs && done >= B && done % B === 0) break; }
@@ -4174,7 +4175,7 @@ async function screenPhoto(onStep, real) {
     const { c, blob } = await photoSheet(false, real);
     return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0), passes: done, real: !!(real && many) };
   } finally {
-    if (swap) swap.restore(); RL.rlOak.value = oak; sun.position.copy(sp); hidden.forEach(o => { o.visible = true; }); trash.forEach(x => x.dispose()); camera.clearViewOffset(); renderer.setPixelRatio(pr);
+    if (soft) skyShadow(false); if (swap) swap.restore(); RL.rlOak.value = oak; sun.position.copy(sp); hidden.forEach(o => { o.visible = true; }); trash.forEach(x => x.dispose()); camera.clearViewOffset(); renderer.setPixelRatio(pr);
     const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift(); photoBusy = false;
   }
 }
