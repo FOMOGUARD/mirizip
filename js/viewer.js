@@ -2019,7 +2019,7 @@ function kitTex(n, rep) {   // 그림을 캔버스에 옮겨 써요: 오기 전�
   im.onload = () => { t.image.getContext('2d').drawImage(im, 0, 0, 512, 512); t.needsUpdate = true; }; im.src = 'models/' + n + '.jpg'; return t;
 }
 // 천 질감: 밝기 그림과 요철(노멀) 그림 한 벌. size = 그림 한 장이 덮는 폭(m) — tools/models/tex.py가 만들어요
-const CLOTH = { linen: [.2, .9], loop: [.5, 1], knit: [.3, .9] };
+const CLOTH = { linen: [.2, .9], loop: [.5, 1], knit: [.42, 1.5] };
 function checkTex(b) {   // 깅엄 체크 (그림 한 장 = 20cm, 체크 4칸): 초록, b면 베이지
   const k = b ? 'checkb' : 'check'; return KIT_TEX[k] || (KIT_TEX[k] = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#fbf6ec'; x.fillRect(0, 0, w, h); const q = w / 8; x.fillStyle = b ? 'rgba(205,170,135,.42)' : 'rgba(118,132,96,.52)'; for (let i = 0; i < 8; i += 2) { x.fillRect(i * q, 0, q, h); x.fillRect(0, i * q, w, q); } for (let i = 0; i < h; i += 2) { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, i, w, 1); x.fillRect(i, 0, 1, h); } }, b ? [4, 4] : [3.4, 3.4]));
 }
@@ -3274,7 +3274,7 @@ dollReady = true;
   const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=5'), get('models/kit3.bin?v=6').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
-  get('models/kit.bin?v=6').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+  get('models/kit.bin?v=7').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
       more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }

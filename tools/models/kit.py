@@ -2,7 +2,7 @@
 #   python -I kit.py <만들 폴더> [모델 이름 ...]
 # 모양은 모두 여기 있는 코드로 직접 만들어요(외부 모델 없음). 이불은 천 시뮬레이션으로 주름을 만들어요.
 # 좌표: 바닥 가운데가 원점, 앞면은 -y (화면에서는 +z). 단위 m. 결과는 pack.py가 kit.bin 하나로 묶어요.
-import bpy, sys, math, random, os
+import bpy, bmesh, sys, math, random, os
 import numpy as np
 from mathutils import Vector, Matrix, noise
 OUT = sys.argv[1]; ONLY = sys.argv[2:]
@@ -218,7 +218,10 @@ def bed(w, d, h, single=False, duv=0xf7f2e9, thr=0xd8c7ab, cush=0x98996f):
     for a in (-1, 1): box(.035, d - .06, .17, a * (fw / 2 - .0175), -.02, .12, 'Twood', r=.008); [box(.05, .05, .12, a * (fw / 2 - .06), b * (d / 2 - .09), 0, 'Twood', r=.008) for b in (-1, 1)]
     box(fw, .035, .2, 0, -d / 2 + .0175, .12, 'Twood', r=.014, seg=3)
     mw, md = fw - .085, d - .12; mt = box(mw, md, .25, 0, -.005, .2, 'fab', 0xfbf8f1, r=.06, seg=4)
-    side = box(fw, d - .01, .28, 0, 0, 0, 'x', r=.01); PARTS.pop(); X = lambda o: [setattr(v, 'co', Vector((max(-w / 2 - .004, min(w / 2 + .004, v.co.x)), max(-d / 2 - .01, v.co.y), max(.15, v.co.z)))) for v in o.data.vertices]
+    side = box(fw, d - .01, .28, 0, 0, 0, 'x', r=.01); PARTS.pop()
+    def X(o):   # 틀 밖으로 나간 천은 틀에 붙이고, 아래로 접혀 납작해진 조각은 지워요 (뒤집힌 면이 검게 보여요)
+        for v in o.data.vertices: v.co = Vector((max(-w / 2 - .004, min(w / 2 + .004, v.co.x)), max(-d / 2 - .01, v.co.y), max(.114, v.co.z)))
+        b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.delete(b, geom=[f for f in b.faces if max(v.co.z for v in f.verts) < .1145 or f.calc_area() < 1e-8], context='FACES'); b.to_mesh(o.data); b.free()
     # 이불 → 접어 넘긴 윗단 → 발치의 짜임 담요를 차례로 떨어뜨려 걸쳐요
     L = md * .74; g = drape(w + .42, L, 46 if not single else 32, 40, 0, -md / 2 + L / 2 - .07, .5, 'fab', duv, [mt, side], 50, .035, .03, .9, .55)
     for v in g.data.vertices: q = v.co; k = max(0, min(1, (q.z - .42) / .05)); e = noise.noise(Vector((q.x * 2.2 + q.y * 1.1, q.y * 2.4, 3))); q.z += k * (.03 * (1 - abs(noise.noise(Vector((q.x * 2.1 + e * .9, q.y * 3.1 + e, 5)))) * 2.2) + .014 * (1 - abs(noise.noise(Vector((q.x * 5.3 + e, q.y * 4.1 - q.x * 2, 9)))) * 2)); q.x += (1 - k) * math.copysign(.014, q.x) * math.sin(q.y * 21 + 2 * e)
