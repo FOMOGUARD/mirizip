@@ -14,7 +14,10 @@ const fs = require('fs'), path = require('path'), http = require('http'), ROOT =
     for (const k in FTYPES) { if (only.length && !only.includes(k)) continue;
       const t = FTYPES[k], s = new THREE.Scene(), l = new THREE.DirectionalLight(0xffffff, 1.5); s.add(new THREE.HemisphereLight(0xffffff, 0xd9cdbd, 1.15), l); l.position.set(2, 4, 3);
       const g = buildFurn({ type: k, w: t.w, d: t.d, h: t.h, ang: 0, x: 0, y: 0 }); s.add(g); s.updateMatrixWorld(true);
-      const bb = new THREE.Box3(new THREE.Vector3(-t.w / 200, 0, -t.d / 200), new THREE.Vector3(t.w / 200, t.h / 100, t.d / 200)), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(22, W / H, .05, 80), dir = new THREE.Vector3(.75, t.h < 8 ? 1.1 : .62, 1).normalize();
+      const bb = new THREE.Box3(new THREE.Vector3(-t.w / 200, 0, -t.d / 200), new THREE.Vector3(t.w / 200, t.h / 100, t.d / 200));
+      // 벽에 거는 액자는 바닥 그림자를 빼고, 걸린 높이 그대로 가운데에 맞춰요
+      if (/^art/.test(k)) { bb.makeEmpty(); g.traverse(m => { if (!m.isMesh) return; const q = new THREE.Box3().setFromObject(m); if (q.max.y < .1) m.visible = false; else bb.union(q); }); }
+      const c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(22, W / H, .05, 80), dir = new THREE.Vector3(.75, t.h < 8 ? 1.1 : .62, 1).normalize();
       // 여덟 귀퉁이가 그림 안에 꽉 차는 거리
       let d = 1; for (let i = 0; i < 60; i++) { cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld(); let m = 0; for (let q = 0; q < 8; q++) { const v = new THREE.Vector3(q & 1 ? bb.max.x : bb.min.x, q & 2 ? bb.max.y : bb.min.y, q & 4 ? bb.max.z : bb.min.z).project(cam); m = Math.max(m, v.z > 1 || v.z < -1 ? 9 : Math.max(Math.abs(v.x), Math.abs(v.y))); } if (m < .93) break; d *= 1.06; }
       r.render(s, cam); out[k] = r.domElement.toDataURL('image/webp', .86);
