@@ -14,6 +14,7 @@
   - CC0 표시가 있는 npm 묶음 `fitout-assets` 1.2.0에서 받았어요. 라이선스: https://polyhaven.com/license
 - `view.jpg`: 사진 창밖 풍경. Poly Haven의 CC0 하늘 사진 'Rooitou Park'(https://polyhaven.com/a/rooitou_park)를 줄이고 좌우로 이어 붙인 것. CC0 표시가 있는 npm 묶음 `@pmndrs/assets` 1.7.0에서 받았어요.
 - `person.bin`: 3인칭 캐릭터(키 161cm 성인 여성). `tools/models/person.py`의 수식으로 직접 만들었고 외부 모델은 들어 있지 않아요. 움직임은 `js/person.js`, 시험은 `tools/test-walk.js`예요.
+- `cat.bin`, `dog.bin`: 고앵이(고등어 줄무늬)와 댕댕이(토이푸들). `tools/models/pet.py`의 수식으로 직접 만들었고 외부 모델은 들어 있지 않아요. 털과 걸음은 `js/pets.js`, 시험은 `tools/test-pet-gait.js`(걸음)와 `tools/test-pets.js`(지나가기)예요. 바꾸면 `js/viewer.js`의 `petModel`에 있는 `?v=`를 올려요.
 - `photo/`: '화보처럼 찍기'에서만 쓰는 정밀 모델과 질감이에요. 필요한 것만 그때 받아요.
   - `*.bin`: `tools/models/photo.py`(Blender)와 `tools/models/pack_photo.py`로 직접 만든 것. 소파·침대·의자·화분·꽃처럼 `kit*.bin`이 더 정밀해진 것은 지웠고, 사진도 화면과 같은 모델로 찍어요.
   - 잎(모델, `leaf.webp`, `leaf-n.webp`): https://polyhaven.com/a/potted_plant_01 (Rico Cilliers)

@@ -1179,8 +1179,14 @@ const WHO = {
 };
 let who = WHO.person;
 const pets = {};
-function petModel(kind) {   // 강아지: 등 높이 28cm(소형견), 고양이: 등 높이 25cm
-  const g = new THREE.Group(), cat = kind === 'cat', S = cat ? .6 : .68;
+function petModel(kind) {   // 강아지(토이푸들): 등 높이 26cm, 고양이(고등어): 등 높이 25cm. 모양과 걸음은 js/pets.js, 못 받으면 단순한 모양으로 보여줘요
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  fetch('models/' + kind + '.bin?v=1').then(r => { if (!r.ok) throw new Error('pet ' + r.status); return r.arrayBuffer(); }).then(ab => { const m = MirijipPets.parse(THREE, ab, kind); g.add(m.group); g.userData.pet = m; g.userData.gait = {}; })
+    .catch(e => { console.warn('반려동물 모델을 못 받아 단순한 모양으로 그려요', e); simplePet(g, kind); });
+  return g;
+}
+function simplePet(g, kind) {
+  const cat = kind === 'cat', S = cat ? .6 : .68;
   const mk = (c, r) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: r });   // 화면 색 그대로 (안 그러면 하얗게 떠요)
   const fur = mk(cat ? 0x9a948d : 0xc98f55, .85), dark = mk(0x2b2522, .5), pink = mk(0xe8a0a0, .7);
   const m = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
@@ -1197,7 +1203,6 @@ function petModel(kind) {   // 강아지: 등 높이 28cm(소형견), 고양이:
   }
   const tail = m(new THREE.CylinderGeometry(.015 * S, (cat ? .02 : .025) * S, (cat ? .38 : .2) * S, 8), fur, 0, (cat ? .42 : .4) * S, (cat ? .3 : .27) * S);
   tail.rotation.x = cat ? .35 : -.7;
-  g.visible = false; scene.add(g); return g;
 }
 function setWho(k) {
   who = WHO[k] || WHO.person;
@@ -1207,6 +1212,13 @@ function setWho(k) {
   if (mode === 'tp') showAll();   // 앞 캐릭터 때문에 비치게 둔 가구를 바로 되돌려요
   showAvatar(); if (mode === 'fp') { camera.fov = who.fov; camera.updateProjectionMatrix(); }
   hintEl.innerHTML = (measuring ? HINTS.meas : HINTS[mode]) + (who.hint ? ' · ' + who.hint : '');
+}
+// 몸이 길어서 코끝이나 엉덩이가 벽에 닿을 것 같으면 빈 쪽으로 살짝 옮겨 그려요. 걷는 자리와 부딪히는 규칙은 그대로예요
+function petPose(av, moved, turn, dt) {
+  const m = av.userData.pet, s = av.userData.gait; if (!m) { av.position.y = moved ? Math.abs(Math.sin(performance.now() * .012)) * .025 : 0; return; }
+  const fx = -Math.sin(P.face), fz = -Math.cos(P.face), room = k => { for (let d = .12; d < .30; d += .03) { const X = (P.x + fx * d * k) * 1000 + CX, Y = (P.z + fz * d * k) * 1000 + CY; if (COL.some(r => nearRect(r, X, Y, 30)) || hitsLow(X, Y)) return d; } return .30; };
+  const a = room(1), b = room(-1), to = (Math.max(0, .27 - b) - Math.max(0, .25 - a)) * (a < .25 && b < .27 ? .5 : 1); s.off = (s.off || 0) + (to - (s.off || 0)) * Math.min(1, dt * 9);
+  av.position.x += fx * s.off; av.position.z += fz * s.off; MirijipPets.animate(m, s, moved, turn, dt, performance.now() / 1000);
 }
 function curAvatar() { return who === WHO.dog ? pets.dog : who === WHO.cat ? pets.cat : avatar; }
 function showAvatar() { [avatar, pets.dog, pets.cat].forEach(a => { if (a) a.visible = false; }); const a = curAvatar(); if (a) a.visible = mode === 'tp'; if (mode === 'tp' && a === avatar) loadPerson(); }
@@ -4576,12 +4588,13 @@ function step(dt) {
   else {
     const av = curAvatar(), pet = av !== avatar;
     // 걷는 쪽으로 몸을 돌려요. 서 있을 때는 화면을 돌려도 그대로 서 있어요
-    if (P.face == null) P.face = P.yaw;
+    if (P.face == null) P.face = P.yaw; const face0 = P.face;
     if (moved > dt * .15) { const to = Math.atan2(-mx, -mz), d = Math.atan2(Math.sin(to - P.face), Math.cos(to - P.face)); P.face += d * Math.min(1, dt * 10); }
-    av.position.set(P.x, pet && moved ? Math.abs(Math.sin(performance.now() * .012)) * .025 : 0, P.z); av.rotation.y = P.face + (pet ? 0 : walkS.turn || 0) * Math.PI / 2;
+    av.position.set(P.x, 0, P.z); av.rotation.y = P.face + (pet ? 0 : walkS.turn || 0) * Math.PI / 2;
+    if (pet) petPose(av, moved, P.face - face0, dt);
     if (!pet && person) { const ax = -Math.sin(P.face) * .3, az = -Math.cos(P.face) * .3; gait.side = walkS.turn || 0; gait.tight = !free(P.x + ax, P.z + az); }   // 바로 앞이 막혔으면 보폭을 줄여 발이 가구에 파묻히지 않게
     if (!pet && person) MirijipPerson.animate(person, gait, moved, dt, performance.now() / 1000);
-    const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
+    const R3 = who.cam * P.zoom, ahead = who === WHO.person ? 1.1 : .5 * Math.min(1, P.zoom) ** 1.5, hz = R3 * Math.cos(P.elev), lx = P.x + fx * ahead, lz = P.z + fz * ahead;
     camera.position.set(lx - fx * hz, who.look + R3 * Math.sin(P.elev), lz - fz * hz); camera.lookAt(lx, who.look, lz);
     camera.updateMatrixWorld(); clearView();
   }
@@ -4728,7 +4741,8 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   const dt = Math.min(clock.getDelta(), .05);
   if (mode === 'ov') { orbit.update(); clampOverviewTarget();
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
-    if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } } else step(dt);
+    if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } }
+  else { if (camera.near > .05) { camera.near = .05; camera.updateProjectionMatrix(); } step(dt); }   // 가까이 볼 때 몸이 잘려 보이지 않게
   if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
 
