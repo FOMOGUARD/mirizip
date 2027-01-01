@@ -142,7 +142,7 @@
     const spot = e => { const p = C.floorPoint(e); if (!p) return null; const z = C.Z.at(...p), q = C.Z.list[z]; return !q || (q.edge && !q.names.length) ? null : { p, z, q }; };
     function tapFloor(e) {   // 바닥을 꾹: 작은 단추 먼저. 창이 떠 있으면 바로 그 자리로 옮겨요
       const s = spot(e); if (!s) return hidePop(); const { p, z, q } = s;
-      const o = topRect(p, z), go = () => openFloor(z, p, o && o.r); if (!card.hidden) return go(); showPop(e, (q.name || '이 공간') + ' 바닥', [['바닥재 바꾸기', go], ['벽 세우기', () => C.build(p)]]);
+      const o = topRect(p, z), go = () => openFloor(z, p, o && o.r); if (!card.hidden) return go(); showPop(e, (q.name || '이 공간') + ' 바닥', [['바닥재 바꾸기', go], ['벽 세우기', () => C.build(p)], ...(C.gate && C.gate(p) ? [['중문 달기', C.gate(p)]] : [])]);
     }
     function tapCurtain(i, e, behind) {   // behind = 커튼에 가린 창·벽을 고치러 가기
       if (!card.hidden) return openCurtain(i); showPop(e, CUR[style(i).t], [['바꾸기', () => openCurtain(i)], ['없애기', () => { putCur(i, { t: 'none' }); C.toast('커튼을 없앴어요', { label: '되돌리기', go: C.undo }); log('curtain_remove'); }], ...(behind ? [['창·벽', behind]] : [])]);
