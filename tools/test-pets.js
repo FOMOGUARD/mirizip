@@ -13,7 +13,7 @@ const HOOK = `window.__p = { ready: () => dollReady && !kitWait && stageReady &&
       P.x = x; P.z = z; P.vx = P.vz = 0; P.yaw = Math.atan2(Math.cos(a), Math.sin(a)); keys.KeyW = true; let was = false;
       for (let i = 0; i < 60; i++) { step(.04); const X = P.x * 1000 + CX, Y = P.z * 1000 + CY; if (insideF(f, X, Y)) { was = true; } if (i % 4 === 0 || was && i % 2) { const t = __p.touch(); if (t.length) { bad.push(t + '@' + f.type); break; } } if (isWall(X, Y)) { bad.push('wall'); break; } } keys.KeyW = false; if (was) under[f.type] = 1; }
     return { n, bad: [...new Set(bad)], under: Object.keys(under) }; },
-  person: () => { const t = petFurn().find(f => f.type === 'table'); P.x = wx(t.x); P.z = wz(t.y); const u = free(P.x, P.z); setWho('person'); const o = [u, solidFurn().some(f => insideF(f, P.x * 1000 + CX, P.z * 1000 + CY)), ghosts.size]; return o; },
+  person: () => { const t = petFurn().find(f => f.type === 'table'); P.x = wx(t.x); P.z = wz(t.y); const u = free(P.x, P.z); setWho('person'); const o = [u, !free(P.x, P.z, true, 230), ghosts.size]; return o; },
   own: () => { const r = rooms.find(q => /거실/.test(q.name)).posMm; const T = (type, w, d, h, ang) => { furn.forEach(f => furnG.remove(f.g)); furn = []; addF({ type, name: 't', w, d, h, x: r[0], y: r[1], ang }); return free(wx(r[0]), wz(r[1])); };
     const o = {}; o.table = T('table', 140, 80, 73, 30); o.low = T('ctable', 120, 60, 35, 0); o.ctable = T('ctable', 100, 60, 45, 0); o.box = T('box', 100, 100, 60, 0); o.wardrobe = T('wardrobe', 120, 60, 200, 0); o.sofa = T('sofa', 210, 92, 85, 0); o.bed = T('bed', 160, 210, 90, 0); o.drawer = T('drawer', 120, 60, 80, 0); return o; } };`;
 (async () => {
