@@ -4447,11 +4447,14 @@ const wallUI = MirijipWalls.start({
   cover: coverBy,
   quiet: () => { closeWallEdit(); hideFxPop(); decorUI.close(); if (checkUI) checkUI.close(); if (dimOn) setDims(false); if (selF) selectF(null); closeMenu(); sheetClose(); },
   flip: hz => { const r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0); return (hz ? r.x : r.z) < 0; },
+  // 현관 입구의 '중문 달기' 단추: 전체 보기에서, 다른 일을 하지 않을 때만 띄워요. low는 아래에서 시트·막대가 덮는 높이
+  id: () => localId, calm: () => mode === 'ov' && !measuring && !selF && !fDrag && !fPend && !sheet.classList.contains('open') && !dimOn && ![...view.querySelectorAll('.chkcard,.decorcard,.fxpop')].some(o => !o.hidden && o.offsetParent),
+  low: () => 80 + (MOB.matches && !LAND.matches ? Math.max(0, view.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top) : 0),
   // 휴대폰: 고치는 벽이 카드 위 남은 곳 가운데에 보이게 시점을 옮겨요
   focus: focusAt
 });
 decorUI = MirissokDecor.start({
-  view, scene, get Z() { return decorZ(); }, windows, build: p => wallUI.build(p), wx, wz, near: roomAt, inSign: curSign, mode: () => mode, toast, undo: undoF, get: () => sty,
+  view, scene, get Z() { return decorZ(); }, windows, build: p => wallUI.build(p), gate: p => wallUI.gate(p), wx, wz, near: roomAt, inSign: curSign, mode: () => mode, toast, undo: undoF, get: () => sty,
   set: s => { putSty(s); saveF(); },
   floorPoint: e => { const h = rayAt(e).intersectObject(floor, false)[0]; return h ? [h.point.x * 1000 + CX, h.point.z * 1000 + CY] : null; },
   cover: coverBy,

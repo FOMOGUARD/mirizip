@@ -44,6 +44,10 @@ async function screen() {
       await p.reload(); await open(); await look(); ok(tag + '새로고침해도 중문이 그대로', slides(await house()).length === 1 && await E(() => __d.leaves()) >= 8);
       await press(...at); await tap('#wallTap button:has-text("중문 없애기")'); await done(); h = await house(); ok(tag + '중문을 없애면 열린 통로', !slides(h).length && !wins(h) && (h.splits || []).length > 0); await look(); await shot(6);
     }
+    // 벽을 세우지 않고 바로 달기: 현관 입구에 뜬 단추, 현관 바닥 꾹 누르기
+    await p.locator('.gatechip').waitFor({ state: 'visible', timeout: 5000 }).catch(() => { }); ok(tag + '현관 입구에 중문 달기 단추가 뜸', await p.locator('.gatechip').isVisible()); await shot('chip');
+    await tap('.gatechip button >> nth=0'); await done(); ok(tag + '한 번 눌러 중문이 달림', slides(await house()).length === 1 && inGate(slides(await house())[0]), JSON.stringify(slides(await house()))); await shot('chip2'); ok(tag + '달면 단추가 사라짐', !await p.locator('.gatechip').isVisible());
+    await tap('#vUndo'); await done(); await look(); await press(cx, G[3] + 60, 0); const fl = p.locator('.fxpop button:has-text("중문 달기")'); ok(tag + '현관 바닥을 꾹 눌러도 중문 달기가 나옴', await fl.isVisible()); if (await fl.isVisible()) { await tap('.fxpop button:has-text("중문 달기")'); await done(); ok(tag + '바닥 단추로도 중문이 달림', slides(await house()).length === 1); await tap('#vUndo'); await done(); }
     // 다시 놓기: 가구 놓기 탭에서
     await tap('#sTabs [data-t=furn]'); await p.waitForTimeout(400); await shot(7); await p.locator('#fSlide').scrollIntoViewIfNeeded({ timeout: 5000 }); await tap('#fSlide'); await p.waitForTimeout(700); ok(tag + '중문이 현관 자리에 떠 있음', /중문 폭/.test(await p.locator('.digbar.build').innerText())); await shot(8);
     await tap('.digbar.build .go'); await done(); h = await house(); const s = slides(h)[0]; ok(tag + '놓은 중문이 현관 입구에 있음', s && inGate(s) && s.rectMm[2] - s.rectMm[0] > 900, JSON.stringify(s)); await look(); await shot(9);
