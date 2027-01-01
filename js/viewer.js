@@ -231,7 +231,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.floor && !this.userData.own ? FLOOR_MAP : ''))
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (this.userData.glow ? '\n  totalEmissiveRadiance *= vColor.rgb;' : ''))
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (this.userData.glow ? '\n  totalEmissiveRadiance *= mix(vec3(.94, .62, .3), vec3(1.), smoothstep(.45, .97, vColor.g));' : ''))
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (this.userData.wall ? '\n  if (rlGrain > 0.) normal = wallGrain(normal);' : '')).replace('#include <aomap_fragment>', (this.userData.cloth ? '{ float fz = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.5); reflectedLight.directDiffuse *= 1. + .45 * fz; reflectedLight.indirectDiffuse *= 1. + .35 * fz; reflectedLight.directSpecular *= .3; }   // 천 가장자리의 보송한 잔털\n' : '') + `if (rlReal > 0.) { reflectedLight.directSpecular *= metalnessFactor * .5; }   // 빛 자리마다 생기는 점 모양 반짝임을 빼요. 반짝임은 방 사진(환경 반사)이 맡아요
 #include <aomap_fragment>
   if (rlK.x + rlK.y + rlK.z > 0.) {
@@ -892,16 +892,16 @@ function toilet(r, back) {
   { const b = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .006, 24), M.steel); b.position.set(TW * .28, .833, zb + T0 * .5); put(b); }
 }
 function tub(r) {
-  const t = 70, h = .55, s = sides(r);
-  box([r[0], r[1], r[2], r[1] + t], 0, h, M.porcelain); box([r[0], r[3] - t, r[2], r[3]], 0, h, M.porcelain);
-  box([r[0], r[1] + t, r[0] + t, r[3] - t], 0, h, M.porcelain); box([r[2] - t, r[1] + t, r[2], r[3] - t], 0, h, M.porcelain);
-  box([r[0] + t, r[1] + t, r[2] - t, r[3] - t], 0, .12, M.porcelain);
-  box([r[0] + t, r[1] + t, r[2] - t, r[3] - t], .12, .4, M.water, struct, false);
+  const h = .55, s = sides(r), W = (r[2] - r[0]) / 1000, D = (r[3] - r[1]) / 1000, X = wx((r[0] + r[2]) / 2), Z = wz((r[1] + r[3]) / 2);
+  const rr = (w, d, q, g) => { const x = w / 2, y = d / 2; g.moveTo(-x + q, -y); g.lineTo(x - q, -y); g.quadraticCurveTo(x, -y, x, -y + q); g.lineTo(x, y - q); g.quadraticCurveTo(x, y, x - q, y); g.lineTo(-x + q, y); g.quadraticCurveTo(-x, y, -x, y - q); g.lineTo(-x, -y + q); g.quadraticCurveTo(-x, -y, -x + q, -y); return g; };
+  const put = (g, y, m, sh) => { g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.set(X, y, Z); o.castShadow = sh; o.receiveShadow = true; struct.add(o); }, sh = rr(W - .016, D - .016, .03, new THREE.Shape()), iw = Math.max(.1, W - .17), id = Math.max(.1, D - .17); sh.holes.push(rr(iw, id, Math.min(.16, id * .4), new THREE.Path()));
+  put(new THREE.ExtrudeGeometry(sh, { depth: h - .008, bevelEnabled: true, bevelSize: .008, bevelThickness: .008, bevelSegments: 3, curveSegments: 10 }), 0, M.porcelain, true);   // 둥근 테두리와 안쪽 벽
+  put(new THREE.ShapeGeometry(rr(iw + .01, id + .01, Math.min(.16, id * .4), new THREE.Shape()), 10), .12, M.porcelain, false); put(new THREE.ShapeGeometry(rr(iw - .004, id - .004, Math.min(.16, id * .4), new THREE.Shape()), 10), .36, M.water, false);
   // 수전: 짧은 변 중 벽에 붙은 쪽
   const horiz = r[2] - r[0] >= r[3] - r[1], cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
   const end = horiz ? (s.l ? 'l' : 'r') : (s.t ? 't' : 'b');
   const fp = end === 'l' ? [r[0] + 10, cy - 40, r[0] + 60, cy + 40] : end === 'r' ? [r[2] - 60, cy - 40, r[2] - 10, cy + 40] : end === 't' ? [cx - 40, r[1] + 10, cx + 40, r[1] + 60] : [cx - 40, r[3] - 60, cx + 40, r[3] - 10];
-  box(fp, h + .1, h + .16, M.handle, struct, false);
+  box(fp, h + .1, h + .15, M.steel, struct, false);
   { const k = horiz ? (s.t || !s.b ? 't' : 'b') : (s.l || !s.r ? 'l' : 'r'); fxTops.push({ k: 'tub', r, back: k, y: h }); }
 }
 // 사각형의 각 변에서 실제 벽까지 거리(mm, 못 찾으면 큰 값)
@@ -1848,9 +1848,9 @@ function kitMat(role, tint, share) {
   else if (role === 'bowl') Object.assign(o, { roughness: .3, metalness: .55, envMapIntensity: 1.1, side: THREE.DoubleSide });
   else if (role === 'metal') Object.assign(o, { roughness: .32, metalness: .75, envMapIntensity: 1 });
   else if (/^leaf/.test(role)) Object.assign(o, { roughness: .62, side: THREE.DoubleSide });
-  else if (role === 'glow') Object.assign(o, { emissive: 0xffcf8f, emissiveIntensity: .8 });
+  else if (role === 'glow') Object.assign(o, { emissive: 0xffefd0, emissiveIntensity: 1, toneMapped: false }   /* 색 보정을 거치면 회색으로 죽어서, 켜진 갓은 그대로 보여요 */);
   else if (role === 'screen') Object.assign(o, { map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 });
-  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.42); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (role === 'fab' || role === 'matte') m.color.multiplyScalar(.86);   // 질감 때문에 어두워진 만큼 되돌려요
+  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.1); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (role === 'fab' || role === 'knit' || role === 'matte') m.color.multiplyScalar(role === 'matte' ? .86 : .97);   // 질감 때문에 어두워진 만큼 되돌려요
   if (share) kitMats.set(key, m); return m;
 }
 // 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
@@ -3809,7 +3809,7 @@ const PHOTO_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4
 // 실제 바깥 사진(하늘·나무, CC0). 못 받으면 그린 풍경을 써요
 let viewPhoto = null;
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; document.head.appendChild(s); });
-async function photoKit() { if (!window.MJPhoto) await loadScript('js/photo-real.js?v=3'); return MJPhoto.load([furnG, dollG, propG], kitParse, kitTex('oak', 1)); }
+async function photoKit() { if (!window.MJPhoto) await loadScript('js/photo-real.js?v=4'); return MJPhoto.load([furnG, dollG, propG], kitParse, kitTex('oak', 1)); }
 function loadViewPhoto() { if (house.high) return Promise.resolve(null); return viewPhoto || (viewPhoto = new Promise(ok => { const im = new Image(); im.onload = () => { const t = canvasTex(1536, 768, (x, w, h) => x.drawImage(im, 0, 0, w, h)); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; ok(t); }; im.onerror = () => { viewPhoto = null; ok(null); }; im.src = 'models/view.jpg'; })); }
 // 빛 알갱이를 창(햇빛·하늘빛)과 램프에서 쏘아, 벽·바닥·가구에 부딪힌 자리마다 새 빛 자리를 만들어요.
 // 부딪힌 물건 색이 빛에 묻어나서, 초록 소파 옆 벽은 살짝 초록빛, 나무 바닥 위는 따뜻한 빛이 돼요.

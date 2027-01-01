@@ -240,8 +240,8 @@ def sofa(w, d, h, n, pil=True, ends=(1, 1)):
     box(w - aw * 2 + .02, .15, h - .2, 0, d / 2 - .078, .1, 'Tfab', r=.06, seg=4); iw = w - aw * 2; c = iw / n
     for k in range(n): x = -iw / 2 + c * (k + .5); plump(c - .008, d - .19, .2, T((x, -.09, .345)), press=2.3, grow=.05, seed=k + 3); sofaback(c, h, x, d, k)
     if pil:
-        cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xcdb896, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2)
-        if n > 2: cushion(.46, .44, iw / 2 - .24, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xcdb896, seed=3)
+        cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xdac7a8, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2)
+        if n > 2: cushion(.46, .44, iw / 2 - .24, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xdac7a8, seed=3)
 def lsofa(w, d, h):
     sd, cw, aw = .95, .95, .17; y0 = d / 2 - sd / 2; T = Matrix.Translation
     for x, y in ((-w / 2 + .09, d / 2 - .09), (w / 2 - .09, d / 2 - .09), (-w / 2 + .09, d / 2 - sd + .09), (w / 2 - .09, -d / 2 + .09), (w / 2 - cw + .09, -d / 2 + .09)): tube([(x, y, 0), (x, y, .1)], .014, 'Dwood', 0xa98660, 8, .02)
@@ -253,7 +253,7 @@ def lsofa(w, d, h):
         if k < 2: plump(c - .008, sd - .19, .2, T((x, y0 - .09, .345)), press=2.3, grow=.05, seed=k)
         else: plump(c1 - .008, d - .19, .2, T((x, -.09, .345)), press=2.3, grow=.05, seed=5, n=(18, 32, 5))
         sofaback(cc, h, x, d, k)
-    cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xcdb896, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2); cushion(.45, .43, iw / 2 - .25, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xcdb896, seed=3)
+    cushion(.47, .46, -iw / 2 + .24, d / 2 - .44, .635, 'fab', 0xf6efe2, rx=1.1, rz=-.22, stripe=0xdac7a8, seed=1); cushion(.42, .4, -iw / 2 + .5, d / 2 - .52, .6, 'fab', 0xe3d4ba, rx=1.0, rz=.14, seed=2); cushion(.45, .43, iw / 2 - .25, d / 2 - .44, .625, 'fab', 0xf6efe2, rx=1.1, rz=.2, stripe=0xdac7a8, seed=3)
 # ---------- 탁자·의자 ----------
 def table(w, d, h):
     slab(w, d, .032, 0, 0, h - .032, 'Twood', cr=.09, r=.012, cseg=6, rseg=3); leg4(w, d, h - .03, .1, .027, .016, splay=.03, seg=10)
@@ -266,7 +266,7 @@ def drum(r, h, top, n, k=1, fd=.011, inset=.018):   # 둥근 통: 도톰한 상�
     lathe([(r - .012, 0), (r - .003, .004), (r, .012), (r, top - .012), (r - .004, top - .003), (r - .014, top)], 0, 0, h - top, 'Twood', seg=64, sy=k); N = n * 6; R = r - inset; vs = []
     for z in (.0, h - top + .002):
         for i in range(N): a = 2 * math.pi * i / N; q = R - fd * (1 - abs(math.sin(math.pi * (i % 6) / 6)) ** .6); vs.append((q * math.cos(a), q * math.sin(a) * k, z))
-    o = newobj(vs, [(i, (i + 1) % N, N + (i + 1) % N, N + i) for i in range(N)], 'Twood'); q = o.data.attributes.new('k', 'FLOAT', 'POINT'); q.data.foreach_set('value', [(.5, .86, 1, 1.04, 1, .86)[i % 6] for _ in (0, 1) for i in range(N)])
+    o = newobj(vs, [(i, (i + 1) % N, N + (i + 1) % N, N + i) for i in range(N)], 'Twood'); o.data['vg'] = 1; q = o.data.attributes.new('k', 'FLOAT', 'POINT'); q.data.foreach_set('value', [(.5, .86, 1, 1.04, 1, .86)[i % 6] for _ in (0, 1) for i in range(N)])
 def coffee(w, d, h): drum(w / 2, h, .045, max(30, round(w * 46)), d / w)
 def chair(w, d, h):   # 둥글게 감싸는 나무 등받이 + 도톰한 방석
     sh = .43; fx, bx = w / 2 - .03, w / 2 - .035
@@ -412,7 +412,7 @@ def sprays(x, y, z, h, vr, vh, n, seed, glass=True, vc=0xf6f1e8, fc=(0xfffdf4, 0
         if k % 4 < 3:
             for j in range(3): florets(p + Vector((rnd.uniform(-.03, .03), rnd.uniform(-.03, .03), rnd.uniform(-.02, .02))), h * rnd.uniform(.042, .062), fc[(k + j) % len(fc)], rnd, fl, 11)
     leaves(sp, h * .16, h * .042, GREEN, rnd, 3); bloomout(fl)
-def flowers(x, y, z, s=1, **k): hydrangea(x, y, z, .31 * s, .052 * s, .15 * s, 7, .1 * s, .056 * s, 2)
+def flowers(x, y, z, s=1, **k): hydrangea(x, y, z, .36 * s, .058 * s, .17 * s, 8, .125 * s, .066 * s, 2)
 # ---------- 크리스마스 트리 ----------
 def xtree(w, d, h):
     rnd = random.Random(11); R = w / 2; z0 = h * .13
@@ -510,7 +510,7 @@ def k_sink():   # 속이 움푹한 사각 싱크볼: bowl은 상판 아래로 �
     O, A = R(w, d, .035), R(w - 2 * t, d - 2 * t, .03); n = len(O); newobj([(*p, .0005) for p in O] + [(*p, .005) for p in R(w - .006, d - .006, .034)] + [(*p, .005) for p in A] + [(*p, .001) for p in A], [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(3) for i in range(n)], 'metal', 0xd9dad8)
     L = [(0, 0, .003), (.004, .004, -.02), (.008, .03, -.15), (.03, .05, -.178), (.07, .07, -.185)]; vs = []
     for ins, rr, z in L: vs += [(*p, z) for p in R(w - 2 * t - 2 * ins, d - 2 * t - 2 * ins, max(.012, .03 + rr * .3))]
-    o = newobj(vs, [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(len(L) - 1) for i in range(n)] + [tuple((len(L) - 1) * n + i for i in range(n))], 'bowl', 0xb9bbba); o.data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', [(1.5, 1.35, 1.0, 1.15, 1.3)[j] for j in range(len(L)) for _ in range(n)])
+    o = newobj(vs, [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(len(L) - 1) for i in range(n)] + [tuple((len(L) - 1) * n + i for i in range(n))], 'bowl', 0xb9bbba); o.data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', [(.95, .8, .5, .6, .74)[j] for j in range(len(L)) for _ in range(n)])
     o = newobj([(*p, .0062) for p in A], [tuple(range(n))], 'hole'); lathe([(.045, 0), (.044, .004), (.03, .002), (.004, .003)], 0, .07, -.184, 'bowl', 0xe4e4e2, 24)
     y = d / 2 + .032; lathe([(.027, 0), (.027, .008), (.018, .013), (.0165, .05)], 0, y, 0, 'metal', 0xcfd0ce, 20)
     tube([(0, y, .04), (0, y, .22), (0, y - .025, .295), (0, y - .09, .33), (0, y - .155, .3), (0, y - .172, .235)], .0115, 'metal', 0xcfd0ce, 12, smooth=6); cyl(.0145, .04, 0, y - .174, .225, role='metal', col=0xb9bab8, seg=14); tube([(.014, y, .06), (.07, y - .005, .1)], .0065, 'metal', 0xcfd0ce, 8)
@@ -563,7 +563,7 @@ def d_place():   # 한 사람 자리: 매트·접시·밥그릇·수저·컵
     [tube([(.125 + .013 * k, -.1, .008), (.122 + .011 * k, .1, .008)], .0028, 'metal', BRASS, 5, .002) for k in range(2)]; tube([(.165, -.1, .008), (.165, .06, .008)], .003, 'metal', BRASS, 5); ball(.018, .165, .08, .009, 'metal', BRASS, 1, (.75, 1.1, .2)); lathe([(.024, 0), (.029, .004), (.033, .08), (.029, .08), (.026, .02), (.004, .018)], .15, .165, 0, 'gloss', 0xe2e8e4, 16)
 def d_apples():
     lathe([(.06, 0), (.062, .006), (.022, .016), (.018, .055), (.03, .066), (.13, .074), (.145, .094), (.138, .094), (.12, .08), (.004, .078)], 0, 0, 0, 'gloss', WHT, 32); [apple(math.cos(a) * r, math.sin(a) * r, z, .034, c) for a, r, z, c in ((0, .07, .078, 0xa4bd55), (1.26, .068, .078, 0xb3c765), (2.5, .07, .078, 0x9db64e), (3.77, .07, .078, 0xb3c765), (5.02, .069, .078, 0xc8593f), (.6, .022, .128, 0xa4bd55))]
-def d_vase(): sprays(0, 0, 0, .46, .062, .19, 15, 7, spread=.62)
+def d_vase(): sprays(0, 0, 0, .5, .066, .2, 18, 7, spread=.7)
 def d_candle():
     for x, y, h in ((-.04, 0, .16), (.045, .02, .11)): lathe([(.034, 0), (.034, .005), (.008, .012), (.007, h * .8), (.017, h * .88), (.017, h)], x, y, 0, 'metal', BRASS, 16); lathe([(.0095, 0), (.009, .11), (.003, .113)], x, y, h - .008, 'matte', 0xf7efe0, 10); ball(.007, x, y, h + .114, 'glow', 0xffd9a0, 1, (.8, .8, 1.7))
 def d_tea():
@@ -1171,7 +1171,7 @@ def finish(name, w, d, h):
         uv = None
         if me.uv_layers.active and role == 'knit': uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)[lt]
         kk = np.empty(len(me.vertices)); me.attributes['k'].data.foreach_get('value', kk) if 'k' in me.attributes else kk.fill(1)
-        rec.append((co[vi], nr[lt], role, col, uv, kk[vi])); allv.append(co); allt.append(vi.reshape(-1, 3) + base); base += len(co)
+        rec.append((co[vi], nr[lt], role, col, 'vg' if me.get('vg') else uv, kk[vi])); allv.append(co); allt.append(vi.reshape(-1, 3) + base); base += len(co)
     V = np.concatenate(allv); T = np.concatenate(allt); 
     # 정해진 가로·깊이·높이에 딱 맞춰요(화면의 치수·충돌 판정과 같게). 책상은 위에 올린 소품을 뺀 상판 높이가 기준이에요
     if w: lo, hi = V.min(0), V.max(0); top = h if name == 'desk' else hi[2]; k = np.array([w / (hi[0] - lo[0]), d / (hi[1] - lo[1]), h / top]); mid = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0]); V = (V - mid) * k; V[:, 2] = np.maximum(V[:, 2], 0); rec = [((P - mid) * k, N, *q) for P, N, *q in rec]; [np.maximum(q[0][:, 2], 0, out=q[0][:, 2]) for q in rec]   # 바닥 밑으로 나온 부분은 바닥에 맞춰요
@@ -1192,7 +1192,7 @@ def finish(name, w, d, h):
         ext = P.max(0) - P.min(0); UV = np.empty((len(P), 2)); fn = np.cross(P[1::3] - P[::3], P[2::3] - P[::3]); ax = np.repeat(np.abs(fn).argmax(1), 3)
         for k in range(3):
             e = [i for i in range(3) if i != k]; e = e if ext[e[0]] >= ext[e[1]] else e[::-1]; m = ax == k; UV[m, 0] = P[m][:, e[0]]; UV[m, 1] = P[m][:, e[1]]
-        off = np.array([rs.random(), rs.random()]) if 'wood' in role or role == 'Tfront' else np.zeros(2); UV += off; UV = UV if uv0 is None else uv0
+        off = np.array([rs.random(), rs.random()]) if 'wood' in role or role == 'Tfront' else np.zeros(2); UV += off; UV = UV if uv0 is None else UV[:, ::-1] if isinstance(uv0, str) else uv0   # vg: 나뭇결을 위아래로
         g = out.setdefault(role, [[], [], [], []]); g[0].append(P); g[1].append(N); g[2].append(UV); g[3].append(C[inv.ravel()] * kv[:, None])
     if 'screen' in out: P = np.concatenate(out['screen'][0]); k = P.min(0); e = P.max(0) - k; out['screen'][2] = [np.stack([(P[:, 0] - k[0]) / e[0], (P[:, 2] - k[2]) / e[2]], 1)]
     res = {'dims': np.array([w, d, h])}; tris = 0

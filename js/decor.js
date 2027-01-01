@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const FLOORS = {
-    light: { n: '밝은 오크', k: 'plank', c: [226, 199, 160] }, oak: { n: '오크', k: 'plank', c: [207, 166, 116] }, walnut: { n: '월넛', k: 'plank', c: [134, 93, 64] },
+    light: { n: '밝은 오크', k: 'plank', c: [229, 207, 174] }, oak: { n: '오크', k: 'plank', c: [207, 166, 116] }, walnut: { n: '월넛', k: 'plank', c: [134, 93, 64] },
     ash: { n: '그레이', k: 'plank', c: [181, 170, 155] }, white: { n: '화이트', k: 'plank', c: [233, 225, 211] }, herr: { n: '헤링본', k: 'herr', c: [214, 177, 129] },
     ivory: { n: '아이보리', k: 'tile', c: [233, 227, 215], s: 600 }, gray: { n: '연회색', k: 'tile', c: [203, 202, 198], s: 600 }, dark: { n: '진회색', k: 'tile', c: [116, 116, 117], s: 300 },
     marble: { n: '대리석', k: 'marble', c: [240, 238, 234], s: 800 }, terra: { n: '테라조', k: 'terra', c: [228, 224, 216], s: 600 }, mat: { n: '시공 매트', k: 'mat', c: [236, 229, 214], s: 600 }
@@ -22,12 +22,12 @@
   const fl = Math.floor, rnd = k => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5453; return s - fl(s); }, mod = (a, b) => ((a % b) + b) % b;
   const ns = (x, y) => { const i = fl(x), j = fl(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), h = (p, q) => rnd(p * 1.31 + q * 57.7); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
   // 판 하나: 판마다 밝기가 조금 다르고 결이 흘러요. a 길이 방향, b 폭 방향, e 가장자리까지 거리(mm)
-  const wood = (id, a, b, e, px) => (.92 + rnd(id) * .14 + Math.sin(a * .008 + Math.sin(b * .07 + id * 3.1) * 2.4 + rnd(id + 7) * 6) * .032 + (ns(a * .012 + id, b * .16) - .5) * .09) * (e < px * .5 ? .76 : e < px * 1.5 ? .92 : 1);
+  const wood = (id, a, b, e, px) => (.92 + rnd(id) * .14 + Math.sin(a * .008 + Math.sin(b * .07 + id * 3.1) * 2.4 + rnd(id + 7) * 6) * .032 + (ns(a * .012 + id, b * .16) - .5) * .09) * (e < px * .5 ? .85 : e < px * 1.5 ? .95 : 1);
   function painter(e, px) {   // px: 그림 한 점의 크기(mm). 이음매는 적어도 한 점 굵기로 그려요
     const F = FLOORS[e.m] || FLOORS.oak, C = e.c && /^#[0-9a-f]{6}$/i.test(e.c) ? rgb(e.c) : F.c, o = [0, 0, 0], set = f => { o[0] = Math.min(255, C[0] * f); o[1] = Math.min(255, C[1] * f); o[2] = Math.min(255, C[2] * f); return o; };
     const S = F.s, g = Math.max(3, px), edge = (x, y) => Math.min(mod(x, S), mod(y, S)) < g, one = (x, y) => .98 + rnd(fl(x / S) * 7.7 + fl(y / S) * 91.3) * .035;
     const f = {
-      plank: (x, y) => { const W = 190, L = 1200, row = fl(y / W), off = rnd(row) * L, col = fl((x + off) / L), b = y - row * W, a = mod(x + off, L); return set(wood(row * 131 + col, a, b, Math.min(b, a), px)); },
+      plank: (x, y) => { const W = 165, L = 1500, row = fl(y / W), off = rnd(row) * L, col = fl((x + off) / L), b = y - row * W, a = mod(x + off, L); return set(wood(row * 131 + col, a, b, Math.min(b, a), px)); },
       herr: (x, y) => { const W = 110, n = 5, u = (x + y) * .7071 / W, v = (y - x) * .7071 / W, i = fl(u), j = fl(v), k = mod(i - j, 2 * n); let a, b, id; if (k < n) { a = u - (i - k); b = v - j; id = (i - k) * 17.3 + j * 5.9; } else { a = j + k - n + 1 - v; b = u - i; id = i * 11.7 + (j + k - n) * 23.1 + 400; } return set(wood(id, a * W, b * W, Math.min(a, b, n - a, 1 - b) * W * 1.4, px) * (k < n ? 1.02 : .96)); },
       tile: (x, y) => set((edge(x, y) ? .84 : 1) * one(x, y) * (.985 + ns(x * .006, y * .006) * .03)),
       mat: (x, y) => { const d = Math.min(mod(x, S), mod(y, S)); return set(d < g ? .87 : d < 22 ? .955 : 1); },
@@ -87,8 +87,9 @@
     const add = (geo, m, y, z, x = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
     const rod = z => { const o = add(new THREE.CylinderGeometry(.014, .014, L + .24, 12), M.handle, top, z); o.rotation.z = Math.PI / 2; };
     const cloth = (part, m, z, sheer) => [-1, 1].forEach(sd => {
-      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .095))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(240, folds * 8), 1), p = geo.attributes.position, uv = geo.attributes.uv, amp = Math.min(.045, .02 + .012 / Math.max(.2, part * 2));
-      const tone = []; for (let i = 0; i < p.count; i++) { const q = Math.sin((p.getX(i) / pw + .5) * Math.PI * 2 * folds), v = sheer ? 1 : .86 + .14 * q; tone.push(v, v, v); p.setZ(i, q * amp); uv.setXY(i, (p.getX(i) / pw) * pw * 1.6 / .16, p.getY(i) / .16); }
+      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .082))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(300, folds * 12), sheer ? 1 : 5), p = geo.attributes.position, uv = geo.attributes.uv, amp = Math.min(.045, .02 + .012 / Math.max(.2, part * 2));
+      const tone = []; for (let i = 0; i < p.count; i++) { const k = (p.getX(i) / pw + .5) * folds, lo = .5 - p.getY(i) / ph, j = Math.floor(k), q = Math.sin((k + (sheer ? 0 : .1 * Math.sin(j * 1.9 + lo * 1.6))) * Math.PI * 2), r = sheer ? 1 : .72 + .5 * rnd(j + 11), v = sheer ? 1 : (.84 + .16 * q) * (1 - .05 * lo); tone.push(v, v * (sheer ? 1 : .995), v * (sheer ? 1 : .985)); p.setZ(i, sheer ? q * amp : Math.sign(q) * Math.pow(Math.abs(q), .8) * amp * r * (.6 + .4 * Math.min(1, lo * 6)));   // 천 커튼은 주름마다 깊이가 다르고 위쪽은 모여 있어요
+        uv.setXY(i, (p.getX(i) / pw) * pw * 1.6 / .16, p.getY(i) / .16); }
       geo.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3)); m.vertexColors = !sheer; geo.computeVertexNormals(); const o = add(geo, m, bot + ph / 2, z, sd * (L / 2 - pw / 2 + .04)); o.renderOrder = sheer ? 3 : 0; if (!sheer) { o.castShadow = true; o.receiveShadow = true; } else if (!e.c) o.userData.sheer = { pw, ph };   // 사진에서는 기본 속커튼만 정밀한 주름으로 바꿔요
     });
     const thin = () => mat({ transparent: true, opacity: .5, depthWrite: false }, ''), PART = { o: .24, h: .38, x: .515 }[e.o] || .24;
