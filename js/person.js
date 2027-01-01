@@ -32,23 +32,26 @@
     const a = Math.atan2(f, d) + Math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1)), k = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1));
     by['leg' + S].rotation.x = a - lean; by['calf' + S].rotation.x = -k; by['foot' + S].rotation.x = pitch - a + k;
   }
+  // s.side: 0 앞으로 걷기 ~ 1 몸을 옆으로 돌려 게걸음 (몸의 오른쪽·왼쪽으로 나아가요)
   // moved: 이번 프레임에 실제로 움직인 거리(m), dt: 초
   function animate(model, s, moved, dt, now) {
     const by = model.by; if (!by) { model.group.position.y = Math.abs(Math.sin((s.ph = (s.ph || 0) + moved * 2.4))) * .02; return; }
     const v = dt > 0 ? moved / dt : 0; s.v = (s.v || 0) + (v - (s.v || 0)) * Math.min(1, dt * 10); s.w = (s.w || 0) + ((v > .12 ? clamp(v / .9, .45, 1) * (s.tight ? .5 : 1) : 0) - (s.w || 0)) * Math.min(1, dt * 9);
-    const w = s.w, run = ss(2.3, 3, s.v), st = .57 - .17 * run, C = clamp(.52 + .4 * s.v, .75, 1.85), a = C * st / 2;
+    const k = s.side || 0, w = s.w, run = ss(2.3, 3, s.v), st = .57 - .17 * run, C = clamp(.52 + .4 * s.v, .75, 1.85) * (1 - k) + .24 * k, a = C * st / 2;
     s.ph = (s.ph || 0) + moved / C; if (w < .02) s.ph = Math.round(s.ph * 2) / 2 + .14;   // 멈추면 다음 걸음은 발을 떼는 자리에서 시작
     const foot = o => { const u = (((s.ph + o) % 1) + 1) % 1; let f, y = 0, p;
       if (u < st) { const t = u / st; f = a * (1 - 2 * t); p = .26 * (1 - ss(0, .16, t)) - .62 * ss(.62, 1, t); }
       else { const t = (u - st) / (1 - st); f = -a + 2 * a * ss(-.08, 1, t); y = Math.sin(Math.PI * t) * (.045 + .1 * run); p = -.62 + .88 * ss(.1, .85, t); }
       f *= w; p *= w; return { f, p, y: ANK + y * w + (p < 0 ? Math.sin(-p) * .105 : Math.sin(p) * .035) }; };
-    const R = foot(0), L = foot(.5), sw = Math.cos(TAU * (s.ph - .02)) * w, br = Math.sin(now * 1.7), lean = -.045 * w - .1 * run * w;
+    const R = foot(0), L = foot(.5), cr = [R.f * k, L.f * k], sw = Math.cos(TAU * (s.ph - .02)) * w * (1 - k); for (const q of [R, L]) { q.f *= 1 - k; q.p *= 1 - k; q.y = ANK + (q.y - ANK) * (1 - .45 * k); }
+    const br = Math.sin(now * 1.7), lean = (-.045 * w - .1 * run * w) * (1 - k);
     const need = q => q.y + Math.sqrt(Math.max(.2, (L1 + L2) ** 2 * .995 - q.f * q.f)), hy = HIP - (HIP - Math.min(HIP - .004, need(R), need(L))) * (.82 - .5 * run);
     s.hy = s.hy == null ? hy : s.hy + (hy - s.hy) * Math.min(1, dt * 22);
     const H = by.hips; H.position.y = H.userData.rest.y + s.hy - HIP; H.position.x = Math.sin(TAU * (s.ph - .02)) * -.012 * w; H.rotation.set(lean, sw * .09, Math.sin(TAU * s.ph) * .025 * w);
     const twist = -sw * .19; by.chest.rotation.set(lean * .4 + br * .006, twist, -Math.sin(TAU * s.ph) * .03 * w); by.head.rotation.set(-lean * 1.2 - br * .006, (sw * .1) + Math.sin(now * .43) * Math.sin(now * .29) * .28 * (1 - w), Math.sin(now * .6) * .02 * (1 - w));
     by.pony.rotation.set(-.05 + (.1 + .22 * run) * w + Math.cos(TAU * 2 * s.ph) * .07 * w, 0, Math.sin(TAU * s.ph - .6) * (.13 + .1 * run) * w + Math.sin(now * .9) * .012);
     leg(by, 'R', s.hy, R.f - .012 * (1 - w), R.y, R.p, lean); leg(by, 'L', s.hy, L.f + .016 * (1 - w), L.y, L.p, lean);
+    by.legR.rotation.z = Math.atan2(cr[0], HIP) + .03 * k; by.legL.rotation.z = Math.atan2(cr[1], HIP) - .03 * k; by.footR.rotation.z = -by.legR.rotation.z; by.footL.rotation.z = -by.legL.rotation.z;   // 게걸음: 두 발을 번갈아 옆으로 디뎌요
     for (const [S, k, n] of [['R', 1, -1], ['L', -1, 1]]) {
       by['arm' + S].rotation.set(n * sw * (.36 + .3 * run) + .03 - lean, 0, -k * (.265 - .05 * w + br * .006)); by['fore' + S].rotation.set(.2 + (.08 + 1.0 * run) * w + Math.max(0, n * sw) * .2, 0, -k * .06); }
   }
