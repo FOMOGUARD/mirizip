@@ -705,7 +705,7 @@ def m_lounge(w, d, h):   # 라운지 의자: 나무 틀 + 도톰한 방석
     [bar((x, d / 2 - .17, .26), (x, d / 2 - .02, h - .05), .011, 'Dwood', OAK) for x in (-w * .26, 0, w * .26)]; bar((-w * .36, d / 2 - .02, h - .06), (w * .36, d / 2 - .02, h - .06), .016, 'Dwood', OAK)
     T = Matrix.Translation; plump(w - .09, d - .15, .14, T((0, -.05, .352)), press=1.9, grow=.035, n=(15, 15, 4), r=.045, seed=2); plump(w - .1, h - .38, .15, T((0, d / 2 - .165, .37 + (h - .38) / 2)) @ Matrix.Rotation(math.pi / 2 + .24, 4, 'X'), press=2.4, grow=.05, n=(15, 13, 4), r=.055, seed=4); cushion(.38, .34, .04, .05, .565, 'fab', SAGE, rx=1.15, rz=.1)
 def m_rattan(w, d, h):   # 둥근 팔걸이 의자: 휜 나무 테가 등과 팔을 감싸고, 등에는 가는 살, 도톰한 방석과 쿠션
-    c = 0xb98450; rx, ry = w / 2 - .018, d / 2 - .03; sh = .31; N = 22; top, low = [], []
+    c = 0xab8560; rx, ry = w / 2 - .018, d / 2 - .03; sh = .31; N = 22; top, low = [], []
     for k in range(N + 1):
         a = -.62 + (math.pi + 1.24) * k / N; s = max(0, math.sin(a)); e = abs(2 * k / N - 1) ** 6
         top.append((math.cos(a) * rx * (1 - .05 * e), math.sin(a) * ry + .01, .53 + (h - .55) * s ** 1.5 - .03 * e)); low.append((math.cos(a) * rx * .86, math.sin(a) * ry * .86, sh))
@@ -842,9 +842,9 @@ def m_rack(w, d, h):
         for j, (yy, zz) in enumerate(((y - .012, h - .02 - L), (y - .014, h - .02 - L * .5), (y - .012, h - .025), (y, h - .008), (y + .012, h - .025), (y + .014, h - .02 - L * .35), (y + .012, h - .02 - L * .7))): vs += [(x - W / 2 + W * i / n, yy + .008 * math.sin(i * 1.7 + j), zz) for i in range(n + 1)]
         o = newobj(vs, [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(6) for i in range(n)], 'fab', c); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .004; apply(o); o.data.shade_smooth()
 def m_planter(w, d, h):   # 발코니 화단: 잎 위로 수국이 소복하게
-    ph = h * .48; box(w - .02, d - .02, ph, 0, 0, 0, 'matte', 0xe9e2d6, r=.012, seg=2); bx(w - .05, d - .05, .004, 0, 0, ph, 'matte', 0x5a4636); rnd = random.Random(6); sp = []; fl = {}
-    for k in range(int(w / .014)): x = (rnd.random() - .5) * (w - .1); y = rnd.uniform(-.36, .36) * d; sp.append((Vector((x, y, ph + rnd.random() * h * .22)), rnd.random() * 6.28, rnd.uniform(.1, 1.1)))
-    leaves(sp, h * .24, h * .07, GREEN, rnd, 4); n = int(w / .085)
+    ph = h * .48; box(w - .02, d - .02, ph, 0, 0, 0, 'matte', 0xe9e2d6, r=.012, seg=2); bx(w - .05, d - .05, .004, 0, 0, ph, 'matte', 0x77654c); rnd = random.Random(6); sp = []; fl = {}
+    for k in range(int(w / .0095)): x = (rnd.random() - .5) * (w - .06); y = rnd.uniform(-.44, .44) * d; sp.append((Vector((x, y, ph + rnd.random() * h * .22)), rnd.random() * 6.28, rnd.uniform(.1, 1.1)))
+    leaves(sp, h * .25, h * .08, GREEN, rnd, 4); n = int(w / .085)
     for k in range(n): florets(Vector((-w / 2 + .07 + (w - .14) * k / (n - 1), (.2 if k % 2 else -.2) * d + rnd.uniform(-.02, .02), h - .055 - rnd.random() * h * .13)), h * rnd.uniform(.095, .12), (0xfffdf4, 0xf4f3da, 0xe6ecc0)[k % 3], rnd, fl, 30)
     bloomout(fl)
 # 아기·아이
