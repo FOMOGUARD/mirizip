@@ -454,18 +454,29 @@ def stroller(w, d, h):
 # ---------- TV·가전 ----------
 def tvset(w, d, h):
     ph = min(h - .06, w * .58); box(w, .022, ph, 0, 0, h - ph, 'gloss', 0x1b1c1f, r=.006); box(w - .016, .002, ph - .018, 0, -.0118, h - ph + .009, 'screen', r=0); box(.06, .02, h - ph + .1, 0, .015, .01, 'gloss', 0x2a2b2e, r=.003); slab(w * .3, d, .012, 0, 0, 0, 'gloss', 0x2a2b2e, cr=.05, r=.004)
-def fridge(w, d, h, kind):
-    box(w, d - .04, h - .02, 0, .02, .02, 'Tgloss', 0xe4e2de, r=.008); g = .003; y = -d / 2 + .0225
-    def door(x, z, ww, hh): box(ww - 2 * g, .045, hh - 2 * g, x, y, z + g, 'Tgloss', r=.007)
-    if kind == 2: door(-w / 4, .04, w / 2, h - .04); door(w / 4, .04, w / 2, h - .04); [box(.012, .014, h * .4, a * .03, -d / 2 - .004, h * .38, 'metal', 0xd4d4d2, r=.005) for a in (-1, 1)]
-    elif kind == 1: s = h * .66; door(0, .04, w, s - .04); door(0, s, w, h - s); box(w - .06, .012, .012, 0, -d / 2 - .002, s - .03, 'metal', 0xd4d4d2, r=.004)
+def fridge(w, d, h, kind):   # 매끈한 문 + 가는 은색 테 + 손을 넣는 어두운 홈. 옆판과 문 사이에는 얇은 틈이 보여요
+    BD = .062; y0 = -d / 2; DK = 0x26282b; g = .0026; box(w, d - BD - .01, h - .034, 0, (BD + .01) / 2, .03, 'gloss', 0xd3d2ce, r=.006); bx(w - .01, .012, h - .05, 0, y0 + BD + .004, .036, 'matte', DK); bx(w - .06, d - .14, .03, 0, .02, .008, 'matte', DK); box(w - .012, d - BD - .03, .006, 0, (BD + .012) / 2, h - .006, 'gloss', 0xdfdedb, r=.002, seg=1)
+    [cyl(.02, .014, a * (w / 2 - .07), y0 + .05, .007, col=DK, seg=14) for a in (-1, 1)]
+    def door(x0, x1, z0, z1):   # 문: 은색 몸통 위에 색 입힌 앞판
+        ww, hh = x1 - x0 - 2 * g, z1 - z0 - 2 * g; x = (x0 + x1) / 2; box(ww, BD - .006, hh, x, y0 + BD / 2 + .003, z0 + g, 'metal', 0xc6c7c6, r=.004, seg=2); box(ww - .004, .012, hh - .004, x, y0 + .006, z0 + g + .002, 'Tgloss', r=.0045, seg=3)
+    def groove(x, z0, z1, up=True): box(.02, .02, z1 - z0, x, y0 + .0085, z0, 'matte', DK, r=.006, seg=2); box(.005, .008, z1 - z0 - .01, x + (.0085 if x > 0 else -.0085), y0 + .003, z0 + .005, 'metal', 0xdadad8, r=.002, seg=1)
+    def pocket(z, a=0, ww=None): bx((ww or w) - .012, .012, .022, a, y0 + .03, z, 'matte', DK); box((ww or w) - .012, .006, .004, a, y0 + .012, z + .019, 'metal', 0xdadad8, r=.0015, seg=1)
+    if kind == 2:
+        door(-w / 2, 0, .04, h); door(0, w / 2, .04, h); [groove(a * .032, h * .34, h * .8) for a in (-1, 1)]; box(.16, .004, .26, -w * .27, y0 - .0005, h * .56, 'gloss', 0x1d1f22, r=.002, seg=1); box(.11, .003, .1, -w * .27, y0 - .0025, h * .575, 'gloss', 0x3a3d42, r=.001, seg=1); bx(.05, .001, .008, -w * .27, y0 - .0035, h * .675, 'glow', 0xcfe3f0)
+    elif kind == 1: s_ = h * .36; door(-w / 2, w / 2, .04, s_); pocket(s_ + .001); door(-w / 2, w / 2, s_ + .022, h); groove(-w / 2 + .04, h * .5, h * .78); bx(.07, .001, .009, w * .25, y0 - .0006, h * .9, 'glow', 0xcfe3f0)
     else:
-        s = h * .43
-        for a in (-1, 1): door(a * w / 4, .04, w / 2, s - .055); door(a * w / 4, s, w / 2, h - s)
-        box(w - .01, .03, .013, 0, y, s - .014, 'matte', 0x45474a, r=0)
-def washer(w, d, h):
-    box(w, d - .02, h, 0, .01, 0, 'Tgloss', r=.012); o = lathe([(.2, 0), (.205, .012), (.19, .03), (.165, .034)], 0, 0, 0, 'metal', 0xd0d0ce, 32); T = Matrix.Translation((0, -d / 2 + .03, h * .46)) @ Matrix.Rotation(math.pi / 2, 4, 'X'); o.data.transform(T); o = lathe([(.165, .03), (.12, .042), (.004, .05)], 0, 0, 0, 'gloss', 0x24272b, 32); o.data.transform(T)
-    box(w - .04, .008, .09, 0, -d / 2 + .018, h - .115, 'gloss', 0x33363b, r=.003); o = lathe([(.03, 0), (.028, .016), (.01, .018)], 0, 0, 0, 'metal', 0xe0e0de, 20); o.data.transform(Matrix.Translation((w * .26, -d / 2 + .014, h - .07)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+        s_ = h * .44
+        for a in (-1, 1): x0, x1 = sorted((0, a * w / 2)); door(x0, x1, .04, s_); door(x0, x1, s_ + .022, h)
+        pocket(s_ + .001); [groove(a * .03, h * .5, h * .74) for a in (-1, 1)]; bx(.06, .001, .009, -w * .25, y0 - .0006, h * .93, 'glow', 0xcfe3f0)
+def washer(w, d, h):   # 드럼 세탁기: 큰 검은 유리문과 은색 테, 통 안쪽, 위쪽 조작부와 세제 서랍
+    DK = 0x26282b; F = .045; y0 = -d / 2 + .028; bx(w - .07, d - .12, .03, 0, .02, 0, 'matte', DK); box(w - .006, d - F - .03, h - .03, 0, y0 + F + (d - F - .03) / 2, .022, 'gloss', 0xf1f0ed, r=.008); box(w, F, h - .17, 0, y0 + F / 2, .022, 'Tgloss', r=.008, seg=3); box(w, F, .122, 0, y0 + F / 2, h - .145, 'Tgloss', r=.008, seg=3); box(w, d - .03, .018, 0, .014, h - .018, 'Tgloss', r=.006); zc = .022 + (h - .17) * .53; R = min(w * .4, (h - .2) * .42)
+    def L(prof, role, col, seg=64): o = lathe(prof, 0, 0, 0, role, col, seg); o.data.transform(Matrix.Translation((0, y0, zc)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); return o
+    L([(R, -.001), (R, .012), (R - .006, .02), (R - .022, .023), (R - .028, .018)], 'metal', 0xdcdcda); L([(R - .026, .014), (R - .034, .026), (R * .78, .031)], 'gloss', 0x141518); Q = R * .78
+    L([(Q, .0312), (Q - .008, .0316)], 'gloss', 0x3b4046); L([(Q - .008, .0316), (Q * .78, .0322)], 'gloss', 0x262b30); L([(Q * .78, .0325), (Q * .42, .033)], 'gloss', 0x353b41); L([(Q * .42, .0333), (.003, .034)], 'gloss', 0x262b30)
+    newobj([Vector((math.cos(t) * Q * r_, y0 - .0352, zc + math.sin(t) * Q * r_)) for r_, ts in ((.92, range(10, 21)), (.74, range(20, 9, -1))) for t in [math.pi * i / 24 + .5 for i in ts]], [tuple(range(22))], 'gloss', 0x5b646c)
+    box(.012, .016, .1, R - .018, y0 - .026, zc - .05, 'metal', 0xe6e6e4, r=.005, seg=2); zp = h - .088; bx(w * .29, .002, .074, -w * .31, y0 - .0006, zp - .037, 'matte', 0xc9c8c4); box(w * .285, .006, .07, -w * .31, y0 - .0008, zp - .035, 'Tgloss', r=.002, seg=2); bx(w * .2, .002, .008, -w * .31, y0 - .004, zp + .018, 'matte', 0xb4b3af)
+    o = lathe([(.036, 0), (.036, .004), (.03, .006), (.029, .022), (.025, .025), (.003, .0255)], 0, 0, 0, 'metal', 0xe2e2e0, 40); o.data.transform(Matrix.Translation((0, y0, zp)) @ Matrix.Rotation(math.pi / 2, 4, 'X')); bx(.002, .002, .012, 0, y0 - .0262, zp + .01, 'matte', DK)
+    box(w * .3, .005, .05, w * .29, y0 - .0005, zp - .025, 'gloss', 0x15171a, r=.002, seg=1); [bx(.02, .001, .004, w * .2 + .03 * k, y0 - .0034, zp + .006, 'glow', 0xcfe3f0) for k in range(3)]; [cyl(.0032, .001, w * .18 + .022 * k, y0 - .0036, zp - .01, 'y', 'glow', 0xcfe3f0, 8, .0002) for k in range(6)]
 # ---------- 러그·액자·소품 ----------
 def rug(w, d, h): slab(w, d, .018, 0, 0, 0, 'Trug', cr=.025, r=.009, cseg=3, rseg=3)
 def art(w, d, h, v):
@@ -758,10 +769,14 @@ def m_hanger(w, d, h):
     for a in (-1, 1): bar((a * (w / 2 - .02), 0, .015), (a * (w / 2 - .02), 0, h - .01), .014, 'Dwood', OAK); bar((a * (w / 2 - .02), -d / 2 + .015, .015), (a * (w / 2 - .02), d / 2 - .015, .015), .015, 'Dwood', OAK)
     bar((-w / 2, 0, h - .03), (w / 2, 0, h - .03), .014, 'metal', 0x9a9da1, 10); slab(w - .04, d * .7, .018, 0, 0, .16, 'Dwood', OAK, cr=.02, r=.004, cseg=2, rseg=1); rnd = random.Random(3); n = max(6, int(w / .1)); C = (0xf3ebdc, 0x8fa07a, 0xc9b49a, 0x5f748c, 0xe6dccb, 0xc98a6b, 0xb9b3a6, 0xf6f2ea)
     for k in range(n):
-        x = -w / 2 + .1 + (w - .2) * k / (n - 1); L = rnd.uniform(.62, .98) if k % 3 else rnd.uniform(1.0, 1.15); L = min(L, h - .42); z = h - .1; c = C[k % 8]; ring(.018, .002, x, 0, h - .03, 'x', 'metal', 0x9a9da1, 8, 4); vs, fs = [], []; rows = ((0, .03, .012), (.05, .17, .02), (.14, .2, .026), (.5, .185, .03), (1, .205, .034))
-        for t, hw, th in rows: vs += [(x + th * sgn + .006 * math.sin(j * 2.1 + k + t * 4), hw * u, z - L * t) for sgn, us in ((-1, (-1, -.5, 0, .5, 1)), (1, (1, .5, 0, -.5, -1))) for j, u in enumerate(us)]
-        for j in range(len(rows) - 1): fs += [(j * 10 + i, j * 10 + (i + 1) % 10, j * 10 + 10 + (i + 1) % 10, j * 10 + 10 + i) for i in range(10)]
-        newobj(vs, fs + [tuple(range(9, -1, -1))], 'fab', c)
+        x = -w / 2 + .1 + (w - .2) * k / (n - 1); L = rnd.uniform(.6, .8) if k % 3 else rnd.uniform(.95, 1.12); L = min(L, h - .42); z = h - .085; c = C[k % 8]; ring(.016, .002, x, 0, h - .03, 'x', 'metal', 0x9a9da1, 10, 4); bar((x, 0, h - .05), (x, 0, h - .075), .002, 'metal', 0x9a9da1, 5); [bar((x, 0, h - .075), (x, a * .17, h - .125), .006, 'Dwood', OAK, 6) for a in (-1, 1)]
+        N, M2 = 28, 11; V, F, K = [], [], []; ph = rnd.random() * 6.28
+        for j in range(M2 + 1):
+            t = j / M2; hw = .035 + .155 * min(1, t / .1) ** .55 if t < .1 else .19 - .014 * math.sin((t - .1) * 3.4) + .02 * t * t; th = .012 + .019 * min(1, t / .16) + .006 * t
+            for i in range(N):
+                a = 2 * math.pi * i / N; u = math.cos(a); v = math.sin(a); f = math.sin(u * 15 + ph + t * 1.2) * .0075 * min(1, t * 1.9) + math.sin(u * 7 + ph * 2) * .004 * t; drop = abs(u) ** 1.6 * .045 * (1 - min(1, t / .25)); V.append(Vector((x + (abs(v) ** .6 * (1 if v > 0 else -1)) * th + f, u * hw, z - L * t - drop - .006 * math.sin(u * 6 + ph) * t))); K.append(1.02 + f * 22 * (1 if v > 0 else -1))
+        for j in range(M2): F += [(j * N + i, j * N + (i + 1) % N, (j + 1) * N + (i + 1) % N, (j + 1) * N + i) for i in range(N)]
+        o = newobj(V, F + [tuple(range(M2 * N, M2 * N + N)), tuple(range(N - 1, -1, -1))], 'fab', c); o.data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', K); [o.data.polygons[-q].__setattr__('use_smooth', False) for q in (1, 2)]
     [box(.28, .24, .13, x, 0, .178, 'fab', c, r=.02, seg=1) for x, c in ((-w * .28, 0xd9c7a8), (w * .02, 0xe6dccb))]; [box(.09, .25, .08, w * .28 + a * .055, 0, .178, 'matte', 0xf3efe6, r=.03, seg=2) for a in (-1, 1)]
 def m_cart(w, d, h):
     [bar((a * (w / 2 - .012), b * (d / 2 - .012), .05), (a * (w / 2 - .012), b * (d / 2 - .012), h - .01), .009, 'Tgloss') for a in (-1, 1) for b in (-1, 1)]; [cyl(.024, .018, a * (w / 2 - .03), b * (d / 2 - .03), .024, 'x', col=INK, seg=10) for a in (-1, 1) for b in (-1, 1)]
@@ -935,6 +950,102 @@ def p_rabbit():   # 토끼 무드등
     ball(.06, 0, 0, .055, 'glow', 0xffe9c8, 2, (1, .9, .95)); ball(.047, 0, -.005, .135, 'glow', 0xffe9c8, 2); [ball(.016, a * .02, 0, .205, 'glow', 0xffe9c8, 2, (.85, .6, 2.5)) for a in (-1, 1)]; [ball(.005, a * .017, -.047, .143, 'matte', INK, 1) for a in (-1, 1)]
 def p_shoes(): [slab(.085, .24, .05, x, y, 0, 'matte', c, cr=.04, r=.02, cseg=4) for x, y, c in ((-.15, 0, 0xf3efe6), (-.05, 0, 0xf3efe6), (.07, 0, 0x8a6242), (.17, 0, 0x8a6242))]; [slab(.055, .1, .04, x, .05, .045, 'fab', c, cr=.025, r=.012, cseg=3, rseg=1) for x, c in ((-.15, 0xd9d3c6), (-.05, 0xd9d3c6), (.07, 0x6b4a30), (.17, 0x6b4a30))]
 
+# ---------- 화분과 꽃: 방과 자리에 맞게 골라 놓아요 ----------
+def merged(parts, role='leaf'):   # {색: [(꼭짓점, 면, 밝기)]}를 색마다 한 덩어리로 묶어요
+    for col, L in parts.items():
+        V, F, K = [], [], []
+        for v, f, k in L: n = len(V); V += v; F += [tuple(i + n for i in q) for q in f]; K += k
+        newobj(V, F, role, col).data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', K)
+def strip(P, side, W, k0=.7, k1=1.05, fold=.18):   # 길쭉한 잎: 점을 따라가며 가운데가 살짝 접혀요
+    V, F, K = [], [], []; n = len(P) - 1; up = None
+    for i, p in enumerate(P):
+        t = (P[min(n, i + 1)] - P[max(0, i - 1)]).normalized(); u = side.cross(t).normalized(); q = W(i / n); k = k0 + (k1 - k0) * i / n; V += [p - side * q, p - u * q * fold, p + side * q]; K += [k, k * 1.18, k * .93]
+    for i in range(n):
+        for j in (0, 1): F.append((i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3))
+    return V, F, K
+def roundpot(r, h, col, z=0, soil=True):   # 아래가 좁은 원통 화분: 얇은 입술과 안쪽 그늘
+    lathe([(r * .7, 0), (r * .76, .004), (r * .96, h * .5), (r, h - .006), (r * .985, h), (r * .9, h), (r * .89, h * .9)], 0, 0, z, 'matte', col, 36)
+    if soil: lathe([(r * .9, 0), (r * .5, h * .025), (.004, h * .03)], 0, 0, z + h * .9, 'matte', 0x54412f, 20)
+def m_olive(w, d, h):   # 올리브나무: 가는 줄기 위로 은빛 잎이 둥글게 퍼져요
+    rnd = random.Random(21); R = min(w, d) / 2; ph = h * .25; roundpot(R * .62, ph, 0xe9e2d6); top = h * .5
+    T = [Vector((0, 0, ph * .9)), Vector((.018, .01, h * .36)), Vector((-.01, 0, top))]; tube(T, .013, 'matte', 0x8c7a62, 8, .009, 4); tube([Vector((.02, 0, ph * .9)), Vector((-.016, .012, h * .36)), Vector((.015, .01, top))], .009, 'matte', 0x9a886f, 7, .006, 4); out = {}
+    for s in range(22):
+        a = s * 2.4; e = .1 + 1.35 * ((s * 7 % 22) / 22); L = R * 1.0 * rnd.uniform(.8, 1.05); c = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e) * 1.28)); o = Vector((0, 0, top - rnd.random() * h * .1)); q = o + c * L * .55 + Vector((0, 0, .03)); tip = o + c * L + Vector((0, 0, -.015 * (1 - e))); tube([o, q, tip], .004, 'matte', 0x8c7a62, 5, .0014, 3)
+        for k in range(13):
+            t = .22 + .78 * k / 12; p = o.lerp(q, t * 2) if t < .5 else q.lerp(tip, t * 2 - 1); dr = (c + Vector((rnd.uniform(-.9, .9), rnd.uniform(-.9, .9), rnd.uniform(-.3, .7)))).normalized(); l = R * rnd.uniform(.2, .29); sd = dr.cross(Vector((rnd.uniform(-.3, .3), rnd.uniform(-.3, .3), 1))).normalized()
+            out.setdefault((0x7d8f6a, 0x95a47f, 0x69805a, 0xa9b493)[(k + s) % 4], []).append(strip([p, p + dr * l * .5, p + dr * l - Vector((0, 0, l * .12))], sd, lambda u: (l * .028, l * .13, l * .012)[round(u * 2)], .7, 1.1))
+    merged(out)
+def m_monstera(w, d, h):   # 몬스테라: 깊게 갈라진 큰 잎
+    rnd = random.Random(5); R = min(w, d) / 2; ph = h * .3; roundpot(R * .52, ph, 0xd9cfbf); out = {}
+    for s in range(13):
+        a = s * 2.4 + .3; t = (s * 5 % 13) / 12; L = R * rnd.uniform(.62, .8); lean = R * (.2 + .45 * (1 - t)); top = ph + (h - ph) * (.28 + .62 * t); b = Vector((math.cos(a) * .03, math.sin(a) * .03, ph * .9)); e = Vector((math.cos(a) * lean, math.sin(a) * lean, top)); tube([b, b.lerp(e, .5) + Vector((-math.cos(a) * .02, -math.sin(a) * .02, .05)), e], .006, 'leaf', 0x6f8f4e, 6, .0036, 4)
+        M = Matrix.Translation(e) @ Matrix.Rotation(a - math.pi / 2, 4, 'Z') @ Matrix.Rotation(rnd.uniform(-.55, -.2) + .5 * t, 4, 'X') @ Matrix.Rotation(rnd.uniform(-.3, .3), 4, 'Y'); V, F, K = [], [], []
+        P = lambda x, y: M @ Vector((x * L, y * L, L * (-.42 * max(0, y) ** 2 - .3 * x * x + .1 * abs(x))))
+        N = 6
+        for sg in (-1, 1):
+            for k in range(N):   # 갈래 하나: 가운데 잎맥에서 바깥으로 벌어졌다가 끝이 둥글게
+                y0 = -.02 + .84 * k / N; y1 = y0 + .84 / N; an = (-.55, -.18, .12, .36, .6, .85)[k]; ln = (.44, .55, .56, .5, .4, .27)[k]; m = len(V); ca, sa = math.cos(an), math.sin(an)
+                for u, q in ((0, 1), (.42, 1.02), (.75, .86), (1, .3)):
+                    c = ((y0 + y1) / 2 + ln * u * sa); hw = (y1 - y0) / 2 * q * 1.0
+                    for v in (-1, 0, 1): V.append(P(sg * (ln * u * ca - v * hw * sa), c + v * hw * ca)); K.append((.8 if v else 1.0) * (1.28 if u == 0 else .92 + .1 * u))
+                for i in range(3):
+                    for j in (0, 1): g = (m + i * 3 + j, m + i * 3 + j + 1, m + i * 3 + j + 4, m + i * 3 + j + 3); F.append(g if sg > 0 else g[::-1])
+        m = len(V); V += [P(-.05, .78), P(0, 1.02), P(.05, .78), P(0, .7)]; K += [.9, .95, .9, 1.2]; F.append((m, m + 3, m + 2, m + 1)); out.setdefault((0x4f7a42, 0x648f4c, 0x426a3b)[s % 3], []).append((V, F, K))
+    merged(out)
+def m_areca(w, d, h):   # 아레카야자: 활처럼 휘는 긴 잎
+    rnd = random.Random(8); R = min(w, d) / 2; ph = h * .25
+    lathe([(R * .5, 0), (R * .56, .006), (R * .6, ph * .5), (R * .56, ph - .006), (R * .54, ph), (R * .49, ph), (R * .48, ph * .88)], 0, 0, 0, 'matte', 0xc8a878, 40); [ring(R * (.565 + .034 * math.sin(math.pi * (.08 + .84 * k / 9))), .0052, 0, 0, ph * (.06 + .88 * k / 9), col=(0xb8945f, 0xd6b987)[k % 2], n=28, seg=4) for k in range(10)]; lathe([(R * .49, 0), (.004, .01)], 0, 0, ph * .88, 'matte', 0x54412f, 18); out = {}
+    for s in range(12):
+        a = s * 2.4 + .2; t = (s * 5 % 12) / 11; u = Vector((math.cos(a), math.sin(a), 0)); sd = Vector((-u.y, u.x, 0)); H = h * (.62 + .36 * t); L = R * (1.05 - .45 * t); b = u * .025 + Vector((0, 0, ph * .9)); c = u * L * .22 + Vector((0, 0, ph + (H - ph) * .78)); e = u * L * .95 + Vector((0, 0, H * (.8 + .1 * t))); B = [b.lerp(c, q).lerp(c.lerp(e, q), q) for q in [i / 9 for i in range(10)]]; tube(B, .005, 'leaf', 0xa3ad5c, 4, .0016)
+        for k in range(14):
+            q = .34 + .64 * k / 13; i = min(8, int(q * 9)); p = B[i].lerp(B[i + 1], q * 9 - i); tg = (B[i + 1] - B[i]).normalized(); l = R * (.52 * math.sin(math.pi * (.22 + .7 * (q - .34) / .64)) + .08)
+            for g in (-1, 1): dr = (sd * g * .8 + tg * .75 + Vector((0, 0, .16))).normalized(); out.setdefault((0x6f9a4a, 0x86ad58, 0x5a853f)[(k + s) % 3], []).append(strip([p, p + dr * l * .55 + Vector((0, 0, .004)), p + dr * l - Vector((0, 0, l * .3))], dr.cross(Vector((0, 0, 1))).normalized(), lambda v: (l * .035, l * .062, l * .008)[round(v * 2)], .72, 1.08))
+    merged(out)
+def m_sanse(w, d, h):   # 산세베리아: 칼처럼 곧은 잎에 노란 테. 나무 받침에 올린 도자기 화분
+    rnd = random.Random(3); R = min(w, d) / 2; z = h * .13; ph = h * .28; r = R * .74
+    for k in range(4): a = math.pi / 4 + k * math.pi / 2; bar((math.cos(a) * (r + .012), math.sin(a) * (r + .012), 0), (math.cos(a) * (r + .012), math.sin(a) * (r + .012), z + ph * .5), .011, 'Dwood', OAK, 10)
+    [bar((math.cos(a) * r, math.sin(a) * r, z - .012), (-math.cos(a) * r, -math.sin(a) * r, z - .012), .009, 'Dwood', OAK) for a in (math.pi / 4, 3 * math.pi / 4)]; lathe([(r * .9, 0), (r * .98, .008), (r, ph * .5), (r, ph - .006), (r * .98, ph), (r * .9, ph), (r * .89, ph * .88)], 0, 0, z, 'matte', 0xf3eee4, 40); lathe([(r * .9, 0), (.004, .008)], 0, 0, z + ph * .88, 'matte', 0x54412f, 20); out = {}
+    for s in range(15):
+        a = s * 2.4; q = math.sqrt((s + .3) / 15) * r * .62; H = (h - z - ph) * (1 - .45 * (s / 15)) * rnd.uniform(.9, 1.0); b = Vector((math.cos(a) * q, math.sin(a) * q, z + ph * .86)); ln = Vector((math.cos(a), math.sin(a), 0)) * R * .36 * (s / 15) ** .5; az = a + rnd.uniform(-.7, .7); W = h * .034
+        V, F, K = [], [], []; V2, F2, K2 = [], [], []; n = 9
+        for i in range(n + 1):
+            t = i / n; p = b + ln * t * t + Vector((0, 0, H * t)); e = Vector((math.cos(az + .9 * t), math.sin(az + .9 * t), 0)); f = Vector((-e.y, e.x, 0)); hw = W * min(1, .62 + t * .9) * (1 - max(0, t - .62) / .38) ** .7 + .0008; kb = (1.06 if i % 2 else .84); V += [p - e * hw * .8, p - f * hw * .35, p + e * hw * .8]; K += [kb, kb * .92, kb]; V2 += [p - e * hw, p - e * hw * .78, p + e * hw * .78, p + e * hw]; K2 += [1] * 4
+        for i in range(n): F += [(i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3) for j in (0, 1)]; F2 += [(i * 4 + j, i * 4 + j + 1, i * 4 + j + 5, i * 4 + j + 4) for j in (0, 2)]
+        out.setdefault((0x55784f, 0x668a5c)[s % 2], []).append((V, F, K)); out.setdefault(0xd2cf84, []).append((V2, F2, K2))
+    merged(out)
+PINKS = (0xf6e3dc, 0xfffaf0, 0xeecfc6)
+def d_wild(): sprays(0, 0, 0, .36, .062, .16, 14, 12, False, 0xf7f3eb, PINKS, .62)   # 흰 도자기 병에 들꽃 (거실장)
+def d_rose(): hydrangea(0, 0, 0, .29, .038, .15, 9, .088, .042, 6, (0xfffaf0, 0xf9f2e2, 0xfdf6ee))   # 유리병에 흰 꽃 (욕실·현관)
+def d_mini():   # 한두 송이만 꽂은 작은 병 (협탁·아이방)
+    lathe([(.022, 0), (.032, .004), (.036, .03), (.022, .062), (.0095, .078), (.0105, .1), (.0075, .099)], 0, 0, 0, 'gloss', 0xdfe2d2, 28); rnd = random.Random(2); fl = {}; sp = []
+    for x, y, z, r, c in ((.02, -.012, .21, .027, 0xfffaf0), (-.03, .01, .185, .022, 0xf3d9ce), (.004, .03, .235, .02, 0xfffaf0)): tube([(0, 0, .09), (x * .4, y * .4, .15), (x, y, z)], .0017, 'leaf', 0x7f9a5a, 5, smooth=3); florets(Vector((x, y, z)), r, c, rnd, fl, 26); sp += [(Vector((x * .5, y * .5, .15)), rnd.random() * 6.28, .5), (Vector((x * .7, y * .7, .17)), rnd.random() * 6.28, .3)]
+    leaves(sp, .06, .014, GREEN[:2], rnd, 4); bloomout(fl)
+def d_tulip():   # 유리병에 튤립 한 다발
+    rnd = random.Random(9); T = [Vector((math.cos(k * 2.4) * .09 * math.sqrt((k + .3) / 9), math.sin(k * 2.4) * .09 * math.sqrt((k + .3) / 9), .33 - .05 * k / 9)) for k in range(9)]; glassvase(0, 0, 0, .045, .17, T, rnd); out = {}
+    for k, p in enumerate(T):
+        col = (0xf3c9b4, 0xfbeee0, 0xefb59d)[k % 3]; tl = Vector((p.x, p.y, 0)) * 1.6
+        for j in range(6):
+            a = j * math.pi / 3 + k; u = Vector((math.cos(a), math.sin(a), 0)); sd = Vector((-u.y, u.x, 0)); r = .021 if j % 2 else .018; C = [p + u * (r * q) + Vector((0, 0, zz)) + tl * zz for q, zz in ((.1, -.004), (.95, .012), (1.05, .03), (.55, .052))]; out.setdefault(col, []).append(strip(C, sd, lambda v: (.004, .015, .015, .003)[round(v * 3)], .78, 1.04, -.3))
+    merged(out); out = {}
+    for k in range(9): a = k * 2.4 + 1; u = Vector((math.cos(a), math.sin(a), 0)); l = rnd.uniform(.13, .19); b = u * .022 + Vector((0, 0, .15)); out.setdefault(GREEN[k % 2], []).append(strip([b, b + u * .03 + Vector((0, 0, l * .5)), b + u * .07 + Vector((0, 0, l * .85)), b + u * .12 + Vector((0, 0, l * .82))], Vector((-u.y, u.x, 0)), lambda v: (.008, .015, .012, .001)[round(v * 3)], .75, 1.08, .3))
+    merged(out)
+def d_branch():   # 큰 도자기 병에 꽂은 나뭇가지 (콘솔·서랍장)
+    lathe([(.05, 0), (.066, .006), (.085, .07), (.08, .13), (.045, .19), (.026, .215), (.03, .235), (.022, .233)], 0, 0, 0, 'matte', 0xe6dccb, 40); rnd = random.Random(14); sp = []
+    for s in range(7):
+        a = s * 2.4; L = rnd.uniform(.34, .5); R = L * rnd.uniform(.35, .62); u = Vector((math.cos(a), math.sin(a), 0)); P = [Vector((0, 0, .21)), u * R * .35 + Vector((0, 0, .21 + L * .55)), u * R + Vector((0, 0, .21 + L * (.95 - .2 * (s % 2))))]; tube(P, .0035, 'matte', 0x7d6a50, 5, .0013, 3)
+        for j in range(12): t = .25 + .75 * j / 11; p = P[0].lerp(P[1], t * 2) if t < .5 else P[1].lerp(P[2], t * 2 - 1); sp.append((p, a - 1.57 + (1.1 if j % 2 else -1.1) + rnd.uniform(-.4, .4), rnd.uniform(.0, .8)))
+    leaves(sp, .085, .021, (0x8b9d68, 0x77905a, 0xa4b07c), rnd, 4)
+def l_fern():   # 초록 화분에 소복한 잎 (창가·책상)
+    roundpot(.058, .085, 0x93a276); rnd = random.Random(17); out = {}
+    for s in range(34):
+        a = s * 2.4; t = s / 34; u = Vector((math.cos(a), math.sin(a), 0)); L = rnd.uniform(.11, .15); b = u * .02 + Vector((0, 0, .08)); H = L * (1 - .62 * t); R = L * (.3 + .75 * t); out.setdefault((GREEN[1], GREEN[3], GREEN[0])[s % 3], []).append(strip([b, b + u * R * .35 + Vector((0, 0, H * .75)), b + u * R * .75 + Vector((0, 0, H)), b + u * R * 1.1 + Vector((0, 0, H * .78))], Vector((-u.y, u.x, 0)), lambda v: (.004, .012, .012, .001)[round(v * 3)], .66, 1.12, .25))
+    merged(out)
+def k_herb():   # 주방 창가 허브 세 화분
+    rnd = random.Random(23)
+    for i, (x, c) in enumerate(((-.1, 0xf1ebe0), (0, 0xcf9a78), (.1, 0xf1ebe0))):
+        n0 = len(PARTS); roundpot(.04, .068, c); leaves([(Vector((rnd.uniform(-.026, .026), rnd.uniform(-.026, .026), .066 + rnd.random() * (.05, .085, .06)[i])), rnd.random() * 6.28, rnd.uniform(.1, 1.1)) for _ in range(34)], (.036, .05, .028)[i], (.014, .007, .012)[i], GREEN[:2] if i != 1 else (0x8fa37f, 0xa6b594), rnd, 3)
+        for o, *_ in PARTS[n0:]: o.data.transform(Matrix.Translation((x, 0, 0)))
+
 KIT2 = {   # models/kit2.bin: 화면이 뜬 뒤에 따로 받아요
  'lowbed': (1.6, 2.05, .42, m_lowbed), 'bunk': (1.05, 2.1, 1.6, m_bunk), 'crib': (.7, 1.3, .9, m_crib), 'vanity': (.8, .4, 1.4, m_vanity), 'mirror': (.6, .4, 1.65, m_mirror),
  'lounge': (.72, .78, .82, m_lounge), 'rattan': (.66, .62, .8, m_rattan), 'ottoman': (.5, .5, .42, m_ottoman), 'beanbag': (.85, .95, .75, m_beanbag), 'side': (.45, .45, .5, m_side), 'console': (1.1, .35, .8, m_console), 'bench': (1.1, .38, .45, m_bench), 'movetv': (.72, .42, 1.25, m_movetv),
@@ -942,9 +1053,10 @@ KIT2 = {   # models/kit2.bin: 화면이 뜬 뒤에 따로 받아요
  'chest': (.95, .65, .85, m_chest), 'topload': (.65, .7, 1.05, m_topload), 'styler': (.45, .6, 1.85, m_styler), 'dish': (.6, .6, .85, m_dish), 'range': (.8, .45, 1.2, m_range), 'water': (.26, .4, .5, m_water), 'barstool': (.42, .42, .92, m_barstool), 'trash': (.3, .3, .55, m_trash),
  'hanger': (1.2, .5, 1.8, m_hanger), 'cart': (.45, .35, .8, m_cart), 'laundry': (.45, .38, .55, m_laundry), 'ldesk': (1.6, 1.4, .73, m_ldesk), 'treadmill': (.8, 1.8, 1.35, m_tread), 'bike': (.55, 1.1, 1.2, m_bike),
  'cattower': (.6, .5, 1.5, m_cattower), 'wheel': (1.1, .4, 1.2, m_wheel), 'petbed': (.7, .55, .25, m_petbed), 'fence': (1.2, 1.2, .7, m_fence), 'litter': (.55, .45, .4, m_litter), 'bowls': (.42, .22, .16, m_bowls), 'bicycle': (.6, 1.7, 1.0, m_bicycle), 'rack': (1.5, .6, 1.0, m_rack), 'planter': (.9, .28, .5, m_planter),
+ 'olive': (.6, .6, 1.4, m_olive), 'monstera': (.7, .7, .9, m_monstera), 'areca': (.8, .8, 1.5, m_areca), 'sanse': (.36, .36, .85, m_sanse),
  'babyroom': (2.0, 1.5, .62, m_babyroom), 'change': (.8, .55, .95, m_change), 'highchair': (.52, .56, .92, m_highchair), 'bouncer': (.48, .8, .58, m_bouncer), 'kidshelf': (.8, .35, .85, m_kidshelf), 'toybox': (.9, .35, .8, m_toybox), 'kidtable': (.8, .95, .48, m_kidtable), 'slide': (.6, 1.4, .85, m_slide), 'rocker': (.34, .75, .68, m_rocker),
  'tent': (1.2, 1.2, 1.55, m_tent), 'playkit': (.7, .32, .95, m_playkit), 'jumper': (.8, .8, .82, m_jumper), 'babybath': (.8, .46, .25, m_babybath), 'potty': (.32, .36, .3, m_potty), 'playmat': (2.0, 1.4, .04, m_playmat) }
-KIT2.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sThrow=p_throw, lRadio=p_radio, lGlobe=p_globe, lWed=p_wed, kToast=p_toaster, dWine=p_wine, dFruit=p_fruit, dBread=p_bread, kSteril=p_steril, kMilk=p_bottles, wTab=p_tablet, lCactus=p_cactus, lCandles=p_candles, bRabbit=p_rabbit, hShoes=p_shoes, bBear=lambda: bear(0, 0, 0, 1)).items()})
+KIT2.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(dWild=d_wild, dRose=d_rose, dMini=d_mini, dTulip=d_tulip, dBranch=d_branch, lFern=l_fern, kHerb=k_herb, sThrow=p_throw, lRadio=p_radio, lGlobe=p_globe, lWed=p_wed, kToast=p_toaster, dWine=p_wine, dFruit=p_fruit, dBread=p_bread, kSteril=p_steril, kMilk=p_bottles, wTab=p_tablet, lCactus=p_cactus, lCandles=p_candles, bRabbit=p_rabbit, hShoes=p_shoes, bBear=lambda: bear(0, 0, 0, 1)).items()})
 KIT.update(KIT2)
 # ---------- 국민템 (models/kit3.bin) ----------
 # 어느 집에나 있는 물건의 크기와 '종류의 특징'만 살려 직접 디자인했어요. 상표·로고·고유 무늬는 넣지 않아요
@@ -1187,7 +1299,8 @@ def finish(name, w, d, h):
             for dr in dirs:
                 v = t * dr.x + b * dr.y + nn * dr.z; hit = bvh.ray_cast(q, v, D); wt = dr.z + .25; ws += wt; s += wt * (1 if hit[0] is None else min(1, hit[3] / D) ** .7)
             ao[i] = s / ws
-        a = .25 + .75 * np.clip(ao * 1.06, 0, 1); a = a if role not in ('glow', 'screen', 'paper') else np.ones(len(p)); a = .74 + .26 * a if role == 'leaf' and min(col) > .55 else a; C = np.outer(a, col)   # 꽃잎은 빛이 비쳐서 안쪽도 밝아요
+        a = np.clip(ao * 1.06, 0, 1); a = .58 + .42 * a if name == 'crib' else .25 + .75 * a   # 가는 살이 촘촘한 침대는 그늘이 겹쳐 까맣게 돼서 옅게 해요
+        a = a if role not in ('glow', 'screen', 'paper') else np.ones(len(p)); a = .74 + .26 * a if role == 'leaf' and min(col) > .55 else a; C = np.outer(a, col)   # 꽃잎은 빛이 비쳐서 안쪽도 밝아요
         # 질감 좌표: 가장 넓게 향한 면으로 투영 (1 = 1m). 나뭇결은 긴 쪽을 따라가요
         ext = P.max(0) - P.min(0); UV = np.empty((len(P), 2)); fn = np.cross(P[1::3] - P[::3], P[2::3] - P[::3]); ax = np.repeat(np.abs(fn).argmax(1), 3)
         for k in range(3):

@@ -8,10 +8,10 @@
   const FLOORS = {
     light: { n: '밝은 오크', k: 'plank', c: [229, 207, 174] }, oak: { n: '오크', k: 'plank', c: [207, 166, 116] }, walnut: { n: '월넛', k: 'plank', c: [134, 93, 64] },
     ash: { n: '그레이', k: 'plank', c: [181, 170, 155] }, white: { n: '화이트', k: 'plank', c: [233, 225, 211] }, herr: { n: '헤링본', k: 'herr', c: [214, 177, 129] },
-    ivory: { n: '아이보리', k: 'tile', c: [233, 227, 215], s: 600 }, gray: { n: '연회색', k: 'tile', c: [203, 202, 198], s: 600 }, dark: { n: '진회색', k: 'tile', c: [116, 116, 117], s: 300 },
+    stone: { n: '베이지그레이', k: 'porce', c: [190, 181, 168], s: 400 }, porce: { n: '밝은 포세린', k: 'porce', c: [212, 205, 195], s: 600 }, ivory: { n: '아이보리', k: 'tile', c: [233, 227, 215], s: 600 }, gray: { n: '연회색', k: 'tile', c: [203, 202, 198], s: 600 }, dark: { n: '진회색', k: 'tile', c: [116, 116, 117], s: 300 },
     marble: { n: '대리석', k: 'marble', c: [240, 238, 234], s: 800 }, terra: { n: '테라조', k: 'terra', c: [228, 224, 216], s: 600 }, mat: { n: '시공 매트', k: 'mat', c: [236, 229, 214], s: 600 }
   };
-  const WOODS = ['light', 'oak', 'walnut', 'ash', 'white', 'herr'], TILES = ['ivory', 'gray', 'dark', 'marble', 'terra', 'mat'];
+  const WOODS = ['light', 'oak', 'walnut', 'ash', 'white', 'herr'], TILES = ['stone', 'porce', 'ivory', 'gray', 'dark', 'marble', 'terra', 'mat'];
   const CUR = { none: '없음', sheer: '속커튼', drape: '천 커튼', double: '겹커튼', roller: '롤스크린', blind: '블라인드' };
   const PAT = { '': '무지', l: '리넨', s: '줄무늬', c: '체크' }, OPEN = { o: '걷기', h: '반만', x: '치기' };
   const COLORS = [['아이보리', '#f4ecdc'], ['화이트', '#ffffff'], ['베이지', '#d8c4a6'], ['그레이', '#a9aaa8'], ['차콜', '#54565b'], ['세이지', '#a1b096'], ['네이비', '#3d4b68'], ['핑크', '#deb9b0'], ['우드', '#b08254']];
@@ -30,6 +30,8 @@
       plank: (x, y) => { const W = 165, L = 1500, row = fl(y / W), off = rnd(row) * L, col = fl((x + off) / L), b = y - row * W, a = mod(x + off, L); return set(wood(row * 131 + col, a, b, Math.min(b, a), px)); },
       herr: (x, y) => { const W = 110, n = 5, u = (x + y) * .7071 / W, v = (y - x) * .7071 / W, i = fl(u), j = fl(v), k = mod(i - j, 2 * n); let a, b, id; if (k < n) { a = u - (i - k); b = v - j; id = (i - k) * 17.3 + j * 5.9; } else { a = j + k - n + 1 - v; b = u - i; id = i * 11.7 + (j + k - n) * 23.1 + 400; } return set(wood(id, a * W, b * W, Math.min(a, b, n - a, 1 - b) * W * 1.4, px) * (k < n ? 1.02 : .96)); },
       tile: (x, y) => set((edge(x, y) ? .84 : 1) * one(x, y) * (.985 + ns(x * .006, y * .006) * .03)),
+      // 포세린: 시멘트 같은 얼룩과 아주 옅은 결, 장마다 조금 다른 색, 가늘고 밝은 줄눈 (욕실·현관의 기본 타일)
+      porce: (x, y) => { const d = Math.min(mod(x, S), mod(y, S), S - mod(x, S), S - mod(y, S)), w = Math.max(2, px * .62); if (d < w) return set(1.12); const t = rnd(fl(x / S) * 3.7 + fl(y / S) * 17.9) * 60, v = Math.abs(Math.sin((x * .8 + y) * .0042 + ns(x * .005 + t, y * .005) * 6 + t)); return set((d < w + px ? .955 : 1) * (.955 + rnd(fl(x / S) * 7.7 + fl(y / S) * 91.3) * .07 + (ns(x * .007 + t, y * .007) - .5) * .085 + (ns(x * .03, y * .03 + t) - .5) * .04 + Math.pow(1 - v, 14) * .035)); },
       mat: (x, y) => { const d = Math.min(mod(x, S), mod(y, S)); return set(d < g ? .87 : d < 22 ? .955 : 1); },
       marble: (x, y) => { const t = rnd(fl(x / S) * 3.1 + fl(y / S) * 13.7) * 40, w = ns(x * .0021 + t, y * .0021) * 5 + ns(x * .008, y * .008 + t) * 1.4, v = Math.abs(Math.sin((x + y * .7) * .0019 + w + t)); return set((edge(x, y) ? .88 : 1) * (1 - Math.pow(1 - v, 9) * .26 - ns(x * .0016 + t, y * .0016) * .045)); },
       terra: (x, y) => { set(edge(x, y) ? .86 : 1); for (const z of [46, 25]) { const i = fl(x / z), j = fl(y / z), h = rnd(i * 3.7 + j * 71.9 + z), r = z * (.16 + .2 * rnd(h * 97)); if (h > .42 && Math.hypot(x - (i + .5) * z, (y - (j + .5) * z) * (.7 + h * .6)) < r) { const c = [[150, 140, 128], [193, 150, 122], [120, 124, 122], [206, 188, 150]][fl(h * 997) % 4]; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; break; } } return o; }
@@ -55,17 +57,24 @@
     list.forEach(z => { if (z) z.name = z.names.length > 3 ? z.names.slice(0, 2).join('·') + ' 외' : z.names.join('·'); });
     return { W, D, fr, lab, list, at };
   }
+  // 욕실·현관·발코니처럼 물 쓰는 공간은, 바닥재를 고르지 않았으면 레퍼런스와 같은 타일을 기본으로 깔아요 (저장하지는 않아요)
+  const WET = /욕실|화장실|샤워|파우더/, TILED = /욕실|화장실|샤워|파우더|현관|발코니|베란다|다용도|실외기|세탁|보일러|대피/;
+  function tiled(Z, list) {
+    const own = new Set(list.filter(e => !e.r && FLOORS[e.m]).map(e => Z.at(...e.p))), add = [];
+    Z.list.forEach(z => { if (z && z.p && !own.has(z.i) && z.names.every(n => TILED.test(n))) add.push({ p: z.p, m: z.names.some(n => WET.test(n)) ? 'stone' : 'porce' }); });
+    return add.concat(list);
+  }
   // 고른 바닥재만 그린 그림 (나머지는 투명). 없으면 null
   function floorCanvas(Z, list, outside) {
     const jobs = [], fr = Z.fr;
     list.filter(e => !e.r).concat(list.filter(e => e.r)).forEach(e => { if (!FLOORS[e.m]) return; const z = Z.at(...e.p); if (z) jobs.push({ e, z, r: e.r }); });
     if (!jobs.length) return null;
     const w = fr[2] - fr[0], d = fr[3] - fr[1], px = Math.max(5, Math.max(w, d) / 2048), W = Math.ceil(w / px), D = Math.ceil(d / px), c = document.createElement('canvas'); c.width = W; c.height = D;
-    const x = c.getContext('2d'), im = x.createImageData(W, D), q = im.data, by = new Map(); jobs.forEach(j => { j.f = painter(j.e, px); if (!by.has(j.z)) by.set(j.z, []); by.get(j.z).unshift(j); });   // 나중에 깐 것이 위
+    const x = c.getContext('2d'), im = x.createImageData(W, D), q = im.data, by = new Map(); jobs.forEach(j => { j.f = painter(j.e, px); j.tile = /tile|porce/.test(FLOORS[j.e.m].k); if (!by.has(j.z)) by.set(j.z, []); by.get(j.z).unshift(j); });   // 나중에 깐 것이 위
     let out = null; if ([...by.keys()].some(z => Z.list[z].edge)) out = outside(Z.W, Z.D, S0);   // 창을 놓쳐 바깥과 이어진 공간은 집 모양까지만
     for (let j = 0; j < D; j++) { const cy = Math.min(Z.D - 1, fl(j * px / S0)) * Z.W, Y = fr[1] + (j + .5) * px; for (let i = 0; i < W; i++) {
       const ci = cy + Math.min(Z.W - 1, fl(i * px / S0)), L = by.get(Z.lab[ci]); if (!L || (out && Z.list[Z.lab[ci]].edge && out[ci])) continue; const X = fr[0] + (i + .5) * px;
-      for (const o of L) { if (o.r && (X < o.r[0] || X > o.r[2] || Y < o.r[1] || Y > o.r[3])) continue; const v = o.f(X, Y), k = (j * W + i) * 4; q[k] = v[0]; q[k + 1] = v[1]; q[k + 2] = v[2]; q[k + 3] = 255; break; } } }
+      for (const o of L) { if (o.r && (X < o.r[0] || X > o.r[2] || Y < o.r[1] || Y > o.r[3])) continue; const v = o.f(X, Y), k = (j * W + i) * 4; q[k] = v[0]; q[k + 1] = v[1]; q[k + 2] = v[2]; q[k + 3] = o.tile ? 247 : 255; break; } } }
     x.putImageData(im, 0, 0); return c;
   }
 
@@ -216,6 +225,6 @@
     lists();
     return { tapFloor, floorAt: e => !!spot(e), tapCurtain, openCurtain, openFloor, hidePop, close, sync, style, busy: () => !card.hidden, picking: () => picking };
   }
-  const api = { FLOORS, CUR, zones, floorCanvas, painter, curtain, defCur, curOf, move, clean, start };
+  const api = { FLOORS, tiled, CUR, zones, floorCanvas, painter, curtain, defCur, curOf, move, clean, start };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MirissokDecor = api;
 })(typeof self !== 'undefined' ? self : this);
