@@ -304,7 +304,7 @@
         showPop('중문', [q.hit.o.shut ? button('', '열기', set('중문을 열었어요', d => { delete d.shut; })) : button('', '닫기', set('중문을 닫았어요', d => { d.shut = true; })), button('', '좌우 바꾸기', set('중문이 반대쪽으로 열려요', d => { d.slide = -d.slide; delete d.shut; })), button('dig', '중문 없애기', off), other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '더 고치기', () => open())], e); return true;
       }
       const btns = s ? [button('', '좌우 바꾸기', set('문 여는 방향을 좌우로 바꿨어요', swing([s[0] ? 0 : 1, s[1]]))), button('', '안팎 바꾸기', set('문이 반대쪽으로 열려요', swing([s[0], -s[1]]))), button('dig', '문 없애기', set('문을 없앴어요', d => { d.leaf = false; }))] : [button('', '문 달기', set('문을 달았어요', d => { d.leaf = true; }))];
-      showPop(s ? '문' : '문 없는 통로', [...btns, other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '더 고치기', () => open())], e); return true;
+      showPop(s ? s.guess ? '문 (방향은 짐작이에요)' : '문' : '문 없는 통로', [...btns, other ? button('', other.name, () => { hidePop(); other.go(); }) : button('', '더 고치기', () => open())], e); return true;
     }
     function showPop(name, btns, e) {
       const r = C.view.getBoundingClientRect(), x = button('x', '✕', hidePop); x.setAttribute('aria-label', '닫기'); pop.textContent = ''; pop.append(el('span', '', name), ...btns, x);
