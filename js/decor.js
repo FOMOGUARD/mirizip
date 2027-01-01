@@ -111,11 +111,11 @@
     else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({}, e.d), .05); }
     else {
       const bot = Math.max(.03, sill - (sill > .3 ? .12 : 0)), all = top - bot, h = all * ({ o: .16, h: .55, x: 1 }[e.o] || .55), W = L + .08, z = -.05;
-      const head = add(new THREE.BoxGeometry(W, .07, .07), M.frame, top - .035, z); head.castShadow = true;
+      const head = add(new THREE.BoxGeometry(W, e.c && e.t === 'blind' ? .05 : .07, e.c && e.t === 'blind' ? .055 : .07), e.c && e.t === 'blind' ? mat({ roughness: .6 }, '') : M.frame, top - .035, z); head.castShadow = true;
       if (e.t === 'roller') { const geo = new THREE.PlaneGeometry(W - .04, h), uv = geo.attributes.uv, p = geo.attributes.position; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / .16, p.getY(i) / .16); const o = add(geo, mat({}, e.d), top - .04 - h / 2, z); o.castShadow = o.receiveShadow = true; add(new THREE.BoxGeometry(W - .04, .025, .02), M.frame, top - .04 - h, z); }
       else {   // 블라인드 살: 걷으면 위에 촘촘히 모여요
-        const n = Math.max(6, Math.round(all / .055)), gap = h / n, pos = [], nor = [], b = new THREE.BoxGeometry(W - .04, .004, .05).toNonIndexed(); b.rotateX(e.o === 'x' ? .95 : .35); const bp = b.attributes.position, bn = b.attributes.normal;
-        for (let k = 0; k < n; k++) for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i) - k * gap, bp.getZ(i)); nor.push(bn.getX(i), bn.getY(i), bn.getZ(i)); }
+        const half = e.o === 'h', n = half ? Math.max(4, Math.round(h / .072)) + 5 : Math.max(6, Math.round(all / .055)), gap = half ? (h - .04) / (n - 5) : h / n, pos = [], nor = [], b = new THREE.BoxGeometry(W - .04, half ? .006 : .004, half ? .044 : .05).toNonIndexed(); b.rotateX(half ? 1.12 : e.o === 'x' ? .95 : .35); const bp = b.attributes.position, bn = b.attributes.normal;
+        for (let k = 0; k < n; k++) for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i) - (half && k >= n - 5 ? (n - 5) * gap + (k - n + 5) * .009 : k * gap), bp.getZ(i)); nor.push(bn.getX(i), bn.getY(i), bn.getZ(i)); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); const o = add(geo, mat({ roughness: .6 }, ''), top - .09, z); o.castShadow = o.receiveShadow = true;
       }
     }
