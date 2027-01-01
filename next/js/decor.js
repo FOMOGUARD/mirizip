@@ -31,7 +31,7 @@
       herr: (x, y) => { const W = 110, n = 5, u = (x + y) * .7071 / W, v = (y - x) * .7071 / W, i = fl(u), j = fl(v), k = mod(i - j, 2 * n); let a, b, id; if (k < n) { a = u - (i - k); b = v - j; id = (i - k) * 17.3 + j * 5.9; } else { a = j + k - n + 1 - v; b = u - i; id = i * 11.7 + (j + k - n) * 23.1 + 400; } return set(wood(id, a * W, b * W, Math.min(a, b, n - a, 1 - b) * W * 1.4, px) * (k < n ? 1.02 : .96)); },
       tile: (x, y) => set((edge(x, y) ? .84 : 1) * one(x, y) * (.985 + ns(x * .006, y * .006) * .03)),
       // 포세린: 시멘트 같은 얼룩과 아주 옅은 결, 장마다 조금 다른 색, 가늘고 밝은 줄눈 (욕실·현관의 기본 타일)
-      porce: (x, y) => { const d = Math.min(mod(x, S), mod(y, S), S - mod(x, S), S - mod(y, S)), w = Math.max(2, px * .62); if (d < w) return set(1.12); const t = rnd(fl(x / S) * 3.7 + fl(y / S) * 17.9) * 60, v = Math.abs(Math.sin((x * .8 + y) * .0042 + ns(x * .005 + t, y * .005) * 6 + t)); return set((d < w + px ? .955 : 1) * (.955 + rnd(fl(x / S) * 7.7 + fl(y / S) * 91.3) * .07 + (ns(x * .007 + t, y * .007) - .5) * .085 + (ns(x * .03, y * .03 + t) - .5) * .04 + Math.pow(1 - v, 14) * .035)); },
+      porce: (x, y) => { const d = Math.min(mod(x, S), mod(y, S), S - mod(x, S), S - mod(y, S)), w = Math.max(2.4, px * .7); if (d < w) return set(1.17); const t = rnd(fl(x / S) * 3.7 + fl(y / S) * 17.9) * 60, v = Math.abs(Math.sin((x * .8 + y) * .0042 + ns(x * .005 + t, y * .005) * 6 + t)); return set((d < w + px ? .955 : 1) * (.955 + rnd(fl(x / S) * 7.7 + fl(y / S) * 91.3) * .07 + (ns(x * .007 + t, y * .007) - .5) * .085 + (ns(x * .03, y * .03 + t) - .5) * .04 + Math.pow(1 - v, 14) * .035)); },
       mat: (x, y) => { const d = Math.min(mod(x, S), mod(y, S)); return set(d < g ? .87 : d < 22 ? .955 : 1); },
       marble: (x, y) => { const t = rnd(fl(x / S) * 3.1 + fl(y / S) * 13.7) * 40, w = ns(x * .0021 + t, y * .0021) * 5 + ns(x * .008, y * .008 + t) * 1.4, v = Math.abs(Math.sin((x + y * .7) * .0019 + w + t)); return set((edge(x, y) ? .88 : 1) * (1 - Math.pow(1 - v, 9) * .26 - ns(x * .0016 + t, y * .0016) * .045)); },
       terra: (x, y) => { set(edge(x, y) ? .86 : 1); for (const z of [46, 25]) { const i = fl(x / z), j = fl(y / z), h = rnd(i * 3.7 + j * 71.9 + z), r = z * (.16 + .2 * rnd(h * 97)); if (h > .42 && Math.hypot(x - (i + .5) * z, (y - (j + .5) * z) * (.7 + h * .6)) < r) { const c = [[150, 140, 128], [193, 150, 122], [120, 124, 122], [206, 188, 150]][fl(h * 997) % 4]; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; break; } } return o; }
@@ -61,7 +61,7 @@
   const WET = /욕실|화장실|샤워|파우더/, TILED = /욕실|화장실|샤워|파우더|현관|발코니|베란다|다용도|실외기|세탁|보일러|대피/;
   function tiled(Z, list) {
     const own = new Set(list.filter(e => !e.r && FLOORS[e.m]).map(e => Z.at(...e.p))), add = [];
-    Z.list.forEach(z => { if (z && z.p && !own.has(z.i) && z.names.every(n => TILED.test(n))) add.push({ p: z.p, m: z.names.some(n => WET.test(n)) ? 'stone' : 'porce' }); });
+    Z.list.forEach(z => { if (!z || !z.p || own.has(z.i)) return; if (!z.names.every(n => TILED.test(n))) return add.push({ p: z.p, m: 'light' }); add.push({ p: z.p, m: z.names.some(n => WET.test(n)) ? 'stone' : 'porce' }); });
     return add.concat(list);
   }
   // 고른 바닥재만 그린 그림 (나머지는 투명). 없으면 null
@@ -94,17 +94,21 @@
     const g = new THREE.Group(), r = w.rectMm, L = Math.max(r[2] - r[0], r[3] - r[1]) / 1000, sill = w.sillM || 0, top = Math.min(H - .06, HEAD + .07), full = sill < .7 || L >= 1.5, col = new THREE.Color(e.c || BASE[e.t]);
     const mat = (o, d) => { const m = new THREE.MeshStandardMaterial({ color: e.c || e.t !== 'sheer' ? col.clone().convertSRGBToLinear() : 0xfdfaf2, roughness: .95, side: THREE.DoubleSide, ...o }), t = pattern(d); if (t) m.map = t; return m; };
     const add = (geo, m, y, z, x = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    const rod = z => { const o = add(new THREE.CylinderGeometry(.014, .014, L + .24, 12), M.handle, top, z); o.rotation.z = Math.PI / 2; };
+    const rod = z => { const o = add(new THREE.CylinderGeometry(.014, .014, L + .24, 12), M.handle, top, z); o.rotation.z = Math.PI / 2; o.userData.rod = true; };
     const cloth = (part, m, z, sheer) => [-1, 1].forEach(sd => {
-      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .082))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(300, folds * 12), sheer ? 1 : 5), p = geo.attributes.position, uv = geo.attributes.uv, amp = Math.min(.045, .02 + .012 / Math.max(.2, part * 2));
-      const tone = []; for (let i = 0; i < p.count; i++) { const k = (p.getX(i) / pw + .5) * folds, lo = .5 - p.getY(i) / ph, j = Math.floor(k), q = Math.sin((k + (sheer ? 0 : .1 * Math.sin(j * 1.9 + lo * 1.6))) * Math.PI * 2), r = sheer ? 1 : .72 + .5 * rnd(j + 11), v = sheer ? 1 : (.84 + .16 * q) * (1 - .05 * lo); tone.push(v, v * (sheer ? 1 : .995), v * (sheer ? 1 : .985)); p.setZ(i, sheer ? q * amp : Math.sign(q) * Math.pow(Math.abs(q), .8) * amp * r * (.6 + .4 * Math.min(1, lo * 6)));   // 천 커튼은 주름마다 깊이가 다르고 위쪽은 모여 있어요
-        uv.setXY(i, (p.getX(i) / pw) * pw * 1.6 / .16, p.getY(i) / .16); }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3)); m.vertexColors = !sheer; geo.computeVertexNormals(); const o = add(geo, m, bot + ph / 2, z, sd * (L / 2 - pw / 2 + .04)); o.renderOrder = sheer ? 3 : 0; if (!sheer) { o.castShadow = true; o.receiveShadow = true; } else if (!e.c) o.userData.sheer = { pw, ph };   // 사진에서는 기본 속커튼만 정밀한 주름으로 바꿔요
+      const pw = L * part, bot = full ? .02 : Math.max(.02, sill - .18), ph = top - .01 - bot, folds = Math.max(4, Math.round(pw / (sheer ? .07 : .06))), geo = new THREE.PlaneGeometry(pw, ph, Math.min(360, folds * 14), sheer ? 1 : 8), p = geo.attributes.position, uv = geo.attributes.uv, amp = sheer ? Math.min(.045, .02 + .012 / Math.max(.2, part * 2)) : .038;
+      const tone = []; for (let i = 0; i < p.count; i++) {
+        const k = (p.getX(i) / pw + .5) * folds, lo = .5 - p.getY(i) / ph, j = Math.floor(k); if (sheer) { const q = Math.sin(k * Math.PI * 2); tone.push(1, 1, 1); p.setZ(i, q * amp); uv.setXY(i, p.getX(i) * 1.6 / .16, p.getY(i) / .16); continue; }
+        // 천 커튼: 두툼한 물결 주름. 아래로 갈수록 넓게 퍼지고 주름마다 깊이와 기울기가 조금씩 달라요
+        const r0 = rnd(j + 11), r1 = rnd(j + 12), f = k - j, mixr = r0 + (r1 - r0) * f * f * (3 - 2 * f), a = (k + .16 * Math.sin(k * 1.7 + 2) * lo + .05 * Math.sin(lo * 5 + j)) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a) + .13 * Math.sin(3 * a), dz = amp * (.62 + .5 * mixr) * (.72 + .28 * Math.min(1, lo * 5));
+        p.setZ(i, q * dz); p.setX(i, p.getX(i) * (.9 + .12 * lo) - c * .004 + sd * .04 * pw * (1 - lo)); const v = (.84 + .2 * Math.sqrt(Math.max(0, .5 + .5 * q))) * (1 - .04 * lo) * (p.getY(i) + ph / 2 < .09 ? 1.06 : 1); tone.push(v, v * .992, v * .975); uv.setXY(i, p.getX(i) * 1.6 / .16, p.getY(i) / .16); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3)); m.vertexColors = !sheer; geo.computeVertexNormals(); const o = add(geo, m, bot + ph / 2, z, sd * (L / 2 - pw / 2 + .04));
+      if (!sheer) { const n = geo.parameters.widthSegments + 1, top = []; for (let i = 0; i < n; i += 2) top.push(new THREE.Vector3(p.getX(i), ph / 2 - .004, p.getZ(i))); const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(top), n, .0065, 5), m.clone()); hem.material.vertexColors = false; hem.material.map = null; hem.material.emissiveIntensity *= 1.6; o.add(hem); }   // 접어 박은 윗단: 위에서 볼 때 천 두께가 보여요 o.renderOrder = sheer ? 3 : 0; if (!sheer) { o.castShadow = true; o.receiveShadow = true; } else if (!e.c) o.userData.sheer = { pw, ph };   // 사진에서는 기본 속커튼만 정밀한 주름으로 바꿔요
     });
     const thin = () => mat({ transparent: true, opacity: .5, depthWrite: false }, ''), PART = { o: .24, h: .38, x: .515 }[e.o] || .24;
     if (e.t === 'sheer') { rod(0); cloth(PART, mat({ transparent: true, opacity: .5, depthWrite: false }, e.d), 0, true); }
-    else if (e.t === 'drape') { rod(0); cloth({ o: .17, h: .34, x: .515 }[e.o] || .17, mat({}, e.d), 0); }
-    else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .17, h: .34, x: .515 }[e.o] || .17, mat({}, e.d), .05); }
+    else if (e.t === 'drape') { rod(0); cloth(e.o === 'h' ? .34 : e.o === 'x' ? .515 : Math.min(.15, .36 / L), mat({ emissive: col.clone().convertSRGBToLinear(), emissiveIntensity: .2 }, e.d), 0); }   // 얇은 천에 빛이 스며요
+    else if (e.t === 'double') { const s = thin(); s.color.set(0xfdfaf2); rod(-.05); rod(.05); cloth(.515, s, -.05, true); g.children.slice(-2).forEach(o => { o.userData.sheer = { pw: L * .515, ph: o.geometry.parameters.height }; }); cloth({ o: .13, h: .34, x: .515 }[e.o] || .13, mat({}, e.d), .05); }
     else {
       const bot = Math.max(.03, sill - (sill > .3 ? .12 : 0)), all = top - bot, h = all * ({ o: .16, h: .55, x: 1 }[e.o] || .55), W = L + .08, z = -.05;
       const head = add(new THREE.BoxGeometry(W, .07, .07), M.frame, top - .035, z); head.castShadow = true;
