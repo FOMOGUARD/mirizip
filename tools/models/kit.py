@@ -370,7 +370,7 @@ def leaves(spots, L, W, cols, rnd, seg=4):
         if V: newobj(V, F, 'leaf', col).data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', K)
 GREEN = [0x55743a, 0x718c48, 0x435f31, 0x829b55]
 def pot(x, y, z, r, h, col):   # 둥글게 부푼 도자기 화분과 흙
-    lathe([(r * .62, 0), (r * .72, .005), (r * .9, h * .25), (r, h * .6), (r * .97, h * .9), (r * .93, h), (r * .86, h), (r * .85, h * .9)], x, y, z, 'matte', col, 32); o = lathe([(r * .86, 0), (r * .5, h * .03), (.004, h * .04)], x, y, z + h * .88, 'matte', 0x5a4636, 20)
+    lathe([(r * .62, 0), (r * .72, .005), (r * .9, h * .25), (r, h * .6), (r * .97, h * .9), (r * .93, h), (r * .86, h), (r * .85, h * .9)], x, y, z, 'matte', col, 32); o = lathe([(r * .86, 0), (r * .5, h * .03), (.004, h * .04)], x, y, z + h * .88, 'matte', 0x8a725a, 20)
 def leafplant(x, y, z, h, n, L, W, pc, seed):
     rnd = random.Random(seed); ph = h * .42; pot(x, y, z, ph * .55, ph, pc); leaves([(Vector((x + rnd.uniform(-.2, .2) * ph, y + rnd.uniform(-.2, .2) * ph, z + ph * .9 + rnd.random() * (h - ph) * .4)), rnd.random() * 6.28, rnd.uniform(.2, 1.2)) for _ in range(n)], L, W, GREEN[:2], rnd, 3)
 def ficus(w, d, h, seed=1):   # 잎이 큰 관엽수: 곧게 벌어진 줄기 여러 대, 줄기 위쪽에만 둥근 잎이 좌우로 번갈아 달려 사이가 비쳐 보여요

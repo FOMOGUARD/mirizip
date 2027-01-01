@@ -265,7 +265,7 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     if (rlObjK > 0.) { vec4 o = texture2D(rlObj, (vRl.xz + rn.xz * .1 - rlMin) * rlInv); float hh = o.g / max(o.r, .02) * 2.5;
       float sh = smoothstep(.05, .5, o.r) * (1. - smoothstep(hh - .12, hh + .22, y)) * side * .52 + smoothstep(.54, .82, o.b) * .42 * side + (1. - smoothstep(0., .28, y)) * side * .24;
       reflectedLight.indirectDiffuse *= 1. - min(.56, sh * .8) * rlObjK * (1. - L.b) * vec3(.94, 1., 1.05); }   // 가구 뒤 벽과 방 구석에 지는 부드러운 그림자
-    ${this.userData.fill ? 'if (rlCove > 0. && rlK.w < 1.) { vec3 wi = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse) / max(material.diffuseColor, vec3(.02)); reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .93, .88) * .34 * side * (1. - L.b) * (1. - smoothstep(.15, 1.0, wi.g)) * (.55 + .45 * smoothstep(0., 1.2, y)); }' : ''}   // 등이 없는 방의 벽도 탁한 밤색으로 가라앉지 않게
+    ${this.userData.fill ? 'if (rlCove > 0. && rlK.w < 1.) { vec3 wi = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse) / max(material.diffuseColor, vec3(.02)); reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .93, .88) * .34 * side * (1. - L.b) * (1. - smoothstep(.15, 1.0, wi.g)) * (.55 + .45 * smoothstep(0., 1.2, y)); reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .97, .95) * .5 * side * smoothstep('+(H - .03).toFixed(3)+', '+(H - .012).toFixed(3)+', y); }' : ''}   // 등이 없는 방의 벽도 탁한 밤색으로 가라앉지 않게
   }`);
 };
 // 환경광: 따뜻한 창빛이 있는 방을 절차적으로 만들어 반사와 간접광으로 써요 (외부 파일 없음)
@@ -2075,9 +2075,9 @@ function kitMat(role, tint, share) {
   else if (role === 'bowl') Object.assign(o, { roughness: .3, metalness: .55, envMapIntensity: 1.1, side: THREE.DoubleSide });
   else if (role === 'metal') Object.assign(o, { roughness: .32, metalness: .75, envMapIntensity: 1 });
   else if (/^leaf/.test(role)) Object.assign(o, { roughness: .62, side: THREE.DoubleSide });
-  else if (role === 'glow') Object.assign(o, { emissive: 0xffefd0, emissiveIntensity: 1, toneMapped: false }   /* 색 보정을 거치면 회색으로 죽어서, 켜진 갓은 그대로 보여요 */);
+  else if (role === 'glow') Object.assign(o, { emissive: 0xfaead2, emissiveIntensity: .93, toneMapped: false }   /* 색 보정을 거치면 회색으로 죽어서, 켜진 갓은 그대로 보여요 */);
   else if (role === 'screen') Object.assign(o, { map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 });
-  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.1); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (/^leaf/.test(role) && !tint) m.color.setRGB(1.13, 1.03, .85); else if (role === 'matte') m.color.multiplyScalar(.86); else if (role === 'fab' || role === 'knit') m.color.setRGB(1.06, 1.03, 1.07);   // 질감 때문에 어두워진 만큼 되돌려요
+  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.04); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (/^leaf/.test(role) && !tint) m.color.setRGB(1.13, 1.03, .85); else if (role === 'matte') m.color.multiplyScalar(.86); else if (role === 'fab' || role === 'knit') m.color.setRGB(1.06, 1.03, 1.07);   // 질감 때문에 어두워진 만큼 되돌려요
   if (share) kitMats.set(key, m); return m;
 }
 // 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
