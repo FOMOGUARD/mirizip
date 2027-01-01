@@ -194,6 +194,11 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 1
 const sc = Math.max(FW, FD) / 2 + (house.high ? 1.6 : 1); Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
+// 하늘빛 그림자(멈춘 화면 전용): sun2가 프레임마다 하늘의 다른 쪽에서 비추고 그 그림자를 모아 구석 그늘을 만들어요. 평소에는 그림자 범위를 0으로 줄여 아무 것도 안 가려요
+const SKY = { on: false, r: sc * 1.3 }; sun2.castShadow = true; sun2.shadow.mapSize.set(1024, 1024); sun2.shadow.bias = -.0004; sun2.shadow.normalBias = .035; sun2.shadow.autoUpdate = false;
+function skyShadow(on) { SKY.on = on; const c = sun2.shadow.camera, r = on ? SKY.r : 1e-4; Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: .5, far: 40 }); c.updateProjectionMatrix(); sun2.shadow.autoUpdate = on; sun2.shadow.needsUpdate = true; }
+skyShadow(false);
+const ROOF_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); ROOF_DEPTH.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  if (projectionMatrix[0][0] < ${(1 / (sc * 1.15)).toFixed(6)}) gl_Position = vec4(3., 3., 3., 1.);`); };   // 햇빛을 막는 천장은 하늘빛은 막지 않아요
 let envFull = null, envSoft = null;
 // ---------- 방 안의 빛 지도 ----------
 // 위에서 본 집을 10cm 칸으로 나눠, 칸마다 창빛(r)·램프 빛(g)·구석 그늘(a)을 미리 계산해 둬요. 벽·바닥·가구 재질이 모두 이 그림 한 장을 읽어요.
@@ -224,12 +229,17 @@ const FLOOR_MIRROR = `
 for (const k in THREE.ShaderChunk) THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 0.07 )');
 const RL = { rlReal: { value: 0 }, rlIbl: { value: 1 }, rlOak: { value: null }, rlMir: { value: null }, rlMirM: { value: new THREE.Matrix4() }, rlMirK: { value: new THREE.Vector4() }, rlGrain: { value: 0 }, rlMap: { value: null }, rlMin: { value: new THREE.Vector2(-FW / 2, -FD / 2) }, rlInv: { value: new THREE.Vector2(1 / FW, 1 / FD) }, rlK: { value: new THREE.Vector4(0, 0, 0, 1) }, rlCove: { value: 0 }, rlTint: { value: new THREE.Vector3(1, .66, .34) }, rlLeaf: { value: new THREE.Vector4() }, rlObj: { value: null }, rlObjK: { value: 0 }, rlTile: { value: new THREE.Vector3(1, 1, 1) } };   // rlTile: 마루에 입히는 따뜻한 색을 타일(투명도 97%로 표시)에는 덜 입혀요
    // rlObj: 가구가 벽에 드리우는 부드러운 그림자 지도(r 차지한 정도, g 높이, b 벽이 모인 구석)   // rlK: 창빛, 램프 빛, 그늘 세기, 벽 높이 비율. rlCove: 천장 둘레 간접등이 벽을 타고 내려오는 빛
-THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return 'rl' + (this.userData.cloth ? 'c' : '') + (this.userData.glow ? 'g' : ''); };   // 천·전등갓은 셰이더가 조금 달라요
+// 창밖 나뭇잎 사이로 들어온 햇살: 해(첫 번째 방향 빛)에만 얼룩을 입혀요. 하늘빛에는 입히지 않아요
+const LEAF_LIGHT = `float lfK = 1.;
+  if (rlLeaf.w > 0. && rlK.x > 0.) { vec2 q = vRl.xz - rlLeaf.xy * (vRl.y / rlLeaf.z); vec3 ln = inverseTransformDirection(normal, viewMatrix); float ls = 1. - abs(ln.y), lb = texture2D(rlMap, (vRl.xz + ln.xz * .15 - rlMin) * rlInv).b, lf = lfN(mat2(.8, .6, -.6, .8) * q * vec2(2.2, 4.6)) * .6 + lfN(mat2(.5, -.87, .87, .5) * q * vec2(6., 11.)) * .4; lfK = mix(1., smoothstep(.36, .6, lf), rlLeaf.w * (1. - lb * ls) * (1. - step(${(H - .03).toFixed(3)}, vRl.y / rlK.w))); }
+` + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, geometry, directLight );', 'getDirectionalLightInfo( directionalLight, geometry, directLight ); if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= lfK;');
+THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return 'rl' + (this.userData.cloth ? 'c' : '') + (this.userData.glow ? 'g' : '') + (this.userData.stucco ? 's' : ''); };   // 천·전등갓은 셰이더가 조금 달라요
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
   Object.assign(sh.uniforms, RL);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl; uniform sampler2D rlMap; uniform vec2 rlMin, rlInv; uniform vec4 rlK; uniform float rlGrain, rlIbl, rlCove; uniform vec3 rlTint, rlTile; uniform vec4 rlLeaf; uniform sampler2D rlObj; uniform float rlObjK; float lfN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }' + (this.userData.wall ? WALL_GRAIN : this.userData.floor ? FLOOR_PARS : ''))
-    .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.floor ? '\n#ifdef USE_MAP\n  diffuseColor.rgb *= mix(vec3(1.), rlTile / max(diffuse, vec3(.02)), smoothstep(.994, .976, diffuseColor.a) * step(.9, diffuseColor.a));\n#endif\n' : '') + (this.userData.floor && !this.userData.own ? FLOOR_MAP : ''))
+    .replace('#include <map_fragment>', '#include <map_fragment>' + (this.userData.stucco ? '\n  { vec2 sp = abs(vRl.y) > 0. ? vec2(vRl.x + vRl.y * .37, vRl.z + vRl.y * .93) : vRl.xz; diffuseColor.rgb *= .955 + .05 * lfN(sp * 95.) + .04 * lfN(sp * 38.) + .03 * lfN(sp * 3.1); }\n' : '') + (this.userData.floor ? '\n#ifdef USE_MAP\n  diffuseColor.rgb *= mix(vec3(1.), rlTile / max(diffuse, vec3(.02)), smoothstep(.994, .976, diffuseColor.a) * step(.9, diffuseColor.a));\n#endif\n' : '') + (this.userData.floor && !this.userData.own ? FLOOR_MAP : ''))
+    .replace('#include <lights_fragment_begin>', LEAF_LIGHT)
     .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  iblIrradiance *= rlReal > 0. ? 0. : rlIbl;' + (this.userData.floor ? '\n  if (rlReal > 0.) { radiance = vec3(0.); clearcoatRadiance = vec3(0.); }' : ''))
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (this.userData.floor ? FLOOR_MIRROR : ''))
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (this.userData.glow ? '\n  totalEmissiveRadiance *= mix(vec3(.94, .62, .3), vec3(1.), smoothstep(.45, .97, vColor.g));' : ''))
@@ -239,14 +249,13 @@ THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (sh) {
     vec3 rn = inverseTransformDirection(geometry.normal, viewMatrix); vec4 L = texture2D(rlMap, (vRl.xz + rn.xz * .15 - rlMin) * rlInv); L.rg *= L.rg;
     float y = vRl.y / rlK.w, side = 1. - abs(rn.y), low = 1. - smoothstep(0., .45, y);
     float ao = 1. - rlK.z * (1. - L.a) * mix(1. - smoothstep(.02, .5, y), .75, side) - rlK.z * .22 * side * low * low;
-    if (rlLeaf.w > 0.) { vec2 q = vRl.xz - rlLeaf.xy * (vRl.y / rlLeaf.z); float lf = lfN(mat2(.8, .6, -.6, .8) * q * vec2(2.2, 4.6)) * .6 + lfN(mat2(.5, -.87, .87, .5) * q * vec2(6., 11.)) * .4; reflectedLight.directDiffuse *= mix(1., smoothstep(.36, .6, lf), rlLeaf.w * (1. - L.b * side) * (1. - step(${(H - .03).toFixed(3)}, y))); }   // 창밖 나뭇잎 사이로 들어온 햇살
     if (rlCove > 0.) { vec3 ow = mix(vec3(1.), vec3(.72, .71, .735), L.b * side); reflectedLight.directDiffuse *= ow; reflectedLight.indirectDiffuse *= ow; }   // 바깥벽은 회베이지
     reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .5);
     if (rlK.w < 1. && y > ${(H - .02).toFixed(3)}) reflectedLight.directDiffuse *= 1. - .9 * side;   // 낮춘 벽보다 키 큰 가구(냉장고·책장)의 옆면에 햇빛 경계가 줄처럼 생기지 않게
-    reflectedLight.directDiffuse *= 1. - .56 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
-    reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .7, .44) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
+    reflectedLight.directDiffuse *= 1. - .68 * L.b * side * step(.001, rlK.x);   // 집 바깥벽은 햇빛에 하얗게 날아가지 않게
+    reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .76, .55) * .16 * side * (1. - L.b) * (1. - smoothstep(.1, 1.1, y));   // 마루에서 벽으로 되비치는 따뜻한 빛
     vec4 rlo = rlObjK > 0. ? texture2D(rlObj, (vRl.xz + rn.xz * .15 - rlMin) * rlInv) : vec4(0.); float room = rlObjK > 0. ? clamp(.22 + 2.3 * L.g, 0., 1.5) : 1.;   // 방마다 다른 밝기와 빛 색
-    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .68, .44), vec3(.93, .88, .82), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * .04 * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
+    if (rlCove > 0.) { float dn = max(0., ${H.toFixed(3)} - y); reflectedLight.indirectDiffuse += material.diffuseColor * mix(vec3(1., .79, .6), vec3(.93, .89, .84), rlo.a) * rlCove * room * (1. - L.b) * (side * (.85 * exp(-dn * 2.6) + .3 * exp(-dn * .9)) + .5 * max(0., -rn.y) * (.4 + 1.1 * (1. - L.a))) * mix(1., ao, .5) + material.diffuseColor * vec3(1., .9, .8) * .04 * L.b * side; }   // 위에서 벽을 타고 내려오며 옅어지는 간접등
     float up = (vRl.y - .95) * .9;
     reflectedLight.indirectDiffuse += material.diffuseColor * (vec3(1., .93, .82) * L.r * rlK.x * (.75 + .25 * rn.y) + mix(rlTint, vec3(.95, .91, .86), rlo.a) * L.g * rlK.y / (1. + up * up * 1.6)) * ao;
     if (rlObjK > 0.) { vec4 o = texture2D(rlObj, (vRl.xz + rn.xz * .1 - rlMin) * rlInv); float hh = o.g / max(o.r, .02) * 2.5;
@@ -356,6 +365,11 @@ M.trim = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf3ece3).conve
 M.sash = COZY ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc3c1bd).convertSRGBToLinear(), roughness: .34, metalness: .45, envMapIntensity: 1.3 }) : M.frame;   // 아늑한 집의 창틀은 얇은 은빛 새시
 if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiplyScalar(.97); }
 const wallMats = [M.wall, M.wall, M.wallTop, M.wall, M.wall, M.wall];
+// 미니어처 벽: 윗면은 회베이지, 안팎 면은 벽지 결이 있는 미색. 창은 은회색 금속 틀과 옅은 통유리
+const SHELL = { side: new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: .94, envMapIntensity: .35 }), out: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x9c8f85).convertSRGBToLinear(), roughness: .95, envMapIntensity: .35 }), top: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x918a86).convertSRGBToLinear(), roughness: .95, envMapIntensity: .3 }),
+  post: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x9a9996).convertSRGBToLinear(), roughness: .42, metalness: .55, envMapIntensity: 1.1 }), rail: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd4d4d2).convertSRGBToLinear(), roughness: .3, metalness: .5, envMapIntensity: 1.3 }),
+  glass: new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd8ddd2).convertSRGBToLinear(), transparent: true, opacity: .16, roughness: .05, metalness: .1, envMap: skyEnv, envMapIntensity: .9, depthWrite: false }) };
+SHELL.out.userData.stucco = SHELL.top.userData.stucco = true;
 const mats6 = (sideM, topM) => [sideM, sideM, topM, sideM, sideM, sideM];
 
 // ---------- 바닥: 평면도 색을 보고 나무 마루·타일로 다시 그려요 (글씨와 점선은 지워져요) ----------
@@ -657,6 +671,7 @@ walls.forEach(r => { if (Math.min(r[2] - r[0], r[3] - r[1]) >= 60) box([r[0] - 8
 
 // ---------- 창문: 창틀·창짝·유리 ----------
 windows.forEach(w => {
+  const u0 = upper.children.length;
   const r = w.rectMm, sill = w.sillM || 0, horiz = (r[2] - r[0]) >= (r[3] - r[1]);
   const L = horiz ? r[2] - r[0] : r[3] - r[1], T = horiz ? r[3] - r[1] : r[2] - r[0];
   if (sill > 0) box(r, 0, sill, [M.wall, M.wall, M.sill, M.wall, M.wall, M.wall], wallG);   // 창 아래 벽, 윗면은 대리석 창대
@@ -686,26 +701,44 @@ windows.forEach(w => {
     const hm = Math.min(HEAD - .25, Math.max(sill + .25, (sill + HEAD) / 2));
     box(seg(k % 2 ? a + 50 : b - 60, k % 2 ? a + 60 : b - 50, lane[0] - 12, lane[0]), hm - .07, hm + .07, M.handle, upper, false);
   }
+  upper.children.slice(u0).forEach(o => { o.userData.winPart = true; });
 });
 }
 buildWalls();
 // 고층 아파트(house.high): 집 바깥 둘레에 층 바닥판을, 바닥까지 내려오는 바깥 창에 유리 난간을 붙여요. 보기용이라 면적·치수 계산에는 넣지 않아요
-const deckG = new THREE.Group(), railG = new THREE.Group(), skinG = new THREE.Group(); scene.add(deckG, railG, skinG);   // skinG: 미니어처에서 바깥벽 조각 사이 이음매를 가리는 얇은 겉면
+const deckG = new THREE.Group(), railG = new THREE.Group(); scene.add(deckG, railG);
 function buildHigh() {
-  if (!house.high) return; [deckG, railG, skinG].forEach(g => { g.children.forEach(o => o.geometry.dispose()); g.clear(); });
+  if (!house.high) return; [deckG, railG].forEach(g => { g.children.forEach(o => o.geometry.dispose()); g.clear(); });
   const G = stageGrid(), runs = list => { const by = {}; list.forEach(q => { for (const hz of [true, false]) for (const sg of [1, -1]) {
     const p = hz ? (sg > 0 ? q[3] : q[1]) : (sg > 0 ? q[2] : q[0]), [a, b] = hz ? [q[0], q[2]] : [q[1], q[3]], out = t => [90, 170].every(k => (hz ? G.at(t, p + sg * k) : G.at(p + sg * k, t)) === -2), key = [hz ? 1 : 0, sg, Math.round(p / 12)].join(); let st = null;
     for (let t = a; t < b + 50; t += 50) { const on = t < b && out(Math.min(t + 25, b - 1)); if (on && st == null) st = t; if (!on && st != null) { (by[key] = by[key] || []).push([st, Math.min(t, b), p, hz, sg]); st = null; } } } });
     return Object.values(by).flatMap(l => l.sort((u, v) => u[0] - v[0]).reduce((o, c) => { const m = o[o.length - 1]; if (m && c[0] - m[1] <= 130) { m[1] = Math.max(m[1], c[1]); m[2] = m[4] > 0 ? Math.max(m[2], c[2]) : Math.min(m[2], c[2]); } else o.push(c.slice()); return o; }, [])).filter(q => q[1] - q[0] > 150); };   // 바깥을 보는 면을 한 줄로 이어요
-  const strip = ([a, b, p, hz, sg], inn, ex, y0, y1, g, e = 0, sh = true) => { const u = Math.min(p - sg * inn, p + sg * ex), v = Math.max(p - sg * inn, p + sg * ex); return box(hz ? [a - e, u, b + e, v] : [u, a - e, v, b + e], y0, y1, wallMats, g, sh); };
+  const strip = ([a, b, p, hz, sg], inn, ex, y0, y1, g, e = 0, sh = true) => { const u = Math.min(p - sg * inn, p + sg * ex), v = Math.max(p - sg * inn, p + sg * ex); return box(hz ? [a - e, u, b + e, v] : [u, a - e, v, b + e], y0, y1, [SHELL.out, SHELL.out, SHELL.top, SHELL.out, SHELL.out, SHELL.out], g, sh); };
   runs(walls.concat(windows.map(w => w.rectMm), entry.map(d => d.rectMm))).forEach(q => strip(q, 120, 70, -.3, .025, deckG, 70));
-  runs(walls).forEach(q => { { const m = strip(q, 5, 22, 0, H + .004, skinG, 4, false); if (m) m.receiveShadow = false; }   // 벽 조각 경계의 그림자 얼룩이 줄처럼 비치지 않게 그림자를 받지 않아요
-  });
   windows.forEach(w => { const q = w.rectMm, hz = q[2] - q[0] >= q[3] - q[1], L = hz ? q[2] - q[0] : q[3] - q[1]; if (L < 1200 || (w.sillM || 0) > .7) return; const c = hz ? (q[0] + q[2]) / 2 : (q[1] + q[3]) / 2;
     for (const sg of [1, -1]) { const p = hz ? (sg > 0 ? q[3] : q[1]) : (sg > 0 ? q[2] : q[0]); if ([150, 300].some(k => (hz ? G.at(c, p + sg * k) : G.at(p + sg * k, c)) !== -2)) continue;
       const bar = (a, b, y0, y1, e0, e1, m, sh = true) => { const u = Math.min(p + sg * e0, p + sg * e1), v = Math.max(p + sg * e0, p + sg * e1), o = hz ? q[0] : q[1]; return box(hz ? [o + a, u, o + b, v] : [u, o + a, v, o + b], y0, y1, m, railG, sh); };
       bar(-20, L + 20, 1.12, 1.16, 12, 58, M.sash); bar(-20, L + 20, .06, .1, 20, 50, M.sash); const n = Math.max(2, Math.round(L / 1100)); for (let k = 0; k <= n; k++) bar(-10 + L * k / n - 8, -10 + L * k / n + 18, .06, 1.12, 22, 48, M.sash);
       const g = bar(0, L, .1, 1.12, 32, 40, M.glass, false); if (g) g.renderOrder = 3; } });
+}
+// ---------- 미니어처 벽 겉면과 창 ----------
+// 미니어처에서는 벽 조각 대신 하나로 이어 붙인 겉면(js/shell.js)과 얇은 금속 틀·통유리 창을 보여줘요. 원래 벽·창틀은 눌러서 고치는 데 그대로 써요
+const shellG = new THREE.Group(), frameG = new THREE.Group(); scene.add(shellG, frameG); shellG.visible = frameG.visible = false;
+function buildShell() {
+  [shellG, frameG].forEach(g => { g.children.forEach(o => o.geometry.dispose()); g.clear(); });
+  const B = walls.map(r => ({ r, y0: 0, y1: H })), rim = (r, y0, y1) => { if (y1 - y0 > .01) B.push({ r, y0, y1 }); };
+  windows.forEach(w => { const r = w.rectMm, sill = w.sillM || 0, L = Math.max(r[2] - r[0], r[3] - r[1]), big = L >= 1500 && sill < .7; rim(r, 0, sill); if (!big) rim(r, HEAD, H); miniWindow(r, sill, big); });
+  doors.concat(entry).forEach(d => rim(d.rectMm, HEAD, H));
+  const g = MJShell.build(B, { H, wx, wz }), side = new THREE.Mesh(g.side, SHELL.side), top = new THREE.Mesh(g.top, SHELL.top); side.castShadow = side.receiveShadow = top.receiveShadow = true; shellG.add(side, top);
+}
+function miniWindow(r, sill, big) {
+  const hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1], T = hz ? r[3] - r[1] : r[2] - r[0], c = T / 2, top = big ? H * .955 : HEAD, P = big ? 46 : 42, k = big ? 34 : 30;
+  const bar = (a, b, u, v, y0, y1, m, sh = true) => box(hz ? [r[0] + a, r[1] + u, r[0] + b, r[1] + v] : [r[0] + u, r[1] + a, r[0] + v, r[1] + b], y0, y1, m, frameG, sh);
+  bar(0, L, c - 62, c + 62, sill, sill + .022, SHELL.rail); [-34, 26].forEach(d => bar(0, L, c + d, c + d + 9, sill + .022, sill + .034, SHELL.post, false));   // 아래 레일 두 줄
+  bar(0, L, c - k / 2 - 3, c + k / 2 + 3, top - .03, top, SHELL.rail);
+  const n = Math.max(2, Math.round(L / (big ? 1250 : 700)));
+  for (let i = 0; i <= n; i++) { const x = i === 0 ? P / 2 : i === n ? L - P / 2 : L * i / n; bar(x - P / 2, x + P / 2, c - k / 2, c + k / 2, sill + .022, top - .012, SHELL.post); bar(x - P / 2 - 2, x + P / 2 + 2, c - k / 2 - 2, c + k / 2 + 2, top - .012, top + .006, SHELL.rail, false); }
+  const g = bar(P, L - P, c - 4, c + 4, sill + .03, top - .03, SHELL.glass, false); if (g) g.renderOrder = 3;
 }
 // ---------- 커튼 (js/decor.js) ----------
 // 넓은 창에는 처음부터 속커튼을 달고, 이용자가 창마다 없애거나 바꿀 수 있어요. 창틀과 같은 묶음(upper)이라 벽을 낮추면 함께 숨겨져요.
@@ -2880,7 +2913,7 @@ function bakeIn(fr) {
   lightG.children.slice().forEach(o => { lightG.remove(o); if (o.isMesh) o.geometry.dispose(); }); const V = [], I = [];
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { if (out[j * W + i]) continue; let e = i; while (e < W && !out[j * W + e]) e++; const k = V.length / 3, x0 = wx(fr[0] + i * S), x1 = wx(fr[0] + e * S), z0 = wz(fr[1] + j * S), z1 = wz(fr[1] + (j + 1) * S); V.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); I.push(k, k + 2, k + 1, k, k + 3, k + 2); i = e; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setIndex(I);
-  rlRoof = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); rlRoof.castShadow = true; rlRoof.renderOrder = -5; rlRoof.frustumCulled = false; lightG.add(rlRoof);
+  rlRoof = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); rlRoof.castShadow = true; rlRoof.customDepthMaterial = ROOF_DEPTH; rlRoof.renderOrder = -5; rlRoof.frustumCulled = false; lightG.add(rlRoof);
   // 아늑한 집 미니어처: 받침 위에 놓인 모형처럼 집 둘레에 부드러운 그림자를 깔아요
   if (cozy()) { const pad = 14, w2 = W + pad * 2, d2 = D + pad * 2, F = new Float32Array(w2 * d2); for (let p = 0; p < n; p++) if (!out[p]) F[(pad + ((p / W) | 0)) * w2 + pad + p % W] = 1;
     for (let k = 0; k < 3; k++) for (const [len, ln, st, nx] of [[w2, d2, 1, w2], [d2, w2, w2, 1]]) for (let a = 0; a < ln; a++) { const l = new Float32Array(len); for (let i = 0; i < len; i++) { let v = 0; for (let q = -3; q <= 3; q++) v += i + q < 0 || i + q >= len ? 0 : F[a * nx + (i + q) * st]; l[i] = v / 7; } for (let i = 0; i < len; i++) F[a * nx + i * st] = l[i]; }
@@ -2891,13 +2924,13 @@ function bakeIn(fr) {
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
-const WALL_COZY = new THREE.Color().setRGB(.95, .875, .835), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
+const WALL_COZY = new THREE.Color().setRGB(.6, .54, .5), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
 const cozy = () => house.mood === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
   lightG.visible = on; RL.rlCove.value = on && cozy() ? (mini ? 1 : .6) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .26 : .45) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
-  M.wall.color.copy(cozy() ? WALL_COZY : WALL_WARM); RL.rlTile.value.set(...(mini ? cozy() ? [1.06, 1.01, .95] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .68, .44] : [1, .66, .34])); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
+  M.wall.color.copy(cozy() ? WALL_COZY : WALL_WARM); SHELL.side.color.copy(M.wall.color); RL.rlTile.value.set(...(mini ? cozy() ? [1.06, 1.01, .95] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .76, .53] : [1, .66, .34])); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
     if (cozy()) { RL.rlK.value.set(.22, 2.05, 1, MINI_H); sun.color.set(0xffcb98); sun.intensity = 4.2; sun2.intensity = 0; hemi.intensity = .3; } }   // 아늑한 집(mood): 해 질 무렵처럼 낮 빛을 낮추고 집 안 등이 방을 밝히게 해요
   else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5);
@@ -3082,14 +3115,14 @@ function buildDollhouse() {
   const stage = hasStage(); dollStageBuilt = stageKey();
   stageRec = { items: [] };
   try { if (dollStageBuilt !== 'none') dollStage(stage); else { stagePut = []; stageLamps = []; } } finally { stageAll = stageRec; stageRec = null; }   // 예시에서 온 가구가 있으면 빈 구석 소품을 또 놓지 않아요
-  buildHigh();
+  buildHigh(); buildShell();
   bakeSoon();
   propsSync();
 }
 const DOLL_TOP = new THREE.Color(0xddcdbd).convertSRGBToLinear();
 const MINI_H = .88;   // 미니어처 벽 높이 비율: 냉장고·세탁건조 타워·높은 책장(202cm)이 벽 위로 나오지 않을 높이예요
-function miniHeight(on) { [upper, hung, doorG, railG].forEach(g => { g.scale.y = on ? MINI_H : 1; }); skinG.scale.y = MINI_H; skinG.visible = on; }
-function winHeads(on) { upper.children.forEach(o => { if (o.userData.winHead) o.visible = on; }); }
+function miniHeight(on) { [upper, hung, doorG, railG].forEach(g => { g.scale.y = on ? MINI_H : 1; }); [shellG, frameG].forEach(g => { g.scale.y = MINI_H; g.visible = on; }); M.wall.visible = M.wallTop.visible = !on; railG.visible = !on; }
+function winHeads(on) { upper.children.forEach(o => { if (o.userData.winHead || o.userData.winPart) o.visible = on; }); }
 // 사진을 찍는 동안만 사진용 빛에 맞춰 둔 예전 색·벽으로 바꿔요
 function photoLook(on) { const mini = doll && mode === 'ov'; miniHeight(mini && !on); matLook(!on); winHeads(on || !mini); if (mini) { floorMat.color.set(on ? 0xffffff : DOLL_FLOOR); if (on) M.wallTop.color.set(0xe0cdb0); else M.wallTop.color.copy(DOLL_TOP); } lightMode(on); }
 function syncDollVisual() {
@@ -4688,7 +4721,7 @@ let fresh = null, peekK = MINI_H;
 function peekWalls() {
   if (fresh && fresh !== selF && !(fDrag && fDrag.f === fresh)) fresh = null; const mini = doll && mode === 'ov'; if (!mini) { peekK = MINI_H; return; }
   const to = (fresh || (selF && (MOB.matches || sizeCam))) && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
-  peekK = Math.abs(to - peekK) < .02 ? to : peekK + (to - peekK) * .3; [wallG, tallG, upper, hung, doorG].forEach(g => { g.scale.y = peekK; });
+  peekK = Math.abs(to - peekK) < .02 ? to : peekK + (to - peekK) * .3; [wallG, tallG, upper, hung, doorG, shellG, frameG].forEach(g => { g.scale.y = peekK; });
 }
 const newData = type => { const t = FTYPES[type]; return { type, name: shortName(t), w: t.w, d: t.d, h: t.h, color: null }; };
 // 그림 줄에서 끌어 온 가구를 손가락 조금 위(lift)에 만들어 그대로 끌게 해요. 손을 그림 줄로 되돌려 떼면(back) 없던 일로 해요
@@ -4736,6 +4769,58 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   save: () => queue(async () => { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: cp(house0) }); })
 }) : null;
 { const ps = (params.get('pose') || '').split(','); if (ps.length >= 3 && ps.slice(0, 3).every(v => isFinite(+v))) { P.x = wx(+ps[0]); P.z = wz(+ps[1]); P.yaw = +ps[2] * Math.PI / 180; setMode(ps[3] === 'tp' ? 'tp' : 'fp'); } }
+// ---------- 멈춘 화면 다듬기 ----------
+// 미니어처를 가만히 보고 있으면 햇빛·하늘빛 방향과 화면 위치를 조금씩 바꿔 가며 여러 장을 그려 평균을 내요: 부드러운 그림자, 구석 그늘, 매끈한 가장자리가 생겨요.
+// 다 모으면 더 그리지 않아서 평소보다 배터리를 덜 써요. 시점이나 집이 조금이라도 바뀌면 바로 평소 화면으로 돌아가요.
+const still = (() => {
+  const gl2 = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float')), B = 8; let N = params.has('still') ? Math.max(0, +params.get('still') || 0) : matchMedia('(pointer:coarse)').matches ? 48 : 72;
+  let R = null, n = 0, t0 = 0, last = 0, busy = null, slow = 0;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), at = new THREE.Vector2(), size = new THREE.Vector2(), cc = new THREE.Color(); quad.frustumCulled = false;
+  const mk = (frag, u, more) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 vUv; uniform sampler2D t, t2; uniform float a, b; void main() { gl_FragColor = ' + frag + '; }', uniforms: { t: { value: null }, t2: { value: null }, a: { value: 1 }, b: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, ...more });
+  const add = mk('texture2D(t, vUv) * a', 0, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true }), put = mk('texture2D(t, vUv) * a + texture2D(t2, vUv) * b');
+  const pass = (m, to) => { quad.material = m; const auto = renderer.autoClear; renderer.setRenderTarget(to); renderer.autoClear = false; renderer.render(quad, flat); renderer.autoClear = auto; };
+  const wipe = t => { renderer.getClearColor(cc); const ca = renderer.getClearAlpha(); renderer.setRenderTarget(t); renderer.setClearColor(0, 0); renderer.clear(); renderer.setClearColor(cc, ca); };
+  const drop = () => { if (R) { R.sum.dispose(); R.part.dispose(); R.tex.dispose(); R = null; } };
+  function make(W, H2) { if (R && R.W === W && R.H === H2) return; drop(); const o = { type: THREE.HalfFloatType, generateMipmaps: false, depthBuffer: false }; R = { W, H: H2, sum: new THREE.WebGLRenderTarget(W, H2, o), part: new THREE.WebGLRenderTarget(W, H2, o), tex: new THREE.FramebufferTexture(W, H2, THREE.RGBAFormat) }; }
+  // 화면에 보이는 모든 것의 상태를 숫자 하나로: 하나라도 바뀌면 값이 달라져요
+  function sig() {
+    let h = 17; const f = v => { h = (Math.imul(h, 31) + ((v * 8192) | 0)) | 0; }, c = camera.matrixWorld.elements, p = camera.projectionMatrix.elements; for (let i = 0; i < 16; i++) { f(c[i]); f(p[i]); }
+    f(sun.intensity); f(sun.position.x); f(hemi.intensity); f(renderer.toneMappingExposure); f(RL.rlMap.value ? RL.rlMap.value.id : 0); f(RL.rlObj.value ? RL.rlObj.value.id : 0); f(cv.width); f(cv.height);
+    const go = o => { if (!o.visible) return; const e = o.matrixWorld.elements; f(e[12]); f(e[13]); f(e[14]); f(e[0]); f(e[5]); f(e[8]); if (o.geometry) f(o.geometry.id); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(m => { f(m.id); if (m.opacity !== undefined) f(m.opacity); if (m.color) { f(m.color.r); f(m.color.g); f(m.color.b); } if (m.emissive) f(m.emissiveIntensity + m.emissive.r); if (m.map) f(m.map.id + m.map.version); }); const k = o.children; for (let i = 0; i < k.length; i++) go(k[i]); };
+    go(scene); return h;
+  }
+  // 한 장: i번째 햇빛 자리·하늘 방향·화면 어긋남으로 그려요
+  const seq = (i, k) => (.5 + i * [.8191725134, .6710436067, .5497004779, .4502995221, .7548776662, .5698402910][k]) % 1;
+  function shade(i, W, H2, dpr, go) {
+    const sp = sun.position.clone(), v = camera.view && camera.view.enabled ? { ...camera.view } : null, keep = [hemi.intensity, sun2.intensity, sun2.color.clone(), sun2.position.clone(), RL.rlK.value.z, RL.rlObjK.value], jx = (seq(i, 0) - .5) / dpr, jy = (seq(i, 1) - .5) / dpr;
+    try {
+      if (v) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX + jx, v.offsetY + jy, v.width, v.height); else camera.setViewOffset(W / dpr, H2 / dpr, jx, jy, W / dpr, H2 / dpr);
+      const a = seq(i, 2) * 6.2832, b = Math.sqrt(seq(i, 3)) * sp.length() * .03, u = new THREE.Vector3(-sp.z, 0, sp.x).normalize(), w = new THREE.Vector3().crossVectors(sp, u).normalize(); sun.position.copy(sp).addScaledVector(u, Math.cos(a) * b).addScaledVector(w, Math.sin(a) * b);
+      const ph = seq(i, 4) * 6.2832, z = Math.sqrt(1 - seq(i, 5) * .97), q = Math.sqrt(1 - z * z); sun2.position.set(Math.cos(ph) * q * 20, z * 20, Math.sin(ph) * q * 20);
+      STILL_LIGHT(); go();
+    } finally { sun.position.copy(sp); [hemi.intensity, sun2.intensity] = keep; sun2.color.copy(keep[2]); sun2.position.copy(keep[3]); RL.rlK.value.z = keep[4]; RL.rlObjK.value = keep[5]; if (v) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else camera.clearViewOffset(); }
+  }
+  function one() {
+    renderer.getDrawingBufferSize(size); const W = size.x, H2 = size.y; make(W, H2); if (!n) { wipe(R.sum); wipe(R.part); }
+    renderer.setRenderTarget(null); shade(n, W, H2, renderer.getPixelRatio(), () => renderer.render(scene, camera)); renderer.copyFramebufferToTexture(at, R.tex);
+    add.uniforms.t.value = R.tex; add.uniforms.a.value = 1 / B; pass(add, R.part); n++;
+    const k = n % B || B, blocks = (n - k) / B;   // 다 모은 묶음 수와 지금 묶음에 든 장수
+    put.uniforms.t.value = R.sum.texture; put.uniforms.t2.value = R.part.texture; const M2 = Math.ceil(N / B); put.uniforms.a.value = M2 * B / n; put.uniforms.b.value = B / n; pass(put, null);
+    if (k === B) { add.uniforms.t.value = R.part.texture; add.uniforms.a.value = 1 / M2; pass(add, R.sum); wipe(R.part); } renderer.setRenderTarget(null);
+  }
+  const off = () => { if (SKY.on) skyShadow(false); n = 0; };
+  const force = k => { off(); N = k; skyShadow(true); while (n < N) one(); busy = null; };   // 그림 찍는 도구에서 한 번에 k장을 모을 때
+  return { shade, force, get n() { return n; }, N, get on() { return !!gl2 && N > 0; },
+    // 이번 화면을 맡았으면 true
+    frame() {
+      if (!gl2 || !N || !doll || mode !== 'ov' || low || document.hidden || slow > 2) { if (n || SKY.on) off(); return false; }
+      const now = performance.now(), h = sig(); if (h !== busy) { busy = h; last = now; off(); return false; }
+      if (now - last < 320) return false; if (n >= N) return true;
+      if (!SKY.on) skyShadow(true); if (!n) t0 = now;
+      do one(); while (n < N && performance.now() - now < 9); if (n === 8 && now - t0 > 9000) slow++; return true;
+    } };
+})();
+function STILL_LIGHT() { const c = cozy(); sun2.color.set(0xfff0e0); sun2.intensity = c ? 1.0 : .9; hemi.intensity *= .45; RL.rlK.value.z *= .55; RL.rlObjK.value *= .6; }
 (function tick() {
   if (photoBusy) { clock.getDelta(); requestAnimationFrame(tick); return; }   // 사진을 찍는 동안 시점이 움직이지 않게
   const dt = Math.min(clock.getDelta(), .05);
@@ -4743,7 +4828,7 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
     const cd = camera.position.distanceTo(orbit.target), nn = Math.max(.08, cd / 90), ff = cd * 5 + 30;
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } }
   else { if (camera.near > .05) { camera.near = .05; camera.updateProjectionMatrix(); } step(dt); }   // 가까이 볼 때 몸이 잘려 보이지 않게
-  if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
+  if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); if (!still.frame()) renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
 })();
 
 addEventListener('pagehide', () => { const f = photoFlag(); if (f.run) photoFlag({ step: f.step || 0 }); });   // 스스로 나간 건 고장으로 세지 않아요
