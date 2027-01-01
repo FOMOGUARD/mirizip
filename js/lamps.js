@@ -5,16 +5,16 @@
   'use strict';
   const LIGHT = {
     basic: { w: 1, c: .1, y: .8, halo: 1 }, rabbit: { w: .5, c: 0, y: .5, halo: 1.25 }, pleat: { w: .8, c: .05, y: .74, halo: 1 }, arc: { w: 1.05, c: .15, y: .8, halo: .55, dx: .3 },
-    paper: { w: .75, c: .05, y: .55, halo: 1.5 }, desk: { w: .95, c: .75, y: .86, halo: .6, dx: -.12 }, lantern: { w: .5, c: 0, y: .45, halo: .8 }, globe: { w: .7, c: .2, y: .68, halo: 1.05 }
+    paper: { w: .75, c: .05, y: .55, halo: 1.5 }, desk: { w: .95, c: .75, y: .86, halo: .6, dx: -.12 }, lantern: { w: .5, c: 0, y: .45, halo: .8 }, globe: { w: .7, c: .2, y: .68, halo: 1.05 }, mush: { w: .75, c: .1, y: .7, halo: 1 }
   };
-  const SIZE = { rabbit: [.22, .2, .38], pleat: [.28, .28, .44], arc: [.8, .32, 1.7], paper: [.34, .34, 1.1], desk: [.34, .18, .46], lantern: [.17, .17, .3], globe: [.24, .24, .36] };
+  const SIZE = { rabbit: [.22, .2, .38], pleat: [.28, .28, .44], arc: [.8, .32, 1.7], paper: [.34, .34, 1.1], desk: [.34, .18, .46], lantern: [.17, .17, .3], globe: [.24, .24, .36], mush: [.3, .3, .38] };
   let mats = null;
   function M(T) {
     if (mats) return mats; const s = (c, o) => { const m = new T.MeshStandardMaterial(Object.assign({ color: new T.Color(c).convertSRGBToLinear(), roughness: .6, envMapIntensity: .5 }, o)); return m; };
     const glow = (c, e, k) => s(c, { emissive: new T.Color(e).convertSRGBToLinear(), emissiveIntensity: k, roughness: .7 });
     const rib = document.createElement('canvas'); rib.width = 128; rib.height = 8; { const x = rib.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? '#fffaf0' : '#d8c4a4'); x.fillStyle = g; x.fillRect(0, 0, 128, 8); } const rt = new T.CanvasTexture(rib); rt.encoding = T.sRGBEncoding; rt.wrapS = T.RepeatWrapping; rt.repeat.set(12, 1);
     const pap = document.createElement('canvas'); pap.width = 8; pap.height = 256; { const x = pap.getContext('2d'); x.fillStyle = '#fff6e6'; x.fillRect(0, 0, 8, 256); for (let i = 0; i < 16; i++) { x.fillStyle = 'rgba(150,112,70,.5)'; x.fillRect(0, i * 16, 8, 1.6); x.fillStyle = 'rgba(190,150,100,.16)'; x.fillRect(0, i * 16 + 2, 8, 5); } } const pt = new T.CanvasTexture(pap); pt.encoding = T.sRGBEncoding;
-    return mats = { bunny: glow(0xe9d8c4, 0xffb673, .36), bunnyLow: glow(0xe3b98c, 0xff9a48, .5), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xffffff, 0xffce94, .72), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8),
+    return mats = { bunny: glow(0xe9d8c4, 0xffb673, .36), bunnyLow: glow(0xe3b98c, 0xff9a48, .5), bunnyIn: glow(0xffd9cb, 0xffa98a, .42), dot: s(0x4a382d, { roughness: .4 }), cheek: s(0xf3b3a0, { emissive: new T.Color(0xf0a088).convertSRGBToLinear(), emissiveIntensity: .35 }), pleat: Object.assign(glow(0xffffff, 0xffcf92, .6), { map: rt, emissiveMap: rt, side: T.DoubleSide }), paper: Object.assign(glow(0xffffff, 0xffce94, .72), { map: pt, emissiveMap: pt }), bulb: glow(0xffffff, 0xffe2b4, 1.1), white: glow(0xffffff, 0xfff1dc, 1.1), glass: glow(0xfffaf2, 0xffdca8, .8), opal: glow(0xf3e6d3, 0xffcf95, .52),
       brass: s(0xc79a55, { metalness: .8, roughness: .28, envMapIntensity: 1.2 }), cream: s(0xeee6d9, { roughness: .32 }), sage: s(0x9aa68c, { roughness: .35 }), oak: s(0xb98b5a, { roughness: .55 }), black: s(0x3a3835, { roughness: .4, metalness: .35 }), chrome: s(0xd9d6cf, { metalness: .55, roughness: .3, envMapIntensity: 1.1 }) };
   }
   function build(T, v) {
@@ -41,13 +41,16 @@
     } else if (v === 'lantern') {   // 손잡이 달린 작은 랜턴
       cyl(.07, .075, .022, m.oak, 0, .011, 0); cyl(.055, .055, .13, m.glass, 0, .088, 0); cyl(.072, .062, .026, m.sage, 0, .166, 0); cyl(.03, .05, .02, m.sage, 0, .189, 0); [0, 1, 2, 3].forEach(i => { const a = i * Math.PI / 2 + .785; cyl(.0035, .0035, .135, m.brass, Math.cos(a) * .063, .088, Math.sin(a) * .063, 8); });
       add(new T.TorusGeometry(.058, .0045, 8, 40, Math.PI), m.brass, 0, .198, 0, 1, 1.55, 1);
+    } else if (v === 'mush') {   // 놋쇠 받침에 버섯 모양 우윳빛 유리갓
+      cyl(.07, .074, .012, m.brass, 0, .006, 0, 40); lathe([[.03, .012], [.02, .03], [.022, .1], [.03, .16], [.034, .2], [0, .2]], m.brass, 28);
+      lathe([[.02, .2], [.12, .197], [.138, .2], [.147, .212], [.15, .238], [.143, .28], [.124, .322], [.09, .356], [.045, .375], [0, .38]], m.opal, 48);
     } else {   // globe: 나무 받침 위의 우윳빛 유리볼
       cyl(.055, .06, .018, m.oak, 0, .009, 0); cyl(.011, .013, .11, m.brass, 0, .07, 0, 16); cyl(.034, .024, .02, m.brass, 0, .13, 0); ball(.112, m.glass, 0, .244, 0);
     }
     return g;
   }
   // 가구 크기(w×d×h m)에 꼭 맞게 늘려요
-  const BODY = { rabbit: 'bunny', pleat: 'cream', arc: 'brass', paper: 'oak', desk: 'chrome', lantern: 'sage', globe: 'oak' };   // 색을 고르면 바뀌는 부분
+  const BODY = { rabbit: 'bunny', pleat: 'cream', arc: 'brass', paper: 'oak', desk: 'chrome', lantern: 'sage', globe: 'oak', mush: 'brass' };   // 색을 고르면 바뀌는 부분
   function furn(T, v, w, d, h, col) { const g = build(T, v), s = SIZE[v] || SIZE.globe; if (col) { const o = M(T)[BODY[v]], c = o.clone(); c.color.copy(col); g.children.forEach(k => { if (k.material === o) k.material = c; }); } g.scale.set(w / s[0], h / s[2], d / s[1]); return g; }
   root.MJLamps = { LIGHT, SIZE, furn };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1306,6 +1306,7 @@ def flowerpillow(x, y, z, R, M, col=0xe6c9b2, mid=0xf7ead2):   # 꽃잎 다섯 �
 def m_kidbed(w, d, h):   # 아이 침대: 둥근 모서리 원목 틀, 초록 체크 이불, 베이지로 접은 윗단, 꽃 쿠션과 토끼 인형
     y1 = d / 2; T = Matrix.Translation; slab(w, .05, h - .02, 0, y1 - .025, .02, 'Twood', r=.014, cr=.02)
     o = prism(curve([(-w / 2, .1), (w / 2, .1), (w / 2, h - .1), (w / 2 - .06, h), (0, h + .0), (-w / 2 + .06, h), (-w / 2, h - .1)], 1), .012, 0, 0, 0, 'Twood'); PARTS.pop(); bpy.data.objects.remove(o)
+    for X0 in (-1, 1): [box(.06, .04, .03, X0 * (w / 2 - .05), y, 0, 'Twood', r=.004) for y in (-d / 2 + .03, y1 - .03)]
     slab(w - .16, .03, h * .42, 0, y1 - .055, .36, 'fab', 0x9fae82, r=.012, cr=.03)   # 초록 천을 댄 머리판
     slab(w, .045, .34, 0, -d / 2 + .0225, .02, 'Twood', r=.014, cr=.02)
     for a in (-1, 1): box(.032, d - .08, .2, a * (w / 2 - .016), 0, .1, 'Twood', r=.01, seg=3)
@@ -1332,7 +1333,7 @@ def m_lowshelf(w, d, h):   # 아이방 낮은 책장: 윗칸은 표지가 보이
         x = a * (w / 4 - t / 4); z = h * .5 + t
         for j in range(2): bw = iw * .44; X = x + (j - .5) * iw * .5; c = C[k * 2 + j]; bh = min(.2, h * .5 - .06); box(bw, .012, bh, X, -d * .12, z + .004, 'matte', c, r=.002, rot=('X', -.14)); bx(bw * .66, .002, bh * .16, X, -d * .12 - .019, z + bh * .72, 'paper', 0xfaf6ee); ball(bw * .24, X, -d * .12 - .008, z + bh * .36, 'paper', (0xfaf1de, 0xfaf1de, 0xc98a6b, 0xfaf1de)[k * 2 + j], 2, (1, .05, 1))
         rtub(iw * .86, d * .76, .03, [(-.012, 0), (-.004, .012), (0, h * .3), (.004, h * .3), (-.01, h * .3), (-.016, .02)], 'fab', (0xe3cfae, 0xd8d9c4)[k], x, -.01); [ball(.04, x + .045 * (q - 1), -.02 + .03 * (q % 2), .04 + h * .29, 'fab', (0xe3b7a8, 0xf1e6d6, 0xa9b88f)[q], 2) for q in range(3)]
-def m_oakshelf(w, d, h):   # 원목 책장: 벽에 붙는 짙은 참나무 틀, 차분한 색 책과 화병, 늘어진 덩굴
+def m_oakshelf(w, d, h, green=True):   # 원목 책장: 벽에 붙는 짙은 참나무 틀, 차분한 색 책과 화병, 늘어진 덩굴
     t = .025; rnd = random.Random(21); [box(t, d, h, a * (w / 2 - t / 2), 0, 0, 'Twood', r=.004) for a in (-1, 1)]; n = max(4, round(h / .36)); bx(w - .02, .01, h - .04, 0, d / 2 - .007, .03, 'Twood'); zs = [.07 + (h - .07 - t) * k / n for k in range(n + 1)]; box(w - 2 * t, .02, .07, 0, -d / 2 + .03, 0, 'Twood', r=.003)
     [box(w - 2 * t, d - .01, t, 0, .002, z, 'Twood', r=.004) for z in zs]; iw = w / 2 - t - .012; ph = zs[1] - zs[0] - t
     SOFT = (0xf3ede1, 0xe6dcc9, 0xd3c2a6, 0xf8f5ee, 0xb7a48a, 0x8c8577, 0x5c574f, 0xc9a98a, 0xa9ac96, 0xefe3cf); D = dict(globals())
@@ -1351,14 +1352,16 @@ def m_oakshelf(w, d, h):   # 원목 책장: 벽에 붙는 짙은 참나무 틀, 
             for k in range(m): q = .9 + 2.09 * k / m; i = int(q); sp.append((P[i].lerp(P[i + 1], q - i), -1.57 - 1.57 + (1 if k % 2 else -1) * 1.0 + r2.uniform(-.3, .3), r2.uniform(-.6, .2)))
         leaves(sp, .062, .026, GREEN, r2, 3)
     for k in range(n):
-        z = zs[k] + t; p = (n - 1 - k) % 5
+        z = zs[k] + t; p = (n - 1 - k) % 5 if green else (3, 0, 2, 3, 0, 2)[k % 6]
         if k == 0: [rtub(iw * .92, d * .8, .03, [(-.01, 0), (-.002, .012), (0, ph * .72), (.005, ph * .72), (-.01, ph * .72), (-.016, .02)], 'fab', c, a * iw / 2, 0) or 0 for a, c in ((-1, 0xd8c3a0), (1, 0xe9dfcc))]; [o.data.transform(Matrix.Translation((0, 0, z))) for o, *_ in PARTS[-2:]]
         elif p == 0: row(-iw, iw * .1, z); pile(iw * .55, z, 3)
         elif p == 1: trail(-iw * .5, z + .0, .62, 3); row(iw * .1, iw, z)
         elif p == 2: row(-iw, -iw * .25, z) if False else None; vase(iw * .12, z, 0xf3ece0); row(iw * .4, iw, z)
         elif p == 3: row(-iw, iw * .3, z); pile(iw * .66, z, 2, .2); vase(iw * .66, z + .058, 0xcbb592, .62)
         else: pile(-iw * .58, z, 4); row(-iw * .1, iw * .62, z); leafplant(iw * .8, -.02, z, .17, 22, .055, .045, 0xf3ead9, 3)
-    trail(iw * .5, h, .5, 9)
+    if green: trail(iw * .5, h, .5, 9)
+    else: rtub(.36, d * .78, .05, [(-.012, 0), (-.002, .012), (0, .2), (.006, .2), (-.012, .2), (-.02, .03)], 'fab', 0xd8c3a0, -iw * .45, 0); [o.data.transform(Matrix.Translation((0, 0, h))) for o, *_ in PARTS[-1:]]; pile(iw * .45, h, 3, .26); vase(iw * .45, h + .087, 0xe9e0d0, .8)
+def m_oakshelf2(w, d, h): m_oakshelf(w, d, h, False)
 def m_roundrug(w, d, h):   # 물방울무늬 둥근 러그: 가장자리에 짧은 술
     sy = d / w; r = w / 2 - .02; lathe([(r, 0), (r + .004, .006), (r - .004, .016), (r * .5, .018), (.01, .018)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy); rnd = random.Random(4); C = (0xe9c9a8, 0xc9d3ab, 0xefd7cc, 0xf0dfae)
     for k in range(90): a = 2 * math.pi * k / 90; tube([(math.cos(a) * r, math.sin(a) * r * sy, .009), (math.cos(a) * (r + .02), math.sin(a) * (r + .02) * sy, .004)], .0045, 'Trug', 0xffffff, 4, .003)
@@ -1397,7 +1400,7 @@ def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람
     c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
     cyl(R, .01, x0, y + .003, z0, 'y', 'matte', 0x3c3f42, 48); [ring(R * k / 6, .0032, x0, y - .008, z0, 'y', 'matte', 0xe4e1d8, 48, 4) for k in range(1, 7)]; [bar((x0, y - .008, z0), (x0 + math.cos(a) * R, y - .008, z0 + math.sin(a) * R), .003, 'matte', 0xe4e1d8, 4) for a in [math.pi * k / 6 for k in range(12)]]; cyl(R * .2, .012, x0, y - .01, z0, 'y', 'gloss', 0xdedbd2, 24)
     [bx(w * .15, .003, .006, w * .39, y, z0 - h * .3 + .028 * k, 'matte', 0x8a8c8c) for k in range(16)]; [bx(.003, d * .7, .006, a * (w / 2 + .0005), 0, z0 - h * .3 + .028 * k, 'matte', 0x9a9c9c) for k in range(16) for a in (-1,)]; tube([(w / 2, .05, .2), (w / 2 + .05, .05, .2), (w / 2 + .06, d / 2, .2)], .014, 'matte', 0xf0eee8, 8)
-KIT3X = {'juterug': (1.5, 1.5, .018, m_juterug), 'outdoor': (.8, .34, .72, m_outdoor), 'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
+KIT3X = {'juterug': (1.5, 1.5, .018, m_juterug), 'outdoor': (.8, .34, .72, m_outdoor), 'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'oakshelf2': (.9, .3, 1.95, m_oakshelf2), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
 KIT3 = {'panelfridge': (.91, .93, 1.85, m_panelfridge), 'rolltv': (.62, .4, 1.08, m_rolltv), 'washtower': (.7, .83, 1.89, m_washtower), 'tallshelf': (.8, .28, 2.02, m_tallshelf), 'foldchange': (.74, .65, 1.3, m_foldchange), 'bumperbed': (1.4, 1.96, .5, m_bumperbed), 'edutable': (.5, .42, .45, m_edutable), 'hentoy': (.26, .21, .22, m_hentoy), 'mobile': (.54, .46, .85, m_mobile)}
 KIT3.update(KIT3X); KIT3.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sBig=p_bigthrow, bStack=p_stack, lCandle=p_candletray, tShower=p_shower, tSoap=p_bottles3, kCut=p_cutboard, kAmber=p_ambers, kGreens=p_greens, dGreen=p_appledish, bMobile=p_cribmobile, dTumbler=p_tumbler, bHen=lambda: hen(0, 0, 0, .9)).items()})
 KIT.update(KIT3)
