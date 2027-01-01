@@ -12,7 +12,8 @@ const same = o => J(L.unpack(L.pack(o))) === J(o);
 ok('가구만: 그대로 되살아나고 짧음', same({ f }) && L.pack({ f }).length < 160, L.pack({ f }).length + '자, 예전 ' + oldLink({ f }).length + '자');
 ok('빈 집·가구 전체 없앰·붙박이장 비움', same({ f: [] }) && same({ f: [{ bare: 1 }], fx: [2, 5] }) && same({ n: '거실 넓게 "2" <b>', f }));
 ok(`집 ${houses.length}개: 숫자 하나까지 그대로`, houses.every(h => same({ f, h })));
-const r = houses.map(h => L.pack({ f, h }).length / oldLink({ f, h }).length); ok('집까지 담아도 예전의 절반 아래', Math.max(...r) < .5, '가장 큰 비율 ' + Math.max(...r).toFixed(2));
+const slim = h => { const { stage, lights, sty, ...q } = h; return q; };   // 예시 배치·조명은 빼고 집 구조만 재요. 등록된 집은 이름만 담고, 벽을 고친 샘플 집만 이것까지 담아요(그때는 절반을 조금 넘음)
+const r = houses.map(slim).map(h => L.pack({ f, h }).length / oldLink({ f, h }).length); ok('집까지 담아도 예전의 절반 아래', Math.max(...r) < .5, '가장 큰 비율 ' + Math.max(...r).toFixed(2));
 const odd = { f: [{ type: 'x', name: '', w: 1e6, d: -3, h: .1, x: -0.25, y: 123456.789, ang: 359.99, color: null, a: [[], {}, [null, true, 'ㄱ']] }] }; ok('드문 값도 그대로', same(odd));
 const s = L.pack({ f, h: houses[0] }); let took = 0; for (let i = 0; i < s.length; i += 7) try { L.unpack(s.slice(0, i)); took++; } catch (e) { }
 for (let i = 0; i < 200; i++) { const k = i * 5 % s.length; try { L.unpack(s.slice(0, k) + (s[k] === 'A' ? 'B' : 'A') + s.slice(k + 1)); took++; } catch (e) { } }

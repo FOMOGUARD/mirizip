@@ -3,6 +3,7 @@
 // 크기·자리·이용자가 고른 색은 화면의 가구 그대로예요. 못 받으면 화면의 모양 그대로 찍어요.
 (() => {
   const kits = {}, tex = {}, V = '?v=1';
+  const SAME = /^(stroller|fridge\d|washer|office|flowers|bedS?|sofa\d|lsofa|chair|coffee|plant|rug|lampT)$/;   // 화면 모델이 이미 정밀해서 그대로 찍는 것들 (사진과 화면의 모양이 같아요)
   const NOISE = `
   float phH(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float phN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(phH(i), phH(i + vec2(1., 0.)), f.x), mix(phH(i + vec2(0., 1.)), phH(i + 1.), f.x), f.y); }
@@ -61,7 +62,7 @@
     // 필요한 모델·질감 미리 받기
     async load(roots, parse, oak) {
       if (typeof DecompressionStream === 'undefined') return false;
-      const names = new Set(); groupsOf(roots).forEach(g => g.userData.kits.forEach(q => !/^(stroller|fridge\d|washer|office|flowers)$/.test(q.n) && names.add(q.n)));
+      const names = new Set(); groupsOf(roots).forEach(g => g.userData.kits.forEach(q => !SAME.test(q.n) && names.add(q.n)));
       const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 2, 2);
       const [boucle, linen, knit, leaf, leafN] = await Promise.all([image('boucle-n', false, 5), image('linen-n', false, 4), image('knit-n', false, 5), image('leaf', true), image('leaf-n', false), ...[...names].map(n => model(n, parse))]);
       T = { boucle, linen, knit, leaf, leafN, oak, white: T.white || new THREE.CanvasTexture(c) }; this.got = {}; for (const n of names) this.got[n] = await kits[n]; return true;
@@ -69,7 +70,7 @@
     // 바꿔 끼우기. 돌려주는 함수를 부르면 원래대로 돌아가요. glow(v)는 커튼·전등이 빛나는 정도예요
     swap(roots, panels) {
       const core = new THREE.CylinderGeometry(.5, .5, 1, 40), coreM = new THREE.MeshStandardMaterial({ side: THREE.BackSide }), undo = [], glow = { phGlow: { value: 0 } }, lit = new Set();
-      groupsOf(roots).forEach(g => g.userData.kits.forEach(q => { const k = this.got && this.got[q.n]; if (!k) return; const h = new THREE.Group();
+      groupsOf(roots).forEach(g => g.userData.kits.forEach(q => { const k = this.got && this.got[q.n]; if (!k) { q.low.forEach(o => { if (o.visible && o.material.userData.glow) { const m = o.material, g2 = material('glow', null); o.material = g2; lit.add(g2); undo.push(() => { o.material = m; }); } }); return; } const h = new THREE.Group();
         k.parts.forEach(({ role, g: geo }) => { const tr = /^T/.test(role), m = new THREE.Mesh(geo, material(role, tr ? (role === 'Trug' ? q.tint.rug : /^Tw|^Tfr/.test(role) ? q.tint.wood : q.tint.main) : null)); m.scale.set(q.sx, q.sy, q.sz); m.position.y = q.y; m.castShadow = role !== 'glow' && role !== 'Trug'; m.receiveShadow = true; if (m.material.userData.glow) lit.add(m.material); h.add(m); });
         // 속이 빈 탁자 다리 안에 그림자용 심을 넣어, 다리 끝과 바닥 사이로 빛이 새지 않게 해요 (사진에는 안 보여요)
         if (q.n === 'coffee') { const c = new THREE.Mesh(core, coreM); c.scale.set(.86 * q.sx, .36 * q.sy, .46 * q.sz); c.position.y = q.y + .18 * q.sy; c.castShadow = true; h.add(c); }
