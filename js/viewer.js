@@ -1890,6 +1890,7 @@ const FTYPES = {
   edutable: { cat: 7, n: '놀이 테이블 (건반·버튼)', m: 'edutable', w: 50, d: 42, h: 45, c: 0xa9c4ae, k: 2 }, mobile: { cat: 7, n: '아기 모빌 (스탠드)', m: 'mobile', w: 54, d: 46, h: 85, c: 0xf6f3ec, k: 2 },
   hentoy: { cat: 7, n: '꼬꼬닭 장난감', m: 'hentoy', w: 26, d: 21, h: 22, c: 0xf2c84b, k: 2 },
   kidbed: { cat: 7, n: '아이 침대 (체크 이불)', m: 'kidbed', w: 100, d: 200, h: 78, c: 0xe3cba4, k: 2 }, dollhouse: { cat: 7, n: '인형집', m: 'dollhouse', w: 50, d: 30, h: 62, c: 0xf8f4ec, k: 2 }, lowshelf: { cat: 7, n: '낮은 그림책장', m: 'lowshelf', w: 90, d: 32, h: 60, c: 0xf8f4ec, k: 2 },
+  juterug: { cat: 1, n: '둥근 러그', m: 'rug', kit: 'juterug', w: 160, d: 160, h: 2, c: 0xe2d3ba, k: 2 },
   roundrug: { cat: 7, n: '둥근 러그 (물방울)', m: 'rug', kit: 'roundrug', w: 150, d: 150, h: 2, c: 0xf3ead9, k: 2 }, oakshelf: { cat: 3, n: '원목 책장 (책·화분)', m: 'oakshelf', w: 90, d: 30, h: 195, c: 0xb9854f, k: 2 },
   outdoor: { cat: 2, n: '에어컨 실외기', m: 'outdoor', w: 80, d: 34, h: 72, c: 0xe9e6de, k: 2 },
   // 붙박이: 도면에서 읽은 것을 옮기거나, 빠진 것을 새로 놓을 때 써요 (모양은 fxFurn)
@@ -2012,8 +2013,8 @@ function kitTex(n, rep) {   // 그림을 캔버스에 옮겨 써요: 오기 전�
 }
 // 천 질감: 밝기 그림과 요철(노멀) 그림 한 벌. size = 그림 한 장이 덮는 폭(m) — tools/models/tex.py가 만들어요
 const CLOTH = { linen: [.2, .9], loop: [.5, 1], knit: [.3, .9] };
-function checkTex() {   // 초록 깅엄 체크 (그림 한 장 = 20cm, 체크 4칸)
-  return KIT_TEX.check || (KIT_TEX.check = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#fbf8ee'; x.fillRect(0, 0, w, h); const q = w / 4; x.fillStyle = 'rgba(138,160,112,.5)'; for (let i = 0; i < 4; i += 2) { x.fillRect(i * q, 0, q, h); x.fillRect(0, i * q, w, q); } for (let i = 0; i < h; i += 2) { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, i, w, 1); x.fillRect(i, 0, 1, h); } }, [5, 5]));
+function checkTex(b) {   // 깅엄 체크 (그림 한 장 = 20cm, 체크 4칸): 초록, b면 베이지
+  const k = b ? 'checkb' : 'check'; return KIT_TEX[k] || (KIT_TEX[k] = canvasTex(256, 256, (x, w, h) => { x.fillStyle = '#fbf6ec'; x.fillRect(0, 0, w, h); const q = w / 8; x.fillStyle = b ? 'rgba(205,170,135,.42)' : 'rgba(118,132,96,.52)'; for (let i = 0; i < 8; i += 2) { x.fillRect(i * q, 0, q, h); x.fillRect(0, i * q, w, q); } for (let i = 0; i < h; i += 2) { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, i, w, 1); x.fillRect(i, 0, 1, h); } }, b ? [4, 4] : [3.4, 3.4]));
 }
 function clothTex(n, bump) {
   const key = n + (bump ? '-n' : ''); if (KIT_TEX[key]) return KIT_TEX[key];
@@ -2059,7 +2060,7 @@ function kitMat(role, tint, share) {
   const o = { vertexColors: true, roughness: .85, envMapIntensity: .35 };
   if (/wood$/.test(role) || role === 'Tfront') Object.assign(o, { map: kitTex('oak', 1), roughness: .56, envMapIntensity: .5 });
   else if (CLOTH_OF(role)) { const c = CLOTH_OF(role), k = CLOTH[c][1]; Object.assign(o, { map: clothTex(c), normalMap: clothTex(c, true), normalScale: new THREE.Vector2(k, k), roughness: .97, envMapIntensity: .22 }); }
-  else if (role === 'check') Object.assign(o, { map: checkTex(), normalMap: clothTex('linen', true), normalScale: new THREE.Vector2(.7, .7), roughness: .97, envMapIntensity: .22 });
+  else if (/^check/.test(role)) Object.assign(o, { map: checkTex(role === 'checkb'), normalMap: clothTex('linen', true), normalScale: new THREE.Vector2(.7, .7), roughness: .97, envMapIntensity: .22 });
   else if (role === 'glass') Object.assign(o, { vertexColors: false, color: 0xe9f3ef, roughness: .04, metalness: .1, envMapIntensity: 1.6, transparent: true, opacity: .3, depthWrite: false });
   else if (role === 'gloss' || role === 'Tgloss') Object.assign(o, { roughness: .28, envMapIntensity: .7 });
   else if (role === 'bowl') Object.assign(o, { roughness: .3, metalness: .55, envMapIntensity: 1.1, side: THREE.DoubleSide });
@@ -2067,7 +2068,7 @@ function kitMat(role, tint, share) {
   else if (/^leaf/.test(role)) Object.assign(o, { roughness: .62, side: THREE.DoubleSide });
   else if (role === 'glow') Object.assign(o, { emissive: 0xffefd0, emissiveIntensity: 1, toneMapped: false }   /* 색 보정을 거치면 회색으로 죽어서, 켜진 갓은 그대로 보여요 */);
   else if (role === 'screen') Object.assign(o, { map: TV_TEX, emissive: 0xffffff, emissiveMap: TV_TEX, emissiveIntensity: .55, roughness: .25 });
-  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.1); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (role === 'fab' || role === 'knit' || role === 'matte') m.color.multiplyScalar(role === 'matte' ? .86 : .97);   // 질감 때문에 어두워진 만큼 되돌려요
+  const m = new THREE.MeshStandardMaterial(o); if (CLOTH_OF(role)) m.userData.cloth = true; if (role === 'glow') { m.userData.glow = true; m.color.multiplyScalar(.1); } if (tint) m.color.copy(tint); if (/^T/.test(role) && o.map) m.color.multiplyScalar(1.12); if (role === 'matte') m.color.multiplyScalar(.86); else if (role === 'fab' || role === 'knit') m.color.setRGB(1.06, 1.03, 1.07);   // 질감 때문에 어두워진 만큼 되돌려요
   if (share) kitMats.set(key, m); return m;
 }
 // 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
@@ -2816,7 +2817,7 @@ function propsFor(f, all, no) {
   const t = FTYPES[f.type]; if (!KIT || !t || t.cat === 6 || (!propsOn && t.kind !== 'counter')) return [];
   const w = f.w / 100, d = f.d / 100, h = f.h / 100, L = -w / 2, R = w / 2, B = -d / 2, F = d / 2, m = t.m === 'fx' ? t.kind : t.m, pi = Math.PI, th = -f.ang * pi / 180, ct = Math.cos(th), sn = Math.sin(th), top = (f.lift || 0) + h;
   // 이 가구 위로 올라온 다른 가구 (의자는 식탁 밑으로 들어가니 빼요)
-  const over = all.filter(o => o !== f && !['chair', 'rug', 'art'].includes(FTYPES[o.type].m) && (o.lift || 0) + o.h / 100 > top + .02 && Math.hypot(o.x - f.x, o.y - f.y) < (Math.hypot(o.w, o.d) + Math.hypot(f.w, f.d)) * 5).map(o => {
+  const over = all.filter(o => o !== f && !['chair', 'rug', 'art', 'rattan', 'lounge'].includes(FTYPES[o.type].m) && (o.lift || 0) + o.h / 100 > top + .02 && Math.hypot(o.x - f.x, o.y - f.y) < (Math.hypot(o.w, o.d) + Math.hypot(f.w, f.d)) * 5).map(o => {
     let a = 9, b = 9, c = -9, e = -9; for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [px, py] = toPlan(o, i * o.w * 5, j * o.d * 5), dx = (px - f.x) / 1000, dy = (py - f.y) / 1000, x = dx * ct - dy * sn, y = dx * sn + dy * ct; a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); e = Math.max(e, y); } return [a, b, c, e]; });
   const busy = r => over.some(u => r[0] < u[2] && u[0] < r[2] && r[1] < u[3] && u[1] < r[3]), T = (oval, area) => propTop(area || [L + .012, B + .012, R - .012, F - .012], h, busy, oval);
   if (m === 'lsofa' && KIT.sBig) { const k = kitPick(t, w, d, h); return k ? [['sBig', R - .56 * w / k.d[0], .478 * h / k.d[2], F - .012, 0]] : []; }   // 카우치 끝에 비스듬히 흘러내리는 담요
@@ -4892,7 +4893,7 @@ const still = (() => {
   function sig() {
     let h = 17; const f = v => { h = (Math.imul(h, 31) + ((v * 8192) | 0)) | 0; }, c = camera.matrixWorld.elements, p = camera.projectionMatrix.elements; for (let i = 0; i < 16; i++) { f(c[i]); f(p[i]); }
     f(RL.rlGrade.value); f(sun.intensity); f(sun.position.x); f(hemi.intensity); f(renderer.toneMappingExposure); f(RL.rlMap.value ? RL.rlMap.value.id : 0); f(RL.rlObj.value ? RL.rlObj.value.id : 0); f(cv.width); f(cv.height);
-    const go = o => { if (!o.visible) return; const e = o.matrixWorld.elements; f(e[12]); f(e[13]); f(e[14]); f(e[0]); f(e[5]); f(e[8]); if (o.geometry) f(o.geometry.id); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(m => { f(m.id); if (m.opacity !== undefined) f(m.opacity); if (m.color) { f(m.color.r); f(m.color.g); f(m.color.b); } if (m.emissive) f(m.emissiveIntensity + m.emissive.r); if (m.map) f(m.map.id + m.map.version); }); const k = o.children; for (let i = 0; i < k.length; i++) go(k[i]); };
+    const go = o => { if (!o.visible) return; const e = o.matrixWorld.elements; f(e[12]); f(e[13]); f(e[14]); f(e[0]); f(e[5]); f(e[8]); if (o.geometry) f(o.geometry.id); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(m => { f(m.id); if (m.map) f(m.map.version); if (m.normalMap) f(m.normalMap.version); if (m.opacity !== undefined) f(m.opacity); if (m.color) { f(m.color.r); f(m.color.g); f(m.color.b); } if (m.emissive) f(m.emissiveIntensity + m.emissive.r); if (m.map) f(m.map.id + m.map.version); }); const k = o.children; for (let i = 0; i < k.length; i++) go(k[i]); };
     go(scene); return h;
   }
   // 한 장: i번째 햇빛 자리·하늘 방향·화면 어긋남으로 그려요

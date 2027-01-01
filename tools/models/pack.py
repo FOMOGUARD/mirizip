@@ -12,7 +12,7 @@ for f in sorted(glob.glob(src + '/*.npz')):
     z = np.load(f); name = os.path.basename(f)[:-4]; parts = []
     for r in [k[:-2] for k in z.files if k.endswith('.P')]:
         P, N, U, C, I = [z[r + '.' + k] for k in 'PNUCI']; P = P[:, [0, 2, 1]] * [1, 1, -1]; N = N[:, [0, 2, 1]] * [1, 1, -1]   # Blender(위=z) → 화면(위=y)
-        flat = not ('wood' in r or 'fab' in r or r in ('knit', 'check', 'Trug', 'Tfront', 'screen'))   # 무늬 없는 재질은 질감 좌표를 빼고, 같은 점을 합쳐 크기를 줄여요
+        flat = not ('wood' in r or 'fab' in r or r in ('knit', 'check', 'checkb', 'Trug', 'Tfront', 'screen'))   # 무늬 없는 재질은 질감 좌표를 빼고, 같은 점을 합쳐 크기를 줄여요
         if flat: k = np.round(np.concatenate([P * 2e4, N * 60, C * 128], 1)).astype('i8'); _, u, inv = np.unique(k, axis=0, return_index=True, return_inverse=True); P, N, C, I = P[u], N[u], C[u], inv.ravel()[I]
         s = float(np.abs(P).max()) or 1; tri = I.reshape(-1, 3); a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]; tri = tri[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10]
         N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-6)[:, None]; assert len(P) < 65536; nt += len(tri)

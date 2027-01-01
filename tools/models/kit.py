@@ -212,7 +212,7 @@ def drape(w, d, nx, ny, x, y, z, role, col, cols, frames=45, grow=.03, th=.012, 
     if keep < 1: dec(o, keep)
     return reg(o, role, col)
 # ---------- 침대 ----------
-def bed(w, d, h, single=False, duv=0xf7f2e9, thr=0xd8c7ab, cush=0x8b9a72):
+def bed(w, d, h, single=False, duv=0xf7f2e9, thr=0xd8c7ab, cush=0x98996f):
     y1 = d / 2; fw = w - .05   # 이불이 침대 틀 옆으로 살짝 내려와요
     box(w, .06, h - .06, 0, y1 - .03, .06, 'Twood', r=.024, seg=3); box(w - .08, .012, h - .5, 0, y1 - .064, .42, 'Twood', r=.005)
     for a in (-1, 1): box(.035, d - .06, .17, a * (fw / 2 - .0175), -.02, .12, 'Twood', r=.008); [box(.05, .05, .12, a * (fw / 2 - .06), b * (d / 2 - .09), 0, 'Twood', r=.008) for b in (-1, 1)]
@@ -903,7 +903,7 @@ def curve(P, n=6):   # 점들을 지나는 닫힌 곡선
         p0, p1, p2, p3 = V2[i - 1], V2[i], V2[(i + 1) % m], V2[(i + 2) % m]; Q += [(.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))[:2] for t in [k / n for k in range(n)]]
     return Q
 def m_rocker(w, d, h):   # 흔들목마: 판을 오려 만든 원목 목마
-    c, c2 = 0xc08a54, 0x9a683c; Y, Z = d / .7, h / .64
+    c, c2 = 0xc79d6e, 0xb58757; Y, Z = d / .7, h / .64
     for a in (-1, 1):
         x = a * (w / 2 - .03); N = 18; arc = lambda r0: [(-.33 * Y + .66 * Y * k / N, r0 + .085 * Z * (2 * k / N - 1) ** 2) for k in range(N + 1)]
         cut(arc(.0) + [(b, z) for b, z in reversed(arc(.042 * Z))], .026, x, 'Dwood', c2)
@@ -1306,16 +1306,17 @@ def flowerpillow(x, y, z, R, M, col=0xe6c9b2, mid=0xf7ead2):   # 꽃잎 다섯 �
 def m_kidbed(w, d, h):   # 아이 침대: 둥근 모서리 원목 틀, 초록 체크 이불, 베이지로 접은 윗단, 꽃 쿠션과 토끼 인형
     y1 = d / 2; T = Matrix.Translation; slab(w, .05, h - .02, 0, y1 - .025, .02, 'Twood', r=.014, cr=.02)
     o = prism(curve([(-w / 2, .1), (w / 2, .1), (w / 2, h - .1), (w / 2 - .06, h), (0, h + .0), (-w / 2 + .06, h), (-w / 2, h - .1)], 1), .012, 0, 0, 0, 'Twood'); PARTS.pop(); bpy.data.objects.remove(o)
+    slab(w - .16, .03, h * .42, 0, y1 - .055, .36, 'fab', 0x9fae82, r=.012, cr=.03)   # 초록 천을 댄 머리판
     slab(w, .045, .34, 0, -d / 2 + .0225, .02, 'Twood', r=.014, cr=.02)
     for a in (-1, 1): box(.032, d - .08, .2, a * (w / 2 - .016), 0, .1, 'Twood', r=.01, seg=3)
     mw, md = w - .07, d - .1; mt = box(mw, md, .22, 0, 0, .17, 'fab', 0xfdfaf3, r=.05, seg=4); side = box(w - .005, d - .012, .29, 0, 0, 0, 'x', r=.01); PARTS.pop()
     X = lambda o: [setattr(v, 'co', Vector((max(-w / 2 - .012, min(w / 2 + .012, v.co.x)), max(-d / 2 + .05, v.co.y), max(.14, v.co.z)))) for v in o.data.vertices]
     L = md * .68; g = drape(w + .3, L, 34, 40, 0, -md / 2 + L / 2 + .0, .45, 'check', 0xffffff, [mt, side], 50, .03, .022, .9); X(g)
     for v in g.data.vertices: q = v.co; k = max(0, min(1, (q.z - .36) / .05)); e = noise.noise(Vector((q.x * 2.2, q.y * 2.4, 3))); q.z += k * (.016 * (1 - abs(noise.noise(Vector((q.x * 2.6 + e, q.y * 3.1 + e, 5)))) * 2.2))
-    top = -md / 2 + L; f = drape(w + .26, .3, 32, 9, 0, top - .12, .52, 'check', 0xfff1de, [g, side], 40, .02, .024, .9); X(f); f.data['dn2'] = 1; bpy.data.objects.remove(side)
+    top = -md / 2 + L; f = drape(w + .26, .3, 32, 9, 0, top - .12, .52, 'checkb', 0xffffff, [g, side], 40, .02, .024, .9); X(f); f.data['dn2'] = 1; bpy.data.objects.remove(side)
     z = .39; py = y1 - .07
     cushion(w * .44, .42, -w * .22, py - .09, z + .19, 'fab', 0x93a577, rx=1.12, seed=1); cushion(w * .44, .42, w * .22, py - .1, z + .19, 'fab', 0xa9b88f, rx=1.1, seed=2); cushion(w * .5, .4, -w * .06, py - .24, z + .16, 'fab', 0xfbf3e4, rx=.9, rz=.08, stripe=0xefe3cd, seed=3)
-    flowerpillow(0, 0, 0, .17, T((w * .24, py - .34, z + .14)) @ Matrix.Rotation(-.15, 4, 'Z') @ Matrix.Rotation(.85, 4, 'X')); bunny(.1, -d * .07, .435, 1.15, True)
+    flowerpillow(0, 0, 0, .17, T((w * .24, py - .34, z + .14)) @ Matrix.Rotation(-.15, 4, 'Z') @ Matrix.Rotation(.85, 4, 'X')); bunny(.1, -d * .09, .435, 1.6, True)
 def m_dollhouse(w, d, h):   # 인형집 수납: 흰 벽과 박공 지붕, 방 네 칸
     t = .016; e = h * .68; W2 = w / 2
     for a in (-1, 1): box(t, d, e, a * (W2 - t / 2), 0, 0, 'Tgloss', r=.003); L = math.hypot(W2 + .02, h - e); ang = math.atan2(h - e, W2 + .02); o = box(L, d + .03, .02, 0, 0, -.01, 'Dwood', 0xcfa476, r=.004); o.data.transform(Matrix.Translation((a * (W2 + .02) / 2, 0, e + (h - e) / 2)) @ Matrix.Rotation(a * ang, 4, 'Y'))
@@ -1364,6 +1365,10 @@ def m_roundrug(w, d, h):   # 물방울무늬 둥근 러그: 가장자리에 짧�
     q = 0
     for m, rr in ((1, 0), (6, .34), (11, .68)):
         for k in range(m): a = 2 * math.pi * k / m + rr * 2; lathe([(.052, 0), (.05, .0035), (.004, .0045)], math.cos(a) * rr * r, math.sin(a) * rr * r * sy, .0165, 'Dfab', C[q % 4], 20); q += 1
+def m_juterug(w, d, h):   # 둥글게 엮은 황마 러그: 동심원으로 도톰한 줄
+    r = w / 2 - .01; sy = d / w; P = [(r, 0), (r + .008, .006)]; n = 17
+    for k in range(n): a, b = r * (1 - k / n), r * (1 - (k + 1) / n); P += [(a - .004, .012), ((a + b) / 2, .0175), (b + .004, .012)]
+    lathe(P + [(.002, .013)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy)
 def p_bigthrow():   # 소파 앉는 자리에 비스듬히 걸쳐 바닥 쪽으로 흘러내리는 굵은 뜨개 담요. 원점은 앉는 면 높이의 앞 모서리, 앞이 -y
     A = box(2.2, 1.2, .5, 0, .6, -.5, 'x', r=.07, seg=5); PARTS.pop(); z0 = .6; A.data.transform(Matrix.Translation((0, 0, z0))); w, L, nx, ny = .74, 1.5, 34, 64
     o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xf0e5d2); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
@@ -1390,7 +1395,7 @@ def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람
     c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
     cyl(R, .01, x0, y + .003, z0, 'y', 'matte', 0x3c3f42, 48); [ring(R * k / 6, .0032, x0, y - .008, z0, 'y', 'matte', 0xe4e1d8, 48, 4) for k in range(1, 7)]; [bar((x0, y - .008, z0), (x0 + math.cos(a) * R, y - .008, z0 + math.sin(a) * R), .003, 'matte', 0xe4e1d8, 4) for a in [math.pi * k / 6 for k in range(12)]]; cyl(R * .2, .012, x0, y - .01, z0, 'y', 'gloss', 0xdedbd2, 24)
     [bx(w * .15, .003, .006, w * .39, y, z0 - h * .3 + .028 * k, 'matte', 0x8a8c8c) for k in range(16)]; [bx(.003, d * .7, .006, a * (w / 2 + .0005), 0, z0 - h * .3 + .028 * k, 'matte', 0x9a9c9c) for k in range(16) for a in (-1,)]; tube([(w / 2, .05, .2), (w / 2 + .05, .05, .2), (w / 2 + .06, d / 2, .2)], .014, 'matte', 0xf0eee8, 8)
-KIT3X = {'outdoor': (.8, .34, .72, m_outdoor), 'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
+KIT3X = {'juterug': (1.5, 1.5, .018, m_juterug), 'outdoor': (.8, .34, .72, m_outdoor), 'kidbed': (1.0, 2.0, .78, m_kidbed), 'dollhouse': (.5, .3, .62, m_dollhouse), 'lowshelf': (.9, .32, .6, m_lowshelf), 'oakshelf': (.9, .3, 1.95, m_oakshelf), 'roundrug': (1.5, 1.5, .02, m_roundrug)}
 KIT3 = {'panelfridge': (.91, .93, 1.85, m_panelfridge), 'rolltv': (.62, .4, 1.08, m_rolltv), 'washtower': (.7, .83, 1.89, m_washtower), 'tallshelf': (.8, .28, 2.02, m_tallshelf), 'foldchange': (.74, .65, 1.3, m_foldchange), 'bumperbed': (1.4, 1.96, .5, m_bumperbed), 'edutable': (.5, .42, .45, m_edutable), 'hentoy': (.26, .21, .22, m_hentoy), 'mobile': (.54, .46, .85, m_mobile)}
 KIT3.update(KIT3X); KIT3.update({n: (0, 0, 0, (lambda f: lambda *a: f())(f)) for n, f in dict(sBig=p_bigthrow, bStack=p_stack, lCandle=p_candletray, tShower=p_shower, tSoap=p_bottles3, kCut=p_cutboard, kAmber=p_ambers, dGreen=p_appledish, bMobile=p_cribmobile, dTumbler=p_tumbler, bHen=lambda: hen(0, 0, 0, .9)).items()})
 KIT.update(KIT3)
@@ -1401,7 +1406,7 @@ def finish(name, w, d, h):
         me = o.data; me.calc_loop_triangles(); n = len(me.loop_triangles); lt = np.empty(n * 3, 'i'); me.loop_triangles.foreach_get('loops', lt); vi = np.empty(n * 3, 'i'); me.loop_triangles.foreach_get('vertices', vi)
         co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); nr = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get('vector', nr); nr = nr.reshape(-1, 3)
         uv = None
-        if me.uv_layers.active and role in ('knit', 'check'): uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)[lt]
+        if me.uv_layers.active and role in ('knit', 'check', 'checkb'): uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)[lt]
         kk = np.empty(len(me.vertices)); me.attributes['k'].data.foreach_get('value', kk) if 'k' in me.attributes else kk.fill(1)
         rec.append((co[vi], nr[lt], role, col, 'vg' if me.get('vg') else uv, kk[vi])); allv.append(co); allt.append(vi.reshape(-1, 3) + base); base += len(co)
     V = np.concatenate(allv); T = np.concatenate(allt); 
