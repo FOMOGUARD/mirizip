@@ -278,7 +278,7 @@ def chair(w, d, h):   # 둥글게 감싸는 나무 등받이 + 도톰한 방석
         tube([(a * (bx + .005), d / 2 - .025, 0), (a * bx, d / 2 - .07, sh), (a * (bx - .005), d / 2 - .066, h - .12), (a * (bx - .008), d / 2 - .068, h - .035)], .015, 'Twood', r2=.0175, seg=10, smooth=5)
         box(.018, d - .12, .045, a * (fx - .005), -.005, sh - .055, 'Twood', r=.004)
     box(w - .08, .018, .045, 0, -d / 2 + .047, sh - .055, 'Twood', r=.004); box(w - .08, .018, .045, 0, d / 2 - .07, sh - .055, 'Twood', r=.004)
-    slab(w - .03, d - .07, .02, 0, -.005, sh - .012, 'Twood', cr=.05, r=.006, cseg=4); plump(w - .045, d - .09, .062, Matrix.Translation((0, -.012, sh + .036)), 'fab', 0xece2d2, press=1.2, grow=.02, n=(13, 13, 3), r=.026, pipe=False, keep=.7)
+    slab(w - .03, d - .07, .02, 0, -.005, sh - .012, 'Twood', cr=.05, r=.006, cseg=4); plump(w - .045, d - .09, .062, Matrix.Translation((0, -.012, sh + .036)), 'fab', 0xc9b8a2, press=1.2, grow=.02, n=(13, 13, 3), r=.026, pipe=False, keep=.7)
     # 휘어진 등받이 판
     N = 16; vs = []; fs = []; hh = .13
     for i in range(N + 1):
@@ -367,7 +367,7 @@ def leaves(spots, L, W, cols, rnd, seg=4):
         for (p, az, el) in spots[n0::len(cols)]:
             M = Matrix.Translation(p) @ Matrix.Rotation(az, 4, 'Z') @ Matrix.Rotation(el, 4, 'X') @ Matrix.Rotation(rnd.uniform(-.4, .4), 4, 'Y'); s = rnd.uniform(.75, 1.15); v, f, k = leaf(M, L * s, W * s, rnd.uniform(.2, .6), col, seg); n = len(V); V += v; F += [tuple(i + n for i in q) for q in f]; K += k
         if V: newobj(V, F, 'leaf', col).data.attributes.new('k', 'FLOAT', 'POINT').data.foreach_set('value', K)
-GREEN = [0x5f8648, 0x7c9f55, 0x4b6f3c, 0x8fae62]
+GREEN = [0x55743a, 0x718c48, 0x435f31, 0x829b55]
 def pot(x, y, z, r, h, col):   # 둥글게 부푼 도자기 화분과 흙
     lathe([(r * .62, 0), (r * .72, .005), (r * .9, h * .25), (r, h * .6), (r * .97, h * .9), (r * .93, h), (r * .86, h), (r * .85, h * .9)], x, y, z, 'matte', col, 32); o = lathe([(r * .86, 0), (r * .5, h * .03), (.004, h * .04)], x, y, z + h * .88, 'matte', 0x5a4636, 20)
 def leafplant(x, y, z, h, n, L, W, pc, seed):
@@ -379,7 +379,7 @@ def ficus(w, d, h, seed=1):   # 잎이 큰 고무나무: 휘어진 줄기 여러
         tube(P, .0095, 'matte', 0x86704f, 6, .0045, 4); n = 9 - s // 2
         for k in range(n): t = .34 + .66 * k / (n - 1); p = P[0].lerp(P[1], t * 2) if t < .5 else P[1].lerp(P[2], t * 2 - 1); spots.append((p, k * 2.4 + s * 1.1, .15 + .55 * t ** 3 + rnd.uniform(-.25, .25)))
         spots.append((P[2], a - 1.57, 1.0))
-    leaves(spots, R * .46, R * .165, (0x5d8a45, 0x6f9a50, 0x4d7a3c, 0x86a95c), rnd, 6)
+    leaves(spots, R * .46, R * .165, (0x5b743f, 0x6c8449, 0x4a6035, 0x829857), rnd, 6)
 def florets(c, r, col, rnd, out, n=46, sq=.85):   # 수국 한 송이: 네 잎짜리 작은 꽃이 공처럼 모여요
     V, F, K = out.setdefault(col, ([], [], [])); off = rnd.random() * 6.28; m = len(V); N0, N1 = 10, 5
     for i in range(N1 + 1):   # 안쪽을 채우는 어두운 속
@@ -405,15 +405,17 @@ def hydrangea(x, y, z, h, vr, vh, n, spread, br, seed, cols=WHITES, glass=True, 
     leaves(sp, spread * .8, spread * .24, GREEN[:3], rnd, 4); bloomout(fl)
 def sprays(x, y, z, h, vr, vh, n, seed, glass=True, vc=0xf6f1e8, fc=(0xfffdf4, 0xf3f2dc), spread=.5):   # 잔꽃과 잎이 달린 가지를 풍성하게 꽂은 꽃병
     rnd = random.Random(seed); T = []; sp = []; fl = {}
-    for k in range(n): a = k * 2.4; R = h * spread * rnd.uniform(.35, 1) * .6; T.append(Vector((x + math.cos(a) * R, y + math.sin(a) * R, z + h * rnd.uniform(.78, 1) - R * .25)))
+    for k in range(n): a = k * 2.4; R = h * spread * .6 * math.sqrt((k + .3) / n) * rnd.uniform(.9, 1.06); T.append(Vector((x + math.cos(a) * R, y + math.sin(a) * R, z + h * rnd.uniform(.9, 1) - R * R / h * 1.3)))
     if glass: glassvase(x, y, z, vr, vh, T, rnd)
     else: lathe([(vr * .62, 0), (vr * .8, .006), (vr, vh * .36), (vr * .84, vh * .7), (vr * .42, vh * .9), (vr * .46, vh), (vr * .36, vh * .97)], x, y, z, 'gloss', vc, 28); [tube([(x, y, z + vh * .9), tuple(p)], .0024, 'leaf', 0x7f8f55, 4) for p in T]
     O = Vector((x, y, z + vh * .92))
     for k, p in enumerate(T):
         a = math.atan2(p.y - y, p.x - x)
-        for j in range(7): t = .3 + .7 * j / 6; q = O.lerp(p, t) + Vector((rnd.uniform(-.012, .012), rnd.uniform(-.012, .012), 0)); sp.append((q, a - 1.57 + (1.1 if j % 2 else -1.1) + rnd.uniform(-.3, .3), rnd.uniform(.1, .9)))
-        if k % 4 < 3:
-            for j in range(3): florets(p + Vector((rnd.uniform(-.03, .03), rnd.uniform(-.03, .03), rnd.uniform(-.02, .02))), h * rnd.uniform(.042, .062), fc[(k + j) % len(fc)], rnd, fl, 11)
+        for j in range(4): t = .22 + .58 * j / 3; q = O.lerp(p, t) + Vector((rnd.uniform(-.012, .012), rnd.uniform(-.012, .012), 0)); sp.append((q, a - 1.57 + (1.1 if j % 2 else -1.1) + rnd.uniform(-.3, .3), rnd.uniform(.1, .9)))
+        for j in range(2): florets(p + Vector((rnd.uniform(-.026, .026), rnd.uniform(-.026, .026), rnd.uniform(-.03, .01))), h * rnd.uniform(.046, .07), fc[(k + j) % len(fc)], rnd, fl, 11)
+        V, F, K = fl.setdefault(fc[0], ([], [], []))   # 사이사이 흩날리는 잔꽃
+        for j in range(9):
+            d = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-.2, 1))).normalized(); c = p + d * h * rnd.uniform(.07, .13); u = d.orthogonal().normalized() * h * .0125; v = d.cross(u); m = len(V); V += [c + u, c + v, c - u, c - v]; F.append((m, m + 1, m + 2, m + 3)); K += [1, .92, 1, .95]
     leaves(sp, h * .16, h * .042, GREEN, rnd, 3); bloomout(fl)
 def flowers(x, y, z, s=1, **k): hydrangea(x, y, z, .41 * s, .07 * s, .19 * s, 11, .165 * s, .072 * s, 2)
 # ---------- 크리스마스 트리 ----------
@@ -429,7 +431,7 @@ def xtree(w, d, h):
             V[c] += [b, mid + s * W, mid - s * W, mid + Vector((0, 0, W * .8)), mid - Vector((0, 0, W * .6)), tip]; F[c] += [(m, m + 3, m + 1), (m, m + 2, m + 3), (m, m + 1, m + 4), (m, m + 4, m + 2), (m + 5, m + 1, m + 3), (m + 5, m + 3, m + 2), (m + 5, m + 4, m + 1), (m + 5, m + 2, m + 4)]
             if i % 2 == 0 and k % 3 == 0 and t < .93: q = tip + Vector((0, 0, -.012)) - u * .01; ball(.017 * (1 - t * .3), q.x, q.y, q.z, 'gloss', (0xc9493a, 0xd9ab4a, 0xf3ead9)[(k // 3 + i // 2) % 3], 1)
             elif k % 2 == 1: q = tip + u * .002; ball(.0075, q.x, q.y, q.z, 'glow', 0xffdf9a, 1)
-    for c in range(3): newobj(V[c], F[c], 'leafm', (0x3f6b41, 0x4d7a4a, 0x335a38)[c], smooth=False)
+    for c in range(3): newobj(V[c], F[c], 'leafm', (0x4a6340, 0x587148, 0x335a38)[c], smooth=False)
     pts = []
     for k in range(10): a = math.pi / 2 + k * math.pi / 5; r = .05 if k % 2 == 0 else .021; pts.append((math.cos(a) * r, math.sin(a) * r))
     vs = [(p[0], 0, h - .05 + p[1]) for p in pts] + [(0, -.014, h - .05), (0, .014, h - .05)]; newobj(vs, [f for i in range(10) for f in ((i, (i + 1) % 10, 10), ((i + 1) % 10, i, 11))], 'metal', 0xe3b24a, smooth=False)
@@ -461,7 +463,7 @@ def fridge(w, d, h, kind):   # 매끈한 문 + 가는 은색 테 + 손을 넣는
     BD = .062; y0 = -d / 2; DK = 0x26282b; g = .0026; box(w, d - BD - .01, h - .034, 0, (BD + .01) / 2, .03, 'gloss', 0xd3d2ce, r=.006); bx(w - .01, .012, h - .05, 0, y0 + BD + .004, .036, 'matte', DK); bx(w - .06, d - .14, .03, 0, .02, .008, 'matte', DK); box(w - .012, d - BD - .03, .006, 0, (BD + .012) / 2, h - .006, 'gloss', 0xdfdedb, r=.002, seg=1)
     [cyl(.02, .014, a * (w / 2 - .07), y0 + .05, .007, col=DK, seg=14) for a in (-1, 1)]
     def door(x0, x1, z0, z1):   # 문: 은색 몸통 위에 색 입힌 앞판
-        ww, hh = x1 - x0 - 2 * g, z1 - z0 - 2 * g; x = (x0 + x1) / 2; box(ww, BD - .006, hh, x, y0 + BD / 2 + .003, z0 + g, 'metal', 0xc6c7c6, r=.004, seg=2); box(ww - .004, .012, hh - .004, x, y0 + .006, z0 + g + .002, 'Tgloss', r=.0045, seg=3)
+        ww, hh = x1 - x0 - 2 * g, z1 - z0 - 2 * g; x = (x0 + x1) / 2; box(ww, BD - .006, hh, x, y0 + BD / 2 + .003, z0 + g, 'metal', 0x9a9692, r=.004, seg=2); box(ww - .004, .012, hh - .004, x, y0 + .006, z0 + g + .002, 'Tgloss', r=.0045, seg=3)
     def groove(x, z0, z1, up=True): box(.02, .02, z1 - z0, x, y0 + .0085, z0, 'matte', DK, r=.006, seg=2); box(.005, .008, z1 - z0 - .01, x + (.0085 if x > 0 else -.0085), y0 + .003, z0 + .005, 'metal', 0xdadad8, r=.002, seg=1)
     def pocket(z, a=0, ww=None): bx((ww or w) - .012, .012, .022, a, y0 + .03, z, 'matte', DK); box((ww or w) - .012, .006, .004, a, y0 + .012, z + .019, 'metal', 0xdadad8, r=.0015, seg=1)
     if kind == 2:
@@ -510,7 +512,7 @@ def pump(x, y, z, r, h, col, label=0xf4ecdc, top=0x2f2d2a):
     lathe([(r * .46, 0), (r * .46, .016), (.005, .02), (.005, .045)], x, y, z + h, 'matte', top, 10); tube([(x, y + .008, z + h + .048), (x, y - .038, z + h + .046), (x, y - .043, z + h + .036)], .0055, 'matte', top, 6)
 def dish(x, y, z, r, col, h=.016): lathe([(r * .6, 0), (r * .66, .003), (r * .95, h * .85), (r, h), (r * .94, h), (r * .62, .006), (.004, .005)], x, y, z, 'gloss', col, 28)
 def stem(x, y, z, r, h, cr, col, role='gloss'): lathe([(r * .3, 0), (r * .32, .01), (r * .3, h), (r * .1, h + .01)], x, y, z, role, col, 10)
-def apple(x, y, z, r=.036, c=0xa4bd55): ball(r, x, y, z + r * .9, 'gloss', c, 2, (1, 1, .9)); tube([(x, y, z + r * 1.65), (x + .004, y, z + r * 2.05)], .002, 'matte', 0x6b5138, 4)
+def apple(x, y, z, r=.036, c=0xa4bd55): ball(r, x, y, z + r * .9, 'gloss', c, 3, (1, 1, .9)); tube([(x, y, z + r * 1.65), (x + .004, y, z + r * 2.05)], .002, 'matte', 0x6b5138, 4)
 def bouquet(x, y, z, h, vr, vh, n, vc, fc, seed, br=.04, spread=.15, green=True): hydrangea(x, y, z, h, vr, vh, max(6, n * 2 // 3), spread, br * 1.45, seed, fc, False, vc)
 def twigs(x, y, z, h, vr, vh, n, vc, lc, seed, L=.045, W=.013):   # 유칼립투스 가지
     rnd = random.Random(seed); lathe([(vr * .7, 0), (vr * .9, .008), (vr, vh * .4), (vr * .7, vh * .82), (vr * .34, vh * .95), (vr * .4, vh), (vr * .28, vh * .97)], x, y, z, 'matte', vc, 20); sp = []
@@ -709,7 +711,7 @@ def m_rattan(w, d, h):   # 둥근 팔걸이 의자: 휜 나무 테가 등과 팔
     for a in (-1, 1): f = top[0 if a > 0 else -1]; tube([(a * (rx * .86), -ry * .8, 0), (a * rx * .84, -ry * .68, sh), (f[0], f[1], f[2])], .0145, 'Dwood', c, 9, .0165, 4); tube([(a * rx * .66, ry * .98, 0), (a * rx * .6, ry * .72, sh), (a * rx * .62, ry * .8, .5)], .0165, 'Dwood', c, 9, .013, 4)
     tube(top, .0185, 'Dwood', c, 10, smooth=1); tube(low + [low[0]], .0125, 'Dwood', c, 8, smooth=1)
     for k in range(3, N - 2): bar(low[k], [top[k][0] * .995, top[k][1] * .995, top[k][2]], .0062, 'Dwood', 0xc99a66, 6)
-    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xf1e7d6, rx=1.16, stripe=0xe9ddc6, seed=5)
+    plump(w - .17, d - .16, .11, Matrix.Translation((0, -.02, sh + .06)), 'Tfab', press=1.5, grow=.014, n=(15, 15, 4), r=.045, seed=3); cushion(.43, .41, 0, .1, .58, 'fab', 0xe6d6bf, rx=1.16, stripe=0xcdb798, seed=5)
 def m_ottoman(w, d, h): leg4(w, d, .12, .08, .017, .012, 'Dwood', OAK, .01); soft(w, d, h - .1, 0, 0, .1, 'Tfab', c=.02, r=.07, n=(10, 10, 6)); ring(min(w, d) * .43, .006, 0, 0, h * .56, role='Tfab', n=28) if abs(w - d) < .02 else None
 def m_beanbag(w, d, h):
     N, M2 = 20, 12; vs, fs = [], []
@@ -906,7 +908,7 @@ def curve(P, n=6):   # 점들을 지나는 닫힌 곡선
         p0, p1, p2, p3 = V2[i - 1], V2[i], V2[(i + 1) % m], V2[(i + 2) % m]; Q += [(.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))[:2] for t in [k / n for k in range(n)]]
     return Q
 def m_rocker(w, d, h):   # 흔들목마: 판을 오려 만든 원목 목마
-    c, c2 = 0xc79d6e, 0xb58757; Y, Z = d / .7, h / .64
+    c, c2 = 0xb48754, 0x9f7243; Y, Z = d / .7, h / .64
     for a in (-1, 1):
         x = a * (w / 2 - .03); N = 18; arc = lambda r0: [(-.33 * Y + .66 * Y * k / N, r0 + .085 * Z * (2 * k / N - 1) ** 2) for k in range(N + 1)]
         cut(arc(.0) + [(b, z) for b, z in reversed(arc(.042 * Z))], .026, x, 'Dwood', c2)
@@ -1011,7 +1013,7 @@ def m_monstera(w, d, h):   # 몬스테라: 깊게 갈라진 큰 잎
                     for v in (-1, 0, 1): V.append(P(sg * (ln * u * ca - v * hw * sa), c + v * hw * ca)); K.append((.8 if v else 1.0) * (1.28 if u == 0 else .92 + .1 * u))
                 for i in range(3):
                     for j in (0, 1): g = (m + i * 3 + j, m + i * 3 + j + 1, m + i * 3 + j + 4, m + i * 3 + j + 3); F.append(g if sg > 0 else g[::-1])
-        m = len(V); V += [P(-.05, .78), P(0, 1.02), P(.05, .78), P(0, .7)]; K += [.9, .95, .9, 1.2]; F.append((m, m + 3, m + 2, m + 1)); out.setdefault((0x4f7a42, 0x648f4c, 0x426a3b)[s % 3], []).append((V, F, K))
+        m = len(V); V += [P(-.05, .78), P(0, 1.02), P(.05, .78), P(0, .7)]; K += [.9, .95, .9, 1.2]; F.append((m, m + 3, m + 2, m + 1)); out.setdefault((0x54703f, 0x648f4c, 0x465f36)[s % 3], []).append((V, F, K))
     merged(out)
 def m_areca(w, d, h):   # 아레카야자: 활처럼 휘는 긴 잎
     rnd = random.Random(8); R = min(w, d) / 2; ph = h * .25
@@ -1020,7 +1022,7 @@ def m_areca(w, d, h):   # 아레카야자: 활처럼 휘는 긴 잎
         a = s * 2.4 + .2; t = (s * 5 % 12) / 11; u = Vector((math.cos(a), math.sin(a), 0)); sd = Vector((-u.y, u.x, 0)); H = h * (.62 + .36 * t); L = R * (1.05 - .45 * t); b = u * .025 + Vector((0, 0, ph * .9)); c = u * L * .22 + Vector((0, 0, ph + (H - ph) * .78)); e = u * L * .95 + Vector((0, 0, H * (.8 + .1 * t))); B = [b.lerp(c, q).lerp(c.lerp(e, q), q) for q in [i / 9 for i in range(10)]]; tube(B, .005, 'leaf', 0xa3ad5c, 4, .0016)
         for k in range(14):
             q = .34 + .64 * k / 13; i = min(8, int(q * 9)); p = B[i].lerp(B[i + 1], q * 9 - i); tg = (B[i + 1] - B[i]).normalized(); l = R * (.52 * math.sin(math.pi * (.22 + .7 * (q - .34) / .64)) + .08)
-            for g in (-1, 1): dr = (sd * g * .8 + tg * .75 + Vector((0, 0, .16))).normalized(); out.setdefault((0x6f9a4a, 0x86ad58, 0x5a853f)[(k + s) % 3], []).append(strip([p, p + dr * l * .55 + Vector((0, 0, .004)), p + dr * l - Vector((0, 0, l * .3))], dr.cross(Vector((0, 0, 1))).normalized(), lambda v: (l * .035, l * .062, l * .008)[round(v * 2)], .72, 1.08))
+            for g in (-1, 1): dr = (sd * g * .8 + tg * .75 + Vector((0, 0, .16))).normalized(); out.setdefault((0x6f9a4a, 0x86ad58, 0x5c763e)[(k + s) % 3], []).append(strip([p, p + dr * l * .55 + Vector((0, 0, .004)), p + dr * l - Vector((0, 0, l * .3))], dr.cross(Vector((0, 0, 1))).normalized(), lambda v: (l * .035, l * .062, l * .008)[round(v * 2)], .72, 1.08))
     merged(out)
 def m_sanse(w, d, h):   # 산세베리아: 칼처럼 곧은 잎에 노란 테. 나무 받침에 올린 도자기 화분
     rnd = random.Random(3); R = min(w, d) / 2; z = h * .13; ph = h * .28; r = R * .74
@@ -1366,11 +1368,11 @@ def m_oakshelf(w, d, h, green=True):   # 원목 책장: 벽에 붙는 짙은 참
     else: rtub(.36, d * .78, .05, [(-.012, 0), (-.002, .012), (0, .2), (.006, .2), (-.012, .2), (-.02, .03)], 'fab', 0xd8c3a0, -iw * .45, 0); [o.data.transform(Matrix.Translation((0, 0, h))) for o, *_ in PARTS[-1:]]; pile(iw * .45, h, 3, .26); vase(iw * .45, h + .087, 0xe9e0d0, .8)
 def m_oakshelf2(w, d, h): m_oakshelf(w, d, h, False)
 def m_roundrug(w, d, h):   # 물방울무늬 둥근 러그: 가장자리에 짧은 술
-    sy = d / w; r = w / 2 - .02; lathe([(r, 0), (r + .004, .006), (r - .004, .016), (r * .5, .018), (.01, .018)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy); rnd = random.Random(4); C = (0xe9c9a8, 0xc9d3ab, 0xefd7cc, 0xf0dfae)
+    sy = d / w; r = w / 2 - .02; lathe([(r, 0), (r + .004, .006), (r - .004, .016), (r * .5, .018), (.01, .018)], 0, 0, 0, 'Trug', 0xffffff, 72, sy=sy); rnd = random.Random(4); C = (0xdcae7c, 0xaebb8c, 0xe2b9a6, 0xe3c684)
     for k in range(90): a = 2 * math.pi * k / 90; tube([(math.cos(a) * r, math.sin(a) * r * sy, .009), (math.cos(a) * (r + .02), math.sin(a) * (r + .02) * sy, .004)], .0045, 'Trug', 0xffffff, 4, .003)
     q = 0
     for m, rr in ((1, 0), (6, .34), (11, .68)):
-        for k in range(m): a = 2 * math.pi * k / m + rr * 2; lathe([(.052, 0), (.05, .0035), (.004, .0045)], math.cos(a) * rr * r, math.sin(a) * rr * r * sy, .0165, 'Dfab', C[q % 4], 20); q += 1
+        for k in range(m): a = 2 * math.pi * k / m + rr * 2; lathe([(.058, 0), (.056, .0035), (.004, .0045)], math.cos(a) * rr * r, math.sin(a) * rr * r * sy, .0165, 'Dfab', C[q % 4], 20); q += 1
 def m_juterug(w, d, h):   # 둥글게 엮은 황마 러그: 동심원으로 도톰한 줄
     r = w / 2 - .01; sy = d / w; P = [(r, 0), (r + .008, .006)]; n = 17
     for k in range(n): a, b = r * (1 - k / n), r * (1 - (k + 1) / n); P += [(a - .004, .012), ((a + b) / 2, .0175), (b + .004, .012)]
@@ -1396,9 +1398,9 @@ def p_bottles3(): [pump(x, 0, 0, .026, h, c) for x, h, c in ((-.075, .15, 0xf4f1
 def p_cutboard():   # 벽에 기대 세운 손잡이 도마
     sbox(.2, .016, .36, .1, -.006, 0, 'Dwood', 0xc39a68, rot=('X', -.1))   # 뒤에 선 네모 도마
     o = prism(curve([(-.11, .0), (.11, .0), (.12, .03), (.12, .24), (.085, .3), (.035, .325), (.03, .4), (.0, .425), (-.03, .4), (-.035, .325), (-.085, .3), (-.12, .24), (-.12, .03)], 4), .02, 0, 0, 0, 'Dwood', 0xa9713f, .004); T = Matrix.Translation((0, -.02, .0)) @ Matrix.Rotation(math.pi / 2 - .14, 4, 'X'); o.data.transform(T); o = cyl(.011, .004, 0, .385, .0215, role='matte', col=0x4a3626, seg=14); o.data.transform(T)
-def p_greens(): sprays(0, 0, 0, .46, .07, .19, 20, 5, True, 0xf7f3eb, (0xfdfbe6, 0xe9edb4, 0xd5de94), .72)   # 맑은 유리병에 꽂은 초록 가지와 잔꽃
+def p_greens(): sprays(0, 0, 0, .5, .075, .2, 21, 5, True, 0xf7f3eb, (0xfffdf4, 0xf7f3dc, 0xe6e6b4), .8)   # 맑은 유리병에 꽂은 초록 가지와 잔꽃
 def p_ambers(): bottle(-.055, .0, 0, .03, .165, 0x8a4f24, 0x2f2d2a, 0xefe2c8); bottle(.02, -.012, 0, .027, .2, 0xa9713f, 0xd9b98a, 0xf3ead6); lathe([(.026, 0), (.027, .004), (.027, .06), (.024, .07)], .082, .005, 0, 'gloss', 0xc98f52, 18); cyl(.025, .018, .082, .005, .078, role='Dwood', col=0xb98a5a, seg=18)
-def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x, y, z, .037, c) for x, y, z, c in ((-.07, .035, .016, 0xa9bf4e), (.01, .045, .016, 0x9db548), (.08, .025, .016, 0xb4c65c), (-.035, -.04, .016, 0x9db548), (.05, -.045, .016, 0xa9bf4e), (.005, .0, .068, 0xb4c65c))]
+def p_appledish(): slab(.3, .2, .018, 0, 0, 0, 'gloss', 0xf4eee2, cr=.03, r=.006, cseg=4, rseg=2); [apple(x, y, z, .037, c) for x, y, z, c in ((-.07, .035, .016, 0x94a83a), (.01, .045, .016, 0x879c33), (.08, .025, .016, 0xa2b446), (-.035, -.04, .016, 0x879c33), (.05, -.045, .016, 0x94a83a), (.005, .0, .068, 0xa2b446))]
 def m_outdoor(w, d, h):   # 에어컨 실외기: 둥근 날개 망과 옆 바람 구멍
     c = 0xffffff; box(w, d, h - .05, 0, 0, .05, 'Tgloss', c, r=.014, seg=3); [box(.05, d * .9, .05, a * w * .36, 0, 0, 'matte', 0x55575a, r=.006) for a in (-1, 1)]; y = -d / 2 - .002; R = min(w, h) * .37; x0 = -w * .1; z0 = .05 + (h - .05) / 2
     cyl(R, .01, x0, y + .003, z0, 'y', 'matte', 0x3c3f42, 48); [ring(R * k / 6, .0032, x0, y - .008, z0, 'y', 'matte', 0xe4e1d8, 48, 4) for k in range(1, 7)]; [bar((x0, y - .008, z0), (x0 + math.cos(a) * R, y - .008, z0 + math.sin(a) * R), .003, 'matte', 0xe4e1d8, 4) for a in [math.pi * k / 6 for k in range(12)]]; cyl(R * .2, .012, x0, y - .01, z0, 'y', 'gloss', 0xdedbd2, 24)
