@@ -46,7 +46,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/viewer.css?v=12">
+<link rel="stylesheet" href="css/viewer.css?v=13">
 </head>
 <body>
 <div class="app">
@@ -108,15 +108,6 @@
       <p class="wpmsg" id="wpMsg"></p>
       <div class="wpbtn"><button type="button" class="go" id="wpGo">적용</button><button type="button" id="wpX">닫기</button></div>
     </div>
-    <div class="ftool" id="fTool" hidden>
-      <div class="finfo" id="fInfo"></div>
-      <button type="button" id="fSpin" title="누르면 90° 돌리기, 끌면 자유롭게 돌리기" aria-label="돌리기"><span class="fic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span><span class="flab">돌리기</span> <span id="fAng">0°</span></button>
-      <button type="button" id="fFit" title="벽까지 채우기" aria-label="벽까지 채우기" hidden><span class="fic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16M21 4v16M7 12h10M9.5 9L6.5 12l3 3M14.5 9l3 3-3 3"/></svg></span><span class="flab">채우기</span></button>
-      <button type="button" id="fCopy" title="복사" aria-label="복사"><span class="fic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span class="flab">복사</span></button>
-      <button type="button" id="fPin" title="고정" aria-label="고정" aria-pressed="false"><span class="fic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/></svg></span><span class="flab" id="fPinLab">고정</span></button>
-      <button type="button" id="fTrash" title="지우기" aria-label="지우기"><span class="fic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></span><span class="flab">지우기</span></button>
-      <p class="fnote" id="fNote" role="status" hidden></p>
-    </div>
   </div>
 
   <aside class="sheet" id="sheet">
@@ -170,7 +161,7 @@
         <p id="fSelWarn" class="fwarn"></p>
         <div class="fbtns"><button class="go" id="fEdit" type="button">크기·색 바꾸기</button><button class="go" id="fRot" type="button">90° 돌리기</button><button class="go" id="fDup" type="button">복사</button><button class="go" id="fDel" type="button">지우기</button><button class="go" id="fLock" type="button" aria-pressed="false">📌 고정</button></div>
       </div>
-      <p class="ftip">가구를 <b>꾹 누르면</b> 골라지고, 그대로 끌면 옮겨져요. 가구 위에 뜨는 <b>⟳ 돌리기</b>로 돌리고, <b>손잡이</b>를 끌면 크기가 바뀌어요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
+      <p class="ftip">가구를 <b>꾹 누르면</b> 골라지고, 그대로 끌면 옮겨져요. 아래 카드의 <b>돌리기</b>로 돌리고, <b>치수</b>를 누르면 줄자로 크기를 바꿔요. 벽·붙박이·방문에 걸리면 빨갛게 알려줘요.</p>
       <div class="fhist"><button class="go" id="fUndo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>되돌리기</button><button class="go" id="fRedo" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>다시하기</button><span>Ctrl+Z로도 돼요</span></div>
       <ul class="flist" id="fList"></ul>
 
@@ -236,10 +227,10 @@
 <script src="js/check.js?v=4"></script>
 <script src="js/wall-edit.js?v=6"></script>
 <script src="js/decor.js?v=4"></script>
-<script src="js/resize.js?v=2"></script>
+<script src="js/resize.js?v=3"></script>
 <script src="js/logo.js?v=3"></script>
-<script src="js/furn-tray.js?v=1"></script>
-<script src="js/viewer.js?v=20270101-cozy1"></script>
+<script src="js/furn-tray.js?v=2"></script>
+<script src="js/viewer.js?v=20270101-size1"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

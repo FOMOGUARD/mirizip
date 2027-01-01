@@ -53,7 +53,7 @@ const near = (a, b, t = .02) => Math.abs(a - b) < t;
     ok(tag + '잡은 가구만 옮겨지고 시점은 그대로', mv[s[2]] > 80 && mv.filter(v => v > 1).length === 1 && near(c.az, cb.az, .03) && near(c.tx, cb.tx, .05) && c.en, JSON.stringify([mv, cb, c]));
     // 고정된 내 가구
     await E(([i, j]) => { __d.lock(i); __d.lock(j); }, [s[2], 0]); s = await E(i => __d.at(__d.furn()[i].type, true), s[2]); f0 = f1; if (s) { await E(() => __d.sel(-1)); await drag(s[0], s[1], 50, 20); f1 = await E(() => __d.furn()); ok(tag + '고정 가구는 바로 끌면 안 움직임', f1.every((f, i) => f.x === f0[i].x && f.y === f0[i].y)); }
-    await E(i => __d.sel(i), 0); ok(tag + '고정 가구에는 돌리기·지우기 버튼이 안 보임', await E(() => ['fSpin', 'fTrash'].every(i => getComputedStyle(document.getElementById(i)).display === 'none')));
+    await E(i => __d.sel(i), 0); ok(tag + '고정 가구에는 돌리기·지우기를 누를 수 없음', await E(() => ['.fb-spin', '.fb-del'].every(i => document.querySelector(i).disabled)));
     // 식탁·TV장은 짝과 같이
     for (const type of ['tv', 'table']) { await E(() => __d.doll(true)); await p.waitForTimeout(700); s = await E(t => __d.at(t, true), type); if (!s) { console.log('-    ' + tag + type + ' 화면에서 못 누름, 건너뜀'); continue; }
       f0 = await E(() => __d.furn()); const kids = f0.map((f, i) => f.on && f.on === f0[s[2]].key ? i : -1).filter(i => i >= 0); await drag(s[0], s[1], type === 'tv' ? 0 : -14, 14, 650); f1 = await E(() => __d.furn()); const dx = f1[s[2]].x - f0[s[2]].x, dy = f1[s[2]].y - f0[s[2]].y;
