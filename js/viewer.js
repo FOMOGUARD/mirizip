@@ -2095,7 +2095,7 @@ function kitAdd(g, k, sx, sy, sz, y, tint, share) {
 function kitFurn(g, f, t, w, d, h, col) {
   const k = kitPick(t, w, d, h); if (!k) return false;
   const oak = ['table', 'round', 'coffee', 'chair', 'desk'].includes(t.m) && !f.color ? new THREE.Color(0xc49c6c).convertSRGBToLinear() : col;
-  kitAdd(g, k, w / k.d[0], t.m === 'rug' ? (t.k ? Math.max(h, .018) / k.d[2] : Math.max(1, h / k.d[2])) : h / k.d[2], d / k.d[1], 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
+  kitAdd(g, k, w / k.d[0], t.m === 'rug' ? (t.k ? Math.max(h, .018) / k.d[2] : Math.max(1, h / k.d[2])) : h / k.d[2], d / k.d[1], 0, { main: col, wood: oak, rug: f.color || t.k ? col : new THREE.Color(0xeadbc5).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
   return true;
 }
 function buildFurn(f) {
