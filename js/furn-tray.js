@@ -158,7 +158,7 @@
 
     function text() {
       const f = sel(); if (!f) return; const bad = f.bad && f.bad.length, T = sub === 'color' ? f.name + ' 색' : sub === 'size' ? f.name + ' 크기' : f.name;
-      const a = Math.round(f.ang), s = f.lock ? '📌 고정돼 있어요' : bad ? '⚠ ' + C.badText(f.bad) : sub === 'color' ? '누르면 바로 바뀌어요' : '✓ 잘 들어가요', z = sub || !mob() ? (!sub && a % 90 ? `${a}° · ` : '') : `${f.w}×${f.d}cm` + (a % 90 ? ` · ${a}°` : '') + ' · ';
+      const a = Math.round(f.ang), s = f.lock ? '📌 고정돼 있어요' : bad ? '⚠ ' + C.badText(f.bad, f) : sub === 'color' ? '누르면 바로 바뀌어요' : '✓ 잘 들어가요', z = sub || !mob() ? (!sub && a % 90 ? `${a}° · ` : '') : `${f.w}×${f.d}cm` + (a % 90 ? ` · ${a}°` : '') + ' · ';
       if (nb.textContent !== T) nb.textContent = T; if (ns.textContent !== z + s) ns.textContent = z + s; ns.className = f.lock ? '' : bad ? 'bad' : sub === 'color' ? '' : 'ok';
     }
     // 고른 가구가 바뀌거나 고쳐질 때마다 불려요
