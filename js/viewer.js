@@ -3033,13 +3033,14 @@ function bakeIn(fr) {
 }
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.98, .86, .735), LEAF_COZY = new THREE.Color().setRGB(.77, .675, .595);
-const WALL_COZY = new THREE.Color().setRGB(.605, .552, .53), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
+[M.wall, SHELL.side].forEach(m => { m.shadowSide = THREE.DoubleSide; });   // 방구석 이음새로 햇빛이 실처럼 새지 않게
+const WALL_COZY = new THREE.Color().setRGB(.605, .552, .53), WALL_ROOM = new THREE.Color().setRGB(.86, .8, .76), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
 const cozy = () => MOOD === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
   lightG.visible = on; RL.rlGrade.value = on && cozy() ? (mini ? 1 : .5) : 0; RL.rlCove.value = on && cozy() ? (mini ? 1 : .6) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .26 : .45) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
-  M.wall.color.copy(cozy() ? WALL_COZY : WALL_WARM); SHELL.side.color.copy(M.wall.color); RL.rlTile.value.set(...(mini ? cozy() ? [1.1, 1, .89] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .76, .53] : [1, .66, .34])); M.leaf.color.copy(cozy() ? LEAF_COZY : LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
+  M.wall.color.copy(cozy() ? mini ? WALL_COZY : WALL_ROOM : WALL_WARM); SHELL.side.color.copy(M.wall.color); RL.rlTile.value.set(...(mini ? cozy() ? [1.1, 1, .89] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .76, .53] : [1, .66, .34])); M.leaf.color.copy(cozy() ? LEAF_COZY : LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H + .004; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
     if (cozy()) { RL.rlK.value.set(.22, 2.05, 1, MINI_H); sun.color.set(0xffcb98); sun.intensity = 4.4; sun2.intensity = 0; hemi.intensity = .48; renderer.toneMappingExposure = .91; } else renderer.toneMappingExposure = 1.02;
     [[M.cab, 0xe1d2c1], [M.cabDoor, 0xe8dac9], [M.woodDoor, 0xdccbb4], [M.gap, 0x6e6254]].forEach(([m, c]) => { if (cozy()) m.color.set(c).convertSRGBToLinear(); }); }   // 아늑한 집(mood): 해 질 무렵처럼 낮 빛을 낮추고 집 안 등이 방을 밝히게 해요

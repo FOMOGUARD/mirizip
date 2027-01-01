@@ -26,6 +26,8 @@ const [, , outDir, list] = process.argv, THREE_DIR = process.env.THREE_DIR, BASE
     if (s.mode) await p.evaluate(m => document.getElementById('m-' + m).click(), s.mode);
     if (s.pos) await p.evaluate(a => { const P = __v.P; [P.x, P.z, P.yaw, P.pitch] = a; }, s.pos);
     if (s.js) console.log(JSON.stringify(await p.evaluate(s.js)));
+    await p.waitForFunction(() => ['linen', 'loop', 'knit', 'loop-n', 'oak'].every(n => performance.getEntriesByType('resource').some(e => e.name.includes('models/' + n + '.') && e.responseEnd)), null, { timeout: 20000 }).catch(() => console.log('질감이 늦어요'));
+    await p.evaluate(() => __v.scene.traverse(o => { if (o.userData.swing) o.visible = false; }));   // 문 열림 표시는 그림에서 빼요
     await p.waitForTimeout(2500);
     const u = await p.evaluate(s => __v.shot(s), s);
     fs.writeFileSync(path.join(outDir, s.out + '.png'), Buffer.from(u.split(',')[1], 'base64'));
