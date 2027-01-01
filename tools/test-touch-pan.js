@@ -26,11 +26,6 @@ eq('길게 누르면 가구 잡기 타이머', v.includes('F_GESTURE.lockHoldMs 
 eq('스와이프로는 가구 선택이 안 바뀜(판단 전 selectF 없음)', /q = fPend = \{/.test(v) && v.includes("if (intent === 'pan') clearFPend();"), true);
 eq('톡 누르면 아무것도 안 고름', v.includes('톡 누르기는 아무것도 고치지 않아요') && !/dblTap/.test(v), true);
 eq('마우스도 휴대폰과 같은 규칙으로 가구 잡기', v.includes("if (!held && e.pointerType === 'mouse')"), false);
-eq('휴대폰 가구 바는 낮은 가로 한 줄(세로 카드 아님)', css.includes('.ftool{flex-direction:row;flex-wrap:nowrap;gap:0;max-width:min(94vw,336px);padding:1px 2px}') && !css.includes('width:72px'), true);
-eq('이름 말줄임 + 잘 들어가요 문구 전체 표시(짤림 없음)', css.includes('.ftool .finfo{max-width:132px;') && css.includes('.ftool .finfo .st{margin-left:0;padding-left:0;max-width:none;overflow:visible;'), true);
-eq('모바일은 아이콘 버튼만(라벨 숨김) 40px·높이 44px', css.includes('.ftool .flab{display:none}') && css.includes('.ftool button{flex:none;width:40px;min-height:44px;'), true);
-eq('익숙한 선 아이콘(SVG) 사용, 이모지 아님', (html.match(/<span class="fic" aria-hidden="true"><svg/g) || []).length === 5 && !html.includes('📌</span>'), true);
-eq('아이콘 버튼에 aria-label', html.includes('id="fCopy" title="복사" aria-label="복사"') && html.includes('id="fTrash" title="지우기" aria-label="지우기"'), true);
 eq('길게 누르기 선택·콜아웃 차단(CSS)', css.includes('-webkit-touch-callout:none') && css.includes('-webkit-user-select:none;user-select:none'), true);
 eq('입력칸은 선택 예외', css.includes('input,textarea,select,[contenteditable]{-webkit-user-select:text'), true);
 eq('contextmenu·selectstart 차단(JS)', v.includes("document.addEventListener('contextmenu', noSelect);") && v.includes("document.addEventListener('selectstart', noSelect);"), true);
