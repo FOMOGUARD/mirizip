@@ -4522,7 +4522,7 @@ orbit.addEventListener('start', () => { wallUI.hidePop(); decorUI.hidePop(); });
 let fresh = null, peekK = MINI_H;
 function peekWalls() {
   if (fresh && fresh !== selF && !(fDrag && fDrag.f === fresh)) fresh = null; const mini = doll && mode === 'ov'; if (!mini) { peekK = MINI_H; return; }
-  const to = fresh && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
+  const to = (fresh || (selF && MOB.matches)) && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
   peekK = Math.abs(to - peekK) < .02 ? to : peekK + (to - peekK) * .3; [wallG, tallG, upper, hung, doorG].forEach(g => { g.scale.y = peekK; });
 }
 const newData = type => { const t = FTYPES[type]; return { type, name: shortName(t), w: t.w, d: t.d, h: t.h, color: null }; };
