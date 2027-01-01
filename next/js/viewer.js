@@ -751,7 +751,8 @@ function miniWindow(r, sill, big) {
   bar(0, L, c - 62, c + 62, sill, sill + .022, SHELL.rail); [-34, 26].forEach(d => bar(0, L, c + d, c + d + 9, sill + .022, sill + .034, SHELL.post, false));   // 아래 레일 두 줄
   bar(0, L, c - k / 2 - 3, c + k / 2 + 3, top - .03, top, SHELL.rail);
   const n = Math.max(2, Math.round(L / (big ? 1250 : 700)));
-  for (let i = 0; i <= n; i++) { const x = i === 0 ? P / 2 : i === n ? L - P / 2 : L * i / n; bar(x - P / 2, x + P / 2, c - k / 2, c + k / 2, sill + .022, top - .012, SHELL.post); bar(x - P / 2 - 2, x + P / 2 + 2, c - k / 2 - 2, c + k / 2 + 2, top - .012, top + .006, SHELL.rail, false); }
+  for (let i = 0; i <= n; i++) { const x = i === 0 ? P / 2 : i === n ? L - P / 2 : L * i / n; bar(x - P / 2, x + P / 2, c - k / 2, c + k / 2, sill + .022, top - .012, SHELL.post); bar(x - P / 2 - 3, x + P / 2 + 3, c - k / 2 - 4, c + k / 2 + 4, top - .012, top + .012, SHELL.cap, false); }   // 기둥마다 흰 마개
+  bar(0, L, c - 5, c + 9, top - .002, top + .004, SHELL.edge, false);   // 창틀 윗면에 하늘이 비친 밝은 줄
   const g = bar(P, L - P, c - 4, c + 4, sill + .03, top - .03, SHELL.glass, false); if (g) g.renderOrder = 3;
 }
 // ---------- 커튼 (js/decor.js) ----------
@@ -3278,7 +3279,7 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=9'), get('models/kit3.bin?v=10').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=10'), get('models/kit3.bin?v=10').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
   get('models/kit.bin?v=11').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
