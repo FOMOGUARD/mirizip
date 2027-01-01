@@ -2082,7 +2082,7 @@ function kitMat(role, tint, share) {
 }
 // 종류와 크기에 맞는 모델 이름. 원래 크기와 비율이 너무 다르면(늘어나 이상해 보이면) 쓰지 않아요
 function kitPick(t, w, d, h) {
-  if (t.cat === 6 || t.m === 'art' || t.v) return null;   // 액자는 크기에 맞춰 그때그때 만들어요. 직접 만들기 모양은 단순한 그대로
+  if (t.m === 'art' || t.v) return null;   // 액자는 크기에 맞춰 그때그때 만들어요. 직접 만들기도 비율이 맞으면 같은 모델을 써요
   if (t.k) return KIT && KIT[t === FTYPES.playmat ? 'playmat' : t.kit || t.m] || null;   // 새 모델은 비율이 달라도 그대로 늘려 써요
   const m = t.m, n = m === 'bed' ? (w >= 1.3 ? 'bed' : 'bedS') : m === 'sofa' ? (w < 1.25 ? 'sofa1' : w < 1.85 ? 'sofa2' : 'sofa3') : m === 'drawer' ? (h <= .65 && w >= 1 ? 'tv' : w < .65 ? 'night' : 'drawer')
     : m === 'wardrobe' ? (h > 1.4 ? 'wardrobe' : 'cabinet') : m === 'lamp' ? (h < .8 ? 'lampT' : 'lampF') : m === 'fridge' ? 'fridge2' : m;
@@ -2104,7 +2104,7 @@ function buildFurn(f) {
   const g = new THREE.Group(), w = f.w / 100, d = f.d / 100, h = f.h / 100, t = FTYPES[f.type] || FTYPES.box, col = (f.color ? new THREE.Color(f.color) : new THREE.Color(defCol(t))).convertSRGBToLinear();   // 고른 색(화면 색) 그대로 보이게
   const fabModel = ['bed','lowbed','bunk','crib','sofa','lsofa','recliner','petbed'].includes(t.m);   // 천 질감은 패브릭 가구에만
   const main = new THREE.MeshStandardMaterial(fabModel ? { color: col, roughness: .92, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .5, envMapIntensity: .25 } : { color: col, roughness: .55, envMapIntensity: .5 }), dark = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: .7 }), soft = new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: .95, map: FAB_TEX, bumpMap: FAB_TEX, bumpScale: .7, envMapIntensity: .25 }), metal = M.handle.clone();
-  const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .48, map: WOOD_TEX, bumpMap: WOOD_TEX, bumpScale: .5, envMapIntensity: .5 }); // 원목은 분류색(초록 등)이 아니라 나무색으로
+  const woodM = new THREE.MeshStandardMaterial({ color: f.color ? col : new THREE.Color(0xa97c50).convertSRGBToLinear(), roughness: .55, map: kitTex('oak', 1), envMapIntensity: .45 }); // 원목은 분류색(초록 등)이 아니라 나무색으로
   const appl = new THREE.MeshPhysicalMaterial({ color: col, roughness: .24, metalness: .08, clearcoat: .5, clearcoatRoughness: .35, envMapIntensity: .85 });   // 가전: 질감 없이 매끈하게
   const accent = new THREE.MeshStandardMaterial({ color: 0xc47b58, roughness: .9, map: FAB_TEX });
   const accent2 = new THREE.MeshStandardMaterial({ color: 0x8a9a7b, roughness: .9, map: FAB_TEX });
@@ -2281,7 +2281,7 @@ function buildFurn(f) {
           fmesh(g, dw - .03, dh / 2 - .018, .014, w / 2 - dw / 2 - .03, fy, d / 2 - .055, shade(woodM, .07));
           handleH(w / 2 - dw / 2 - .03, fy + dh / 8, Math.min(.13, dw * .4)); }
         fcyl(g, .032, .032, .006, -w / 2 + .14, h - .003, -d / 2 + .13, dark, 20); }      // 케이블 홀
-      if (t.m === 'table' && w >= .9) { fmesh(g, w * .72, .006, Math.min(.34, d * .42), 0, h + .003, 0, accent); // 러너
+      if (t.m === 'table' && t.cat !== 6 && w >= .9) { fmesh(g, w * .72, .006, Math.min(.34, d * .42), 0, h + .003, 0, accent); // 러너
         fcyl(g, .045, .065, .15, 0, h + .08, 0, accent2, 16);
         [-1, 1].forEach(k => fcyl(g, .11, .11, .008, k * w * .28, h + .007, d * .22, soft, 24)); } // 접시 자리
       break; }
@@ -3127,7 +3127,8 @@ function dollStage(full) {
   const at1 = (type, k, opt, x, y, ang, o) => { const f = mk(type, opt, x, y, ang); return fits(f, k, o) ? add(f) : null; };
   const run = (x, y, dx, dy, k, max) => { let n = 0; while (n < max && at(x + dx * n, y + dy * n) === k) n += 50; return n; };
   const sides = f => { let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(f.x + a * (f.w * 5 + 150), f.y + b * (f.d * 5 + 150)) === -1) n++; return n; };   // 구석일수록 커요
-  const pre = full && Array.isArray(house.stage) ? house.stage : null;   // 집 파일에 손으로 짠 예시 배치(stage)가 있으면 그대로 써요
+  const now = new Date(), xmas = now.getMonth() === 11 || now.getMonth() === 10 && now.getDate() >= 25 || !now.getMonth() && now.getDate() === 1, TREE = xmas ? ['xtree', 65, 125, 55, 110] : ['plant', 55, 130, 50, 120];   // 크리스마스 트리는 11/25~1/1에만, 그 밖에는 잎이 큰 화분
+  const pre = full && Array.isArray(house.stage) ? house.stage.map(f => f.type === 'xtree' && !xmas ? { ...f, type: 'plant', w: 50, d: 50, h: 120 } : f) : null;   // 집 파일에 손으로 짠 예시 배치(stage)가 있으면 그대로 써요
   const find = (re, always) => pre && !always ? -1 : rooms.findIndex(r => re.test(r.name));
   const L = find(/거실/), K = find(/주방|식당/), B1 = Math.max(find(/침실\s*1|안방/), -1), B2 = find(/침실\s*2/), B3 = find(/침실\s*3/), A = find(/알파|서재/), E = find(/현관$/, true), ST = find(/현관\s*창고|창고/, true);
   const plant = (k, s, type = 'plant', h = 105) => onWall(type, k, { w: 42 * s, d: 42 * s, h: h * s }, {}, (f, w) => sides(f) * 10 + (w ? 4 : 0));   // 방마다 다른 나무를 놓아요
@@ -3157,8 +3158,8 @@ function dollStage(full) {
       lounge = () => { const u = [v[1], v[0]]; let ch = null; for (const go of [1050, 1300, 800, 1550]) for (const s of [1, -1]) for (const far of [1450, 1650, 1300, 1200, 1120]) { if (ch) break; const ang = +Object.keys(FRONT).find(a => FRONT[a][0] === -s * u[0] && FRONT[a][1] === -s * u[1]), x = sofa.x + v[0] * go + u[0] * s * far, y = sofa.y + v[1] * go + u[1] * s * far, f = mk('lounge', { color: '#e6d9c2' }, x, y, ang); if (fits(f, L, {}) && walkable(f)) ch = add(f);
         if (ch) for (const q of [-1, 1]) { const t = mk('side', { w: 42, d: 42, h: 48, color: '#b98f62' }, x + v[0] * q * 640, y + v[1] * q * 640, 0); if (fits(t, L, {}) && walkable(t)) { add(t); break; } } } };
       // 작은 크리스마스 트리: 소파·TV 가까운 구석. 창 바로 앞이나 앞쪽 벽에 가려 안 보이는 자리는 피해요
-      tree = () => onWall('xtree', L, { w: 65, d: 65, h: 125 }, {}, (f, w) => sides(f) * 8 - Math.hypot(f.x - rx, f.y - ry) / 250 - (winAt(f.x, f.y, 700) ? 25 : 0) - (run(f.x, f.y, 0, 1, L, 1200) < 1000 ? 14 : 0))
-        || near('xtree', L, { w: 55, d: 55, h: 110 }, rx, ry, 0, 4000);
+      tree = () => onWall(TREE[0], L, { w: TREE[1], d: TREE[1], h: TREE[2] }, {}, (f, w) => sides(f) * 8 - Math.hypot(f.x - rx, f.y - ry) / 250 - (winAt(f.x, f.y, 700) ? 25 : 0) - (run(f.x, f.y, 0, 1, L, 1200) < 1000 ? 14 : 0))
+        || near(TREE[0], L, { w: TREE[3], d: TREE[3], h: TREE[4] }, rx, ry, 0, 4000);
       onWall('lamp', L, { w: 36, d: 36, h: 150 }, {}, f => sides(f) * 4 - Math.hypot(f.x - sofa.x, f.y - sofa.y) / 100);
     }
     plant(L, 1.15, 'olive', 120); onWall('purifier', L, { w: 34, d: 34, h: 68 }, {}, (f, w) => (w ? -20 : 0) + sides(f) * 5);
@@ -3203,6 +3204,8 @@ function dollStage(full) {
   // 드레스룸 옷걸이, 발코니 라탄 의자와 화단
   if (!pre) rooms.forEach((rm, k) => { const c = rm.posMm;
     if (/드레스/.test(rm.name)) { for (const w of [150, 120, 90]) if (onWall('hanger', k, { w, d: 45, h: 170 }, { tight: true }, (f, q) => (q ? -10 : 0) + sides(f) * 3)) break; onWall('laundry', k, { w: 38, d: 32, h: 48 }, {}, f => sides(f)); }
+    if (/세탁|다용도/.test(rm.name)) { for (const [w, d] of [[70, 80], [62, 64]]) if (onWall('washtower', k, { w, d }, { gap: 300 }, f => sides(f) * 8) || onWall('washtower', k, { w, d }, { tight: true }, f => sides(f) * 8)) break; onWall('laundry', k, { w: 38, d: 32, h: 48 }, {}, f => sides(f)); }   // 세탁실에는 세탁건조 타워와 빨래 바구니
+    if (/실외기/.test(rm.name)) onWall('outdoor', k, {}, { tight: true }, f => sides(f) * 4);
     if (/발코니|베란다|테라스/.test(rm.name)) { for (const [w, d] of [[110, 26], [80, 24], [55, 22]]) if (onWall('planter', k, { w, d, h: 46 }, {}, (f, q) => (q ? 8 : 0) + sides(f) * 3)) break; for (const ang of [0, 90, 270, 180]) if (near('rattan', k, { w: 58, d: 56, h: 74 }, c[0], c[1], ang, 1800, { tight: true })) break; near('side', k, { w: 34, d: 34, h: 44, color: '#b98f62' }, c[0], c[1], 0, 1800); } });
   if (A >= 0) { const d = onWall('desk', A, { w: 110, d: 58, h: 73, color: '#c9a77c' }, { gap: 700 }, (f, w) => (w ? -10 : 0) + sides(f) * 4);
     if (d) { const v = FRONT[d.ang]; !cozy() && at1('office', A, { w: 55, d: 55, h: 95, color: '#8a8d92' }, d.x + v[0] * 590, d.y + v[1] * 590, (d.ang + 180) % 360, { tight: true })
@@ -3275,10 +3278,10 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=7'), get('models/kit3.bin?v=8').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=8'), get('models/kit3.bin?v=9').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
-  get('models/kit.bin?v=9').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+  get('models/kit.bin?v=10').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
       more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }

@@ -1380,13 +1380,13 @@ def m_juterug(w, d, h):   # 둥글게 엮은 황마 러그: 동심원으로 도�
     lathe(P + [(.002, .013)], 0, 0, 0, 'Trug', 0xffffff, 52, sy=sy)
 def p_bigthrow():   # 소파 앉는 자리에 비스듬히 걸쳐 바닥 쪽으로 흘러내리는 굵은 뜨개 담요. 원점은 앉는 면 높이의 앞 모서리, 앞이 -y
     A = box(2.2, 1.2, .5, 0, .6, -.5, 'x', r=.07, seg=5); PARTS.pop(); z0 = .6; A.data.transform(Matrix.Translation((0, 0, z0))); w, L, nx, ny = .74, 1.5, 30, 58
-    o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xf0e5d2); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
+    o = grid(w, L, nx, ny, 0, 0, 0, 'knit', 0xe9dac3); PARTS.pop(); uv = o.data.uv_layers.new(name='uv')
     for l in o.data.loops: v = o.data.vertices[l.vertex_index].co; uv.data[l.index].uv = (v.x, v.y)
-    for v in o.data.vertices: x, y = v.co.x, v.co.y; f = x / w; v.co = Vector((x * .66, y, .018 * math.sin(f * 17 + 1.2 * math.sin(y * 3)) + .01 * math.sin(f * 31 + y * 5)))   # 세로로 주름을 모아 둔 채 떨어뜨려요
+    for v in o.data.vertices: x, y = v.co.x, v.co.y; f = x / w; v.co = Vector((x * .58, y, .03 * math.sin(f * 21 + 1.3 * math.sin(y * 2.6)) + .012 * math.sin(f * 37 + y * 5)))   # 세로로 주름을 모아 둔 채 떨어뜨려요
     o.data.transform(Matrix.Translation((.05, .36, z0 + .06)) @ Matrix.Rotation(.42, 4, 'Z')); fl = box(6, 6, .02, 0, 0, -.02, 'x'); PARTS.pop(); vg = o.vertex_groups.new(name='p'); vg.add(list(range(ny * (nx + 1) - 5 * (nx + 1), (ny + 1) * (nx + 1))), 1, 'REPLACE'); sim(o, 60, (.5, 14, 5), .4, None, .0, 1, 'p', [A, fl], .01, 60); V = o.data.vertices; n = nx + 1
     for row, nxt in ((0, 1), (ny, ny - 1)):
-        for i in range(0, n, 1): a = V[row * n + i].co; b = V[nxt * n + i].co; t = (a - b).normalized() * .07; e = a + t; e.z -= .012 if row == 0 else 0; e.z = max(.012, e.z); tube([tuple(a), tuple(e)], .0058, 'knit', 0xf0e5d2, 5, .004)
-    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .016; s.offset = 1; apply(o); o.data.shade_smooth(); reg(o, 'knit', 0xf0e5d2); [bpy.data.objects.remove(q) for q in (A, fl)]; [q.data.transform(Matrix.Translation((0, 0, -z0))) for q, *_ in PARTS]
+        for i in range(0, n, 1): a = V[row * n + i].co; b = V[nxt * n + i].co; t = (a - b).normalized() * .07; e = a + t; e.z -= .012 if row == 0 else 0; e.z = max(.012, e.z); tube([tuple(a), tuple(e)], .0058, 'knit', 0xe9dac3, 5, .004)
+    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = .016; s.offset = 1; apply(o); o.data.shade_smooth(); reg(o, 'knit', 0xe9dac3); [bpy.data.objects.remove(q) for q in (A, fl)]; [q.data.transform(Matrix.Translation((0, 0, -z0))) for q, *_ in PARTS]
 def p_stack():   # 흰 책 두 권과 작은 화분
     sbox(.25, .18, .028, 0, 0, 0, 'matte', 0xf4efe5, rot=('Z', .06)); sbox(.243, .172, .02, .004, -.003, .004, 'paper', 0xfaf7f0, rot=('Z', .06)); sbox(.225, .165, .026, .004, .002, .0285, 'matte', 0xe9dfce, rot=('Z', -.05)); lathe([(.03, 0), (.046, .012), (.052, .034), (.045, .056), (.034, .066), (.03, .062)], .01, .005, .055, 'gloss', 0xfaf6ee, 24); rnd = random.Random(2); leaves([(Vector((.01, .005, .112)), k * 2.4, rnd.uniform(.2, 1)) for k in range(9)], .042, .024, GREEN, rnd, 3)
 def p_candletray():   # 짙은 올리브색 접시 위 흰 초
