@@ -1118,6 +1118,7 @@ const lblMin = () => doll && mode === 'ov' ? (MOB.matches ? 13 : 15) : MOB.match
 const lv = new THREE.Vector3();
 function useLabel(sp, v) { if (sp.material.map !== v.map) { sp.material.map = v.map; sp.material.needsUpdate = true; } sp.userData.cur = v; }
 function sizeLabels() {
+  if (sizing) { labels.children.forEach(sp => { sp.visible = false; }); labels.userData.rects = []; return; }   // 크기를 바꾸는 동안에는 치수만 보이게
   if (mode !== 'ov' || !labels.visible) return;
   const W = view.clientWidth, Hh = view.clientHeight, f = camera.projectionMatrix.elements[5] * Hh / 2, placed = [], lmin = lblMin();
   const list = labels.children.map(sp => {
@@ -1445,7 +1446,7 @@ function viewShift() {
     // 가로 화면: 오른쪽 서랍이 덮으면 왼쪽으로, 왼쪽 고치기 카드가 덮으면 오른쪽으로 옮겨 그려요. PC는 고치는 곳이 카드 밑에 숨을 때만 옮겨요
     const card = [...view.querySelectorAll('.chkcard')].find(c => !c.hidden), cut = LAND.matches && sheet.classList.contains('open') ? sheet.offsetWidth - $('sTabs').offsetWidth : 0;
     const dx = Math.round(cut ? cut / 2 : card ? (cardRoom || (LAND.matches && !cardDx) ? -(card.offsetLeft + card.offsetWidth) / 2 : cardDx) : 0);
-    const up = fTray && LAND.matches && !dx ? Math.round(fTray.panel() / 2) : 0;   // 가로 화면에서 색·크기를 고르는 동안
+    const up = fTray && !dx ? Math.round(Math.max(fTray.panel() / 2 - 24, cardUp)) : 0;   // 가로 화면과 PC에서 색·크기를 고르는 동안
     if (dx || up) camera.setViewOffset(w, h, dx, up, w, h); else camera.clearViewOffset(); return;
   }
   if (fTray && !cardH && mode === 'ov' && fTray.low() && trayShift(w, h)) return;
@@ -1742,7 +1743,7 @@ const furnG = new THREE.Group(); scene.add(furnG);
 let FKEY = 'mirijip-furn:' + KEY, CLKEY = 'mirijip-cleared:' + KEY, FOKEY = 'mirijip-furnok:' + KEY;
 const cleared = () => { try { return (JSON.parse(localStorage.getItem(CLKEY) || '[]') || []).filter(d => d && FTYPES[d.type] && d.w > 0); } catch (e) { return []; } };
 if (shared && localStorage.getItem(FKEY) == null) try { localStorage.setItem(FKEY, JSON.stringify(shared.f || [])); } catch (e) { }
-let selF = null, fid = 1, dupFrom = null;   // dupFrom: 방금 복사한 원본(도구 상자가 둘 다 가리지 않게)
+let selF = null, fid = 1;
 function fmesh(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, .005), Math.max(h, .005), Math.max(d, .005)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 function fcyl(g, r0, r1, h, x, y, z, mat, seg = 28) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
 // 둥근 쿠션: 모서리만 둥근 상자(라운드 박스)예요. 타원체는 동그랗게 보여 쿠션답지 않았어요.
@@ -2298,14 +2299,6 @@ function snapF(f, pushOnly = false) {
 const RED = new THREE.Color(0xd92d20), OKC = 0x16a34a;   // 걸림 = 빨강, 잘 들어감 = 초록
 // 벽·문에 걸린 경우는 같은 말로 알려줘요
 const badText = bad => bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요' : bad[0];
-// 고른 가구 위 도구 상자 맨 윗줄에 이름·크기와 걸림 여부를 보여줘요 (잘 들어가면 초록, 걸리면 빨강)
-function selLabel() {
-  const el = $('fInfo'), f = selF; if (!el || !f) return;
-  const bad = f.bad && f.bad.length;
-  el.textContent = ''; const b = document.createElement('b'), sz = document.createElement('span'), st = document.createElement('span');
-  b.textContent = f.name; b.title = f.name; sz.className = 'sz'; sz.textContent = ` ${f.w}×${f.d}×${f.h}cm`; st.className = 'st'; st.textContent = bad ? '⚠ ' + badText(f.bad) : '✓ 잘 들어가요'; st.title = st.textContent;
-  el.append(b, sz, st); el.className = 'finfo ' + (bad ? 'bad' : 'ok');
-}
 function paintF(f) {
   const bad = conflicts(f); f.bad = bad; if (isFx(f)) f.g.userData.atWall = fxAtWall(f);
   f.g.traverse(o => { if (o.userData.deco) return; if (o.userData.ring) { o.visible = o.parent === (selF && selF.g) || bad.length > 0; o.material.color.set(bad.length ? 0xd92d20 : OKC); }
@@ -2402,7 +2395,7 @@ function refreshF() {
   if (dollReady) bakeSoon();
   if (dollReady && doll && mode === 'ov' && dollStageBuilt !== stageKey()) buildDollhouse();
   else if (dollReady && !(doll && mode === 'ov')) { dollG.visible = hasStage(); if (dollG.visible && dollStageBuilt !== true) buildDollhouse(); }   // 걸어 다니는 중에 가구를 놓으면 예시 가구는 바로 치워요 (안 부딪히는 가구가 남아 보이지 않게)
-  propsSync(); furn.forEach(paintF); selLabel();
+  propsSync(); furn.forEach(paintF);
   fList.textContent = '';
   furn.filter(f => !(isFx(f) && f.on)).forEach(f => {
     const li = document.createElement('li'); if (f.bad.length) li.className = 'bad';
@@ -2420,17 +2413,12 @@ function refreshF() {
     const w = $('fSelWarn'); w.textContent = selF.bad.length ? (selF.bad.some(t => /벽|방문/.test(t)) ? '벽이나 문에 걸려 있어요: ' : '') + selF.bad.join(' · ') : '✓ 걸리는 곳 없이 잘 들어가요'; w.className = 'fwarn' + (selF.bad.length ? '' : ' ok');
     if (selF.lock) { w.textContent = '📌 고정돼 있어요. 꾹 누르면 옮길 수 있고, 돌리거나 바꾸려면 고정을 풀어 주세요.'; w.className = 'fwarn ok'; }
     $('fLock').textContent = selF.lock ? '📌 고정 풀기' : '📌 고정';
-    $('fPinLab').textContent = selF.lock ? '풀기' : '고정';
-    $('fPin').title = selF.lock ? '고정 풀기' : '고정';
-    $('fPin').setAttribute('aria-label', selF.lock ? '고정 풀기' : '고정');
-    $('fLock').setAttribute('aria-pressed', !!selF.lock); $('fPin').setAttribute('aria-pressed', !!selF.lock); $('fPin').classList.toggle('on', !!selF.lock);
+    $('fLock').setAttribute('aria-pressed', !!selF.lock);
     ['fEdit', 'fRot', 'fDel'].forEach(id => $(id).disabled = !!selF.lock);
-    $('fSpin').hidden = $('fTrash').hidden = !!selF.lock;
   }
 }
 function lockF(f) { f.lock = !f.lock; if (fDrag && fDrag.f === f) fDrag = null; refreshF(); saveF(); }
 $('fLock').onclick = () => { if (selF) lockF(selF); };
-$('fPin').onclick = () => { if (selF) lockF(selF); };
 $('fUndo').onclick = $('vUndo').onclick = undoF;
 $('fRedo').onclick = $('vRedo').onclick = redoF;
 addEventListener('keydown', e => {
@@ -2442,7 +2430,7 @@ function addF(data, select = true) {
   const f = Object.assign({ id: fid++, ang: 0 }, data); if (!('ang' in data) && 'rot' in data) f.ang = (+data.rot || 0) * 90; if (!isFinite(f.ang)) f.ang = 0; delete f.rot; f.h0 = f.h; f.g = buildFurn(f); furnG.add(f.g); placeF(f); furn.push(f);
   if (select) selF = f; refreshF(); saveF(); return f;
 }
-function selectF(f) { if (f !== selF) { dupFrom = null; if (typeof fNote === 'function') fNote(''); } selF = f; refreshF(); }
+function selectF(f) { selF = f; refreshF(); }
 function goF(f) { sheetClose(); if (mode === 'ov') { const off = camera.position.clone().sub(orbit.target); orbit.target.set(wx(f.x), 0, wz(f.y)); camera.position.copy(orbit.target).add(off); } }
 function spawnPoint() {
   if (mode === 'ov') return [orbit.target.x * 1000 + CX, orbit.target.z * 1000 + CY];
@@ -2577,9 +2565,9 @@ function dupF(f) {
   const first = side(want).concat(side(Math.max(want, d * 10 * 2)), side(DUP_GAP_MIN));
   let ok = freeSpot(tmp, f.x, f.y, first, t => apart(t) && onScreenApart(t));
   if (!ok) { tmp.x = f.x; tmp.y = f.y; ok = freeSpot(tmp, f.x, f.y, first, apart); }
-  if (!ok) { fNote('옆에 빈 자리가 없어 복사하지 못했어요. 가구를 넓은 곳으로 옮긴 뒤 다시 눌러 주세요.'); return null; }
-  const c = addF({ type, name, w, d, h, ang, color, top, x: tmp.x, y: tmp.y }); dupFrom = f;
-  fNote('복사했어요. 새 가구가 골라져 있어요(반짝인 쪽).'); flashF(c);
+  if (!ok) { toast('옆에 빈 자리가 없어 복사하지 못했어요. 가구를 넓은 곳으로 옮긴 뒤 다시 눌러 주세요.'); return null; }
+  const c = addF({ type, name, w, d, h, ang, color, top, x: tmp.x, y: tmp.y });
+  toast('복사했어요. 새 가구가 골라져 있어요(반짝인 쪽).'); flashF(c);
   return c;
 }
 // 방금 만든 가구를 잠깐 파랗게 반짝여서 어디 생겼는지 보이게 해요
@@ -2589,9 +2577,6 @@ function flashF(f) {
     if (++n < 6) setTimeout(on, 220); else paintF(f); };
   on();
 }
-// 도구 상자 안에 잠깐 뜨는 안내(복사할 자리가 없을 때 등)
-let fNoteT = 0;
-function fNote(t) { const el = $('fNote'); if (!el) return; if (MOB.matches) { if (t) toast(t); return; } el.textContent = t; el.hidden = !t; clearTimeout(fNoteT); if (t) fNoteT = setTimeout(() => { el.hidden = true; }, 5000); }
 $('fDup').onclick = () => { if (selF) dupF(selF); };
 addEventListener('keydown', e => { if (!selF || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.code === 'KeyR') rot90(selF); else if (e.code === 'Delete' || e.code === 'Backspace') delF(selF); else if (e.code === 'Escape') selectF(null); });
 restoring = true;
@@ -3254,27 +3239,6 @@ function cancelFDragForPan() {
 }
 
 // 가구를 누르면 그 위에 바로 뜨는 도구: 돌리기(누르면 90°, 끌면 자유 회전), 복사, 지우기
-const fTool = $('fTool'), fAng = $('fAng'), fSpin = $('fSpin');
-let spin = null;
-fSpin.addEventListener('pointerdown', e => {
-  if (!selF) return; e.preventDefault(); e.stopPropagation(); fSpin.setPointerCapture(e.pointerId);
-  const p = new THREE.Vector3(); rayAt(e).ray.intersectPlane(plane, p);
-  spin = { id: e.pointerId, sx: e.clientX, sy: e.clientY, a0: Math.atan2(p.z * 1000 + CY - selF.y, p.x * 1000 + CX - selF.x), ang0: selF.ang, moved: false };
-});
-fSpin.addEventListener('pointermove', e => {
-  if (!spin || e.pointerId !== spin.id || !selF) return;
-  if (Math.hypot(e.clientX - spin.sx, e.clientY - spin.sy) > 4) spin.moved = true;
-  if (!spin.moved) return;
-  const p = new THREE.Vector3(); if (!rayAt(e).ray.intersectPlane(plane, p)) return;
-  let a = spin.ang0 + (Math.atan2(p.z * 1000 + CY - selF.y, p.x * 1000 + CX - selF.x) - spin.a0) * 180 / Math.PI;
-  a = ((a % 360) + 360) % 360;
-  const q = Math.round(a / 90) * 90; if (Math.abs(a - q) < 7) a = q % 360;   // 90도 근처면 딱 맞춰요
-  selF.ang = Math.round(a * 10) / 10; placeF(selF); paintF(selF); fAng.textContent = Math.round(selF.ang) + '°';
-});
-const spinEnd = e => { if (!spin || e.pointerId !== spin.id) return; const wasTap = !spin.moved; spin = null; if (selF) { if (wasTap) rot90(selF); else { snapF(selF); placeF(selF); refreshF(); saveF(); } } };
-fSpin.addEventListener('pointerup', spinEnd); fSpin.addEventListener('pointercancel', spinEnd);
-$('fCopy').onclick = () => { if (selF) dupF(selF); };
-$('fTrash').onclick = () => { if (selF) delF(selF); };
 const tv = new THREE.Vector3();
 // 가구가 화면에서 차지하는 네모(바닥 네 귀퉁이 + 윗면 네 귀퉁이를 화면에 비춘 것)
 function screenBox(f) {
@@ -3289,12 +3253,9 @@ function screenBox(f) {
   }
   return front ? [x0, y0, x1, y1] : null;
 }
-// 도구 상자 자리: 고른 가구(방금 복사했으면 원본도)를 가리지 않는 곳에 띄워요.
-// 가구 위 → 아래 → 오른쪽 → 왼쪽 순서로 보고, 화면 안에 들어가면서 가구와 안 겹치는 첫 자리를 써요.
-// 다 겹치면 가장 덜 가리는 자리를 써요. 화면을 조금 돌릴 때 위·아래로 튀지 않게 지난번 자리를 먼저 봐요.
 // 2026-12-15 QA: 끄는 동안에는 도구 상자를 숨겨서 빨간 표시만 보이고, 무엇에 걸렸는지는 손을 뗀 뒤에야 나왔어요.
 // 끄는 동안 가구 바로 위(자리가 없으면 아래)에 걸림 여부 한 줄만 띄워요. 가구는 가리지 않아요.
-const fDragTip = document.createElement('div'); fDragTip.className = 'fdragtip'; fDragTip.hidden = true; fTool.parentElement.appendChild(fDragTip);
+const fDragTip = document.createElement('div'); fDragTip.className = 'fdragtip'; fDragTip.hidden = true; view.appendChild(fDragTip);
 function dragTip(f, text) {
   clearTimeout(exTipT); const b = f && screenBox(f); if (!b) { fDragTip.hidden = true; return; }
   const bad = f.bad && f.bad.length;
@@ -3304,90 +3265,38 @@ function dragTip(f, text) {
   const x = Math.max(6, Math.min(W - w - 6, (b[0] + b[2]) / 2 - w / 2));
   fDragTip.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
-// 가구나 붙박이를 고르면 네 변과 윗면에 손잡이가 떠서, 숫자 없이 끌어서 늘리고 줄여요 (js/resize.js)
+// 가구나 붙박이를 고르면 가로·깊이·높이 치수가 붙고, 누르면 화살표와 줄자로 늘리고 줄여요 (js/resize.js)
 const canGrip = f => !fDrag && !f.lock && !measuring, pxBox = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
 const gripRay = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), gripWall = (x, y) => isWall(x, y) || windows.some(w => pxBox(w.rectMm, x, y)) || entry.some(d => pxBox(d.rectMm, x, y));
+const tallF = f => isFx(f) || FTYPES[f.type].cat === 6 ? FTYPES[f.type].cat === 6 || /^(cabinet|tall|low|shaft)$/.test(FTYPES[f.type].kind) : f.h >= 12 && FTYPES[f.type].m !== 'rug';   // 높이도 바꿀 수 있는 것
 const grips = MirissokResize.start({
-  view, camera, sel: () => selF, can: canGrip, toPlan, maxH: () => Math.round(H * 100), tall: f => isFx(f) || FTYPES[f.type].cat === 6 ? FTYPES[f.type].cat === 6 || /^(cabinet|tall|low|shaft)$/.test(FTYPES[f.type].kind) : f.h >= 12 && FTYPES[f.type].m !== 'rug',
+  view, camera, sel: () => selF, can: canGrip, toPlan, maxH: () => Math.round(H * 100), tall: f => tallF(f),
   world: (v, x, y, z) => v.set(wx(x), z, wz(y)),
   ray: (e, z) => { gripRay.constant = -z; const p = new THREE.Vector3(); return rayAt(e).ray.intersectPlane(gripRay, p) && [p.x * 1000 + CX, p.z * 1000 + CY]; },
   solid: gripWall,
   other: f => { const fr2 = [].concat(...fixtures.map(q => q.parts && q.parts.length ? q.parts : [q.rectMm])), near = furn.filter(o => o !== f && (isFx(o) || (!isFx(f) && !f.lift && !o.lift && o.on !== f.key && f.on !== o.key && clash(f, o)))).map(o => { const v = o.ang % 180 === 90, a = (v ? o.d : o.w) * 5, b = (v ? o.w : o.d) * 5; return [o.x - a, o.y - b, o.x + a, o.y + b]; }), all = fr2.concat(near).filter(r => !pxBox(r, f.x, f.y)); return (x, y) => gripWall(x, y) || all.some(r => pxBox(r, x, y)); },
-  live: f => { rebuildF(f); paintF(f); }, done: () => { refreshF(); saveF(); }, tip: (f, t) => dragTip(f, t)
+  live: f => { rebuildF(f); paintF(f); }, done: () => { refreshF(); saveF(); }, low: () => fTray ? fTray.cover() : 0, pick: k => { if (fTray) fTray.dim(k); }
 });
-$('fFit').onclick = () => { if (!selF || selF.lock) return; toast(grips.fit(selF) ? '벽까지 채웠어요. 마음에 안 들면 되돌리기를 눌러 주세요' : '더 채울 자리가 없어요. 흰 손잡이를 끌어 크기를 바꿀 수 있어요'); };
-let toolSide = 0;
+const fitFx = () => { if (!selF || selF.lock) return; toast(grips.fit(selF) ? '벽까지 채웠어요. 마음에 안 들면 되돌리기를 눌러 주세요' : '더 채울 자리가 없어요. 크기 단추로 바꿀 수 있어요'); };
+let cardUp = 0;   // PC와 가로 화면: 고른 가구가 아래 카드에 가리면 그만큼만 집을 올려 그려요
 function placeTool() {
+  if (!fDrag && !sizing && (!MOB.matches || LAND.matches)) {
+    const b = selF && mode === 'ov' && !grips.busy() && screenBox(selF), c = b ? fTray.cover() : 0, want = c && b[1] < view.clientHeight ? Math.max(0, Math.min(view.clientHeight * .4, cardUp + b[3] + 48 - (view.clientHeight - c))) : 0;
+    if (Math.abs(want - cardUp) > 1) { cardUp += (want - cardUp) * .25; if (!want && cardUp < 2) cardUp = 0; viewShift(); }
+  }
   grips.place(); if (fTray) fTray.tick(!measuring && !(fDrag && fDrag.fresh) && !frameBar && !renderOverlay && !wallUI.building() && !wallUI.digging());
-  if (!selF || fDrag || MOB.matches) { fTool.hidden = true; return; }
-  const box = screenBox(selF); if (!box) { fTool.hidden = true; return; }
-  const vwid = view.clientWidth, vhei = view.clientHeight;
-  if (box[2] < -20 || box[0] > vwid + 20 || box[3] < -20 || box[1] > vhei + 20) { fTool.hidden = true; return; }
-  if (grips.busy()) { fTool.hidden = true; return; }
-  fTool.hidden = false; $('fFit').hidden = !isFx(selF) || !canGrip(selF); fAng.textContent = Math.round(selF.ang) + '°';
-  // 2026-12-15 QA(휴대폰): 시트를 반쯤 연 채 소파를 크게 보면 위·아래 어디에도 상자가 들어갈 자리가 없어서
-  // '가장 덜 가리는 자리'(위 버튼 줄 바로 아래)에 놓였고, 소파 윗부분 약 1/3을 가렸어요.
-  // 고른 방법: ① 먼저 보통 크기로 가구 위·아래·옆·화면 위/아래 끝을 봐요. ② 없으면 이름·크기 줄을 접은 '얇은 상자'(버튼 한 줄)로 다시 봐요.
-  // ③ 그래도 겹치면 가장 덜 가리는 자리에 두고 반투명하게 해서 가구가 비쳐 보이게 해요(누르면 또렷해짐).
-  // 반투명만 쓰거나 잠깐만 보여 주는 것보다 버튼이 늘 가구 곁에 있고, 3D를 돌리거나 가구를 끌 때 손가락이 상자에 덜 걸려요.
-  fTool.classList.remove('thin', 'see');
-  let r = toolSpot();
-  if (r.cover > 0) {
-    const area = fTool.offsetWidth * fTool.offsetHeight;
-    fTool.classList.add('thin'); const r2 = toolSpot();
-    // 얇은 상자가 덜 가리거나, 보통 상자가 가구 윗부분을 눈에 띄게(5% 넘게) 가리면 얇은 쪽을 써요
-    if (r2.cover < r.cover || (r.cover > area * .05 && r2.cover <= r.cover)) r = r2; else fTool.classList.remove('thin');
-  }
-  if (r.cover > 0) fTool.classList.add('see');
-  toolSide = r.pick;
-  fTool.style.transform = `translate(${Math.round(r.pos[0])}px, ${Math.round(r.pos[1])}px)`;
 }
-function toolSpot() {
-  const box = screenBox(selF), vwid = view.clientWidth, vhei = view.clientHeight;
-  const tw = fTool.offsetWidth, th = fTool.offsetHeight, G = 10;
-  // 쓸 수 있는 화면: 위 버튼 줄(62px) 아래, 휴대폰 세로에서 시트가 열려 있으면 시트 위, 가로 서랍이 열려 있으면 서랍 왼쪽
-  let L = 6 + (view.safeL || 0), T = 62, R = vwid - 6, B = vhei - 6;
-  if (MOB.matches && sheet.classList.contains('open')) {
-    const sr = sheet.getBoundingClientRect(), vr = view.getBoundingClientRect();
-    if (LAND.matches) R = Math.max(L + tw, Math.min(R, sr.left - vr.left - 6)); else B = Math.max(T + th, Math.min(B, sr.top - vr.top - 6));
-  }
-  const tv = $('vToast'); if (tv && !tv.hidden && tv.classList.contains('act') && tv.offsetTop > T + th + 20) B = Math.min(B, tv.offsetTop - 6);   // '되돌리기' 같은 단추가 있는 안내와 겹치지 않게
-  const gb = canGrip(selF) && grips.bounds(); if (gb) [0, 1].forEach(i => { box[i] = Math.min(box[i], gb[i]) - 18; box[i + 2] = Math.max(box[i + 2], gb[i + 2]) + 18; });   // 크기 손잡이도 가리지 않게
-  const avoid = [box]; if (dupFrom && dupFrom !== selF && furn.includes(dupFrom)) { const o = screenBox(dupFrom); if (o) avoid.push(o); }
-  const all = avoid.reduce((u, q) => [Math.min(u[0], q[0]), Math.min(u[1], q[1]), Math.max(u[2], q[2]), Math.max(u[3], q[3])]);
-  const cxF = (box[0] + box[2]) / 2, cyF = (box[1] + box[3]) / 2;
-  const clampX = x => Math.max(L, Math.min(R - tw, x)), clampY = y => Math.max(T, Math.min(B - th, y));
-  const cand = [
-    [clampX(cxF - tw / 2), all[1] - G - th],   // 위
-    [clampX(cxF - tw / 2), all[3] + G],        // 아래
-    [all[2] + G, clampY(cyF - th / 2)],        // 오른쪽
-    [all[0] - G - tw, clampY(cyF - th / 2)],   // 왼쪽
-    [clampX(cxF - tw / 2), B - th],            // 쓸 수 있는 화면 맨 아래
-    [clampX(cxF - tw / 2), T]                  // 쓸 수 있는 화면 맨 위
-  ];
-  const fits = ([x, y]) => x >= L - .5 && y >= T - .5 && x + tw <= R + .5 && y + th <= B + .5;
-  const cover = ([x, y]) => avoid.reduce((n, q) => n + Math.max(0, Math.min(x + tw, q[2]) - Math.max(x, q[0])) * Math.max(0, Math.min(y + th, q[3]) - Math.max(y, q[1])), 0);
-  const order = [toolSide, 0, 1, 2, 3, 4, 5].filter((k, i, a) => a.indexOf(k) === i);
-  let pick = order.find(k => fits(cand[k]) && cover(cand[k]) === 0);
-  if (pick != null) return { pos: cand[pick], pick, cover: 0 };
-  // 가운데 정렬 자리만으로는 가구 윗부분이 겹치는 일이 있었어요(QA). 모서리·가장자리로 비킨 자리까지 넓게 봐요.
-  const xs = [L, R - tw, clampX(all[0]), clampX(all[2] - tw), clampX(cxF - tw / 2)];
-  const ys = [T, B - th, clampY(all[1] - G - th), clampY(all[3] + G), clampY(cyF - th / 2)];
-  const extra = [];
-  for (const y of ys) for (const x of xs) extra.push([x, y]);
-  extra.push([L, clampY(cyF - th / 2)], [R - tw, clampY(cyF - th / 2)]);
-  // 겹침이 가장 적은 자리, 같으면 가구와 가까운 자리(너무 멀리 튀지 않게)
-  let best = null;
-  for (const q of extra) {
-    if (!fits(q)) continue;
-    const n = cover(q), dist = Math.hypot(q[0] + tw / 2 - cxF, q[1] + th / 2 - cyF);
-    if (!best || n < best.cover - 1 || (Math.abs(n - best.cover) <= 1 && dist < best.dist)) best = { pos: q, pick: 5, cover: n, dist };
-  }
-  if (best && best.cover === 0) return best;
-  // 다 겹치면: 원래 후보와 넓힌 후보 중 가장 덜 가리는 곳(반투명·접힘은 placeTool이 이어서 해요)
-  let bestC = best ? best.cover : Infinity, pos = best ? best.pos : cand[0]; pick = 5;
-  cand.forEach((c, k) => { const q = [Math.max(L, Math.min(R - tw, c[0])), Math.max(T, Math.min(B - th, c[1]))], n = cover(q); if (n < bestC - 1) { bestC = n; pos = q; pick = k; } });
-  return { pos, pick, cover: bestC };
+// 크기를 바꾸는 동안: 보던 방향 그대로 가구에 가까이 가고, 다 하면 보던 자리로 돌아와요. 그사이 직접 시점을 움직였으면 그대로 둬요
+let sizeCam = null, camFly = 0, sizing = false;
+function flyCam(p, t, then) {
+  cancelAnimationFrame(camFly); const p0 = camera.position.clone(), t0 = orbit.target.clone(), s0 = performance.now(), go = () => { const k = Math.min(1, (performance.now() - s0) / 280), e = 1 - (1 - k) ** 3; orbit.target.lerpVectors(t0, t, e); camera.position.lerpVectors(p0, p, e); if (k < 1) camFly = requestAnimationFrame(go); else if (then) then(); }; go();
+}
+function sizeZoom(on) {
+  sizing = on;
+  if (!on) { const q = sizeCam; sizeCam = null; if (q && !q.moved && mode === 'ov') { touched = q.touched; flyCam(q.p, q.t); } viewShift(); return; }
+  if (mode !== 'ov' || !selF) return; viewShift(); const f = selF, h = view.clientHeight, low = fTray.cover(), t = new THREE.Vector3(wx(f.x), (f.lift || 0) + Math.min(f.h / 200, .6), wz(f.y)), dir = camera.position.clone().sub(orbit.target), d0 = dir.length();
+  const r = Math.hypot(f.w, f.d, f.h) / 200 + .25, k = Math.tan(camera.fov * Math.PI / 360), d = Math.min(d0, Math.max(orbit.minDistance, r * 1.25 / (k * Math.min(view.clientWidth / h * .94, Math.max(.25, (h - low - 70) / h)))));
+  sizeCam = { p: camera.position.clone(), t: orbit.target.clone(), touched, moved: false }; touched = true; flyCam(t.clone().add(dir.multiplyScalar(d / d0)), t);
 }
 
 // 붙박이 목록: 어느 방 것인지, 크기는 얼마인지 보여주고 옮기거나 없애거나 되살려요
@@ -3456,7 +3365,7 @@ refreshFx();
 // 3D에서 붙박이를 누르면 그 자리에 '옮기기·돌리기'와 '없애기' 단추가 떠요
 const fxPop = $('fxPop');
 function hideFxPop() { fxPop.hidden = true; }
-function moveFx(i, go) { hideFxPop(); const f = adoptFx(i); if (!f) return; saveF(); if (go) goF(f); toast('흰 손잡이를 끌면 크기가 바뀌고, 가운데를 끌면 옮겨져요'); }
+function moveFx(i, go) { hideFxPop(); const f = adoptFx(i); if (!f) return; saveF(); if (go) goF(f); toast('치수를 누르면 크기를 바꾸고, 가운데를 끌면 옮겨져요'); }
 function fxHit(e) {
   const meshes = []; allFx.forEach((f, i) => { if (!fxOff.includes(i)) fxMesh.get(f).forEach(([g, m]) => { if (!g.visible) return; m.userData.fxi = i; meshes.push(m); }); });
   if (!meshes.length) return null;
@@ -4696,13 +4605,13 @@ if ('CloseWatcher' in window) {
     if (top && !cw) { cw = new CloseWatcher(); cw.onclose = () => { cw = null; const t = LAYERS.find(l => l[0]()); if (t) t[1](); }; } else if (!top && cw) { cw.destroy(); cw = null; }
   }, 250);
 }
-orbit.addEventListener('start', () => { wallUI.hidePop(); decorUI.hidePop(); });   // 시점을 움직이면 작은 단추는 접어요
+orbit.addEventListener('start', () => { if (sizeCam) { sizeCam.moved = true; cancelAnimationFrame(camFly); } wallUI.hidePop(); decorUI.hidePop(); });   // 시점을 움직이면 작은 단추는 접어요
 // ---------- 휴대폰 가구 놓기: 그림 줄과 고른 가구 막대 ----------
 // 그림 줄에서 놓은 가구를 맞추는 동안에는 벽을 낮춰서, 앞쪽 벽에 가리지 않고 다 보이게 해요. 다른 것을 고르거나 완료하면 되돌아와요
 let fresh = null, peekK = MINI_H;
 function peekWalls() {
   if (fresh && fresh !== selF && !(fDrag && fDrag.f === fresh)) fresh = null; const mini = doll && mode === 'ov'; if (!mini) { peekK = MINI_H; return; }
-  const to = (fresh || (selF && MOB.matches)) && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
+  const to = (fresh || (selF && (MOB.matches || sizeCam))) && !frameBar && !renderOverlay ? .26 : MINI_H; if (peekK === to && wallG.scale.y === to) return;
   peekK = Math.abs(to - peekK) < .02 ? to : peekK + (to - peekK) * .3; [wallG, tallG, upper, hung, doorG].forEach(g => { g.scale.y = peekK; });
 }
 const newData = type => { const t = FTYPES[type]; return { type, name: shortName(t), w: t.w, d: t.d, h: t.h, color: null }; };
@@ -4721,9 +4630,9 @@ function dragNew(type, e, lift, back) {
   addEventListener('pointerup', up, true); addEventListener('pointercancel', no, true); return true;
 }
 fTray = MirissokTray.start({
-  sheet, view, MOB, LAND, types: FTYPES, cats: FCATS, order: FCAT_ORDER, shortName, colors: FPRESETS, toast, badText, why: sizeWhy, isFx, tab: () => sTab, mode: () => mode, shift: viewShift, sel: () => selF, pick: selectF,
+  sheet, view, MOB, LAND, types: FTYPES, cats: FCATS, order: FCAT_ORDER, shortName, colors: FPRESETS, toast, badText, why: sizeWhy, isFx, tab: () => sTab, tall: tallF, axis: grips.axis, ruler: grips.ruler, zoom: sizeZoom, orig: f => isFx(f) || f.ex || FTYPES[f.type].cat === 6 ? null : { w: FTYPES[f.type].w, d: FTYPES[f.type].d, h: FTYPES[f.type].h }, mode: () => mode, shift: viewShift, sel: () => selF, pick: selectF,
   count: () => furn.filter(f => !isFx(f)).length, baseColor: f => hex(defCol(FTYPES[f.type])), still: () => !fDrag && !grips.busy(), open: () => { sheetTab('furn'); sheetSet(true); }, close: sheetClose, canDrag: () => mode === 'ov' && !measuring, drag: dragNew,
-  slide: () => wallUI.build(null, true), fit: () => $('fFit').onclick(), rot: rot90, copy: dupF, del: delF, lock: lockF,
+  slide: () => wallUI.build(null, true), fit: fitFx, rot: rot90, copy: dupF, del: delF, lock: lockF,
   put: type => { if (typeof mjT === 'function') mjT('furniture_add', { type }); const [put, room, ex] = putNew(newData(type), true); fresh = put; sheetClose(); if (room && !ex) toast(`${room}에 놓았어요. 끌어서 옮길 수 있어요`); else if (room === false && !ex) toast('어울리는 방에 빈 자리가 없어 빈 곳에 놓았어요. 끌어서 옮겨 주세요'); },
   turn: (f, a) => { f.ang = a; placeF(f); paintF(f); }, turned: f => { snapF(f); placeF(f); refreshF(); saveF(); },
   color: (f, c, end) => { if (f.lock) return; f.color = c; rebuildF(f); paintF(f); if (end) { refreshF(); saveF(); } },
