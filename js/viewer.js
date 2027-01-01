@@ -183,7 +183,9 @@ function cityView() {
   });
   cityTex.mapping = THREE.EquirectangularReflectionMapping; cityTex.wrapT = THREE.ClampToEdgeWrapping; cityTex.minFilter = THREE.LinearFilter; cityTex.generateMipmaps = false; cityTex.needsUpdate = true; return cityTex;
 }
-const skyCol = () => { scene.background = doll && mode === 'ov' ? new THREE.Color(house.mood === 'cozy' ? 0xfffdfa : 0xfbf8f3) : mode !== 'ov' && house.high ? cityView() : mode !== 'ov' && skyTex ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };   // 1·3인칭에서는 다크 모드여도 창밖은 밝은 하늘
+// 모든 집을 아늑한 아파트 모형으로 보여요. 집 파일에 mood:"plain"이나 high:false를 적으면 예전처럼 밝은 단색 배경·1층 바깥이에요
+const MOOD = house.mood || 'cozy', HIGH = house.high !== false, CALM = !!house.calm;   // calm: 소품을 몇 개만 두는 집
+const skyCol = () => { scene.background = doll && mode === 'ov' ? new THREE.Color(MOOD === 'cozy' ? 0xfffdfa : 0xfbf8f3) : mode !== 'ov' && HIGH ? cityView() : mode !== 'ov' && skyTex ? skyTex : new THREE.Color(darkQ.matches ? 0x1c222b : 0xdfe6ee); };   // 1·3인칭에서는 다크 모드여도 창밖은 밝은 하늘
 skyCol();
 darkQ.addEventListener('change', skyCol);
 
@@ -191,7 +193,7 @@ const FW = (fr[2] - fr[0]) / 1000, FD = (fr[3] - fr[1]) / 1000;
 const hemi = new THREE.HemisphereLight(0xfff4e0, 0xcbb59a, .62); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b8, .95); sun.position.set(-5, 8, 6);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 10; sun.shadow.bias = -.0002; sun.shadow.normalBias = .03;
-const sc = Math.max(FW, FD) / 2 + (house.high ? 1.6 : 1); Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
+const sc = Math.max(FW, FD) / 2 + (HIGH ? 1.6 : 1); Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc, near: 1, far: 30 });
 scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xdfeaf5, .32); sun2.position.set(5, 6, -6); scene.add(sun2);
 // 하늘빛 그림자(멈춘 화면 전용): sun2가 프레임마다 하늘의 다른 쪽에서 비추고 그 그림자를 모아 구석 그늘을 만들어요. 평소에는 그림자 범위를 0으로 줄여 아무 것도 안 가려요
@@ -361,7 +363,7 @@ M.wall.userData.wall = true; M.wall.customProgramCacheKey = () => 'wall-grain';
 LOOK.push([M.wall, M.wall.color.clone(), new THREE.Color(0xf7ece0).convertSRGBToLinear()]);
 function matLook(on) { LOOK.forEach(([m, raw, lin]) => m.color.copy(on ? lin : raw)); }
 matLook(true);
-const COZY = house.mood === 'cozy';
+const COZY = MOOD === 'cozy';
 M.trim = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf3ece3).convertSRGBToLinear(), roughness: .6, envMapIntensity: .3 });
 M.sash = COZY ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc3c1bd).convertSRGBToLinear(), roughness: .34, metalness: .45, envMapIntensity: 1.3 }) : M.frame;   // 아늑한 집의 창틀은 얇은 은빛 새시
 if (COZY) { M.glass.opacity = .17; M.cabDoor.color.multiplyScalar(.97); }
@@ -707,10 +709,10 @@ windows.forEach(w => {
 });
 }
 buildWalls();
-// 고층 아파트(house.high): 집 바깥 둘레에 층 바닥판을, 바닥까지 내려오는 바깥 창에 유리 난간을 붙여요. 보기용이라 면적·치수 계산에는 넣지 않아요
+// 고층 아파트(HIGH): 집 바깥 둘레에 층 바닥판을, 바닥까지 내려오는 바깥 창에 유리 난간을 붙여요. 보기용이라 면적·치수 계산에는 넣지 않아요
 const deckG = new THREE.Group(), railG = new THREE.Group(); scene.add(deckG, railG);
 function buildHigh() {
-  if (!house.high) return; [deckG, railG].forEach(g => { g.children.forEach(o => o.geometry.dispose()); g.clear(); });
+  if (!HIGH) return; [deckG, railG].forEach(g => { g.children.forEach(o => o.geometry.dispose()); g.clear(); });
   const G = stageGrid(), runs = list => { const by = {}; list.forEach(q => { for (const hz of [true, false]) for (const sg of [1, -1]) {
     const p = hz ? (sg > 0 ? q[3] : q[1]) : (sg > 0 ? q[2] : q[0]), [a, b] = hz ? [q[0], q[2]] : [q[1], q[3]], out = t => [90, 170].every(k => (hz ? G.at(t, p + sg * k) : G.at(p + sg * k, t)) === -2), key = [hz ? 1 : 0, sg, Math.round(p / 12)].join(); let st = null;
     for (let t = a; t < b + 50; t += 50) { const on = t < b && out(Math.min(t + 25, b - 1)); if (on && st == null) st = t; if (!on && st != null) { (by[key] = by[key] || []).push([st, Math.min(t, b), p, hz, sg]); st = null; } } } });
@@ -2032,7 +2034,7 @@ function kitAdd(g, k, sx, sy, sz, y, tint, share) {
 function kitFurn(g, f, t, w, d, h, col) {
   const k = kitPick(t, w, d, h); if (!k) return false;
   const oak = ['table', 'round', 'coffee', 'chair', 'desk'].includes(t.m) && !f.color ? new THREE.Color(0xc49c6c).convertSRGBToLinear() : col;
-  kitAdd(g, k, w / k.d[0], t.m === 'rug' && !t.k ? Math.max(1, h / k.d[2]) : h / k.d[2], d / k.d[1], 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
+  kitAdd(g, k, w / k.d[0], t.m === 'rug' ? (t.k ? Math.max(h, .018) / k.d[2] : Math.max(1, h / k.d[2])) : h / k.d[2], d / k.d[1], 0, { main: col, wood: oak, rug: f.color ? col : new THREE.Color(0xefe4d4).convertSRGBToLinear(), leaf: f.color && t.m === 'xtree' ? new THREE.Color(Math.min(3, col.r / .045), Math.min(3, col.g / .13), Math.min(3, col.b / .05)) : null }, f.id == null);
   return true;
 }
 function buildFurn(f) {
@@ -2476,7 +2478,7 @@ function restoreF(s, keepFx = false) {
   restoring = false; lastS = serF(); refreshF(); saveF(); histBtns();
 }
 // 고른 바닥재·커튼을 화면에 입혀요 (저장은 부르는 쪽에서)
-let decorUI = null, styF = '[]', styT = 0, ZN = null;
+let decorUI = null, styF = '', styT = setTimeout(() => layFloor(), 30), ZN = null;   // 바닥재를 고르지 않은 집도 기본 바닥(밝은 마루·타일)을 깔아요
 const decorZ = () => ZN || (ZN = MirissokDecor.zones({ fr, walls, windows: windows.map(w => w.rectMm), entry: entry.map(d => d.rectMm), doors: doors.map(d => d.rectMm), splits: house.splits || [], rooms }));
 function putSty(s) {
   sty = MirissokDecor.clean(s); hangCurtains(); const k = JSON.stringify(sty.f); if (k !== styF) { styF = k; clearTimeout(styT); styT = setTimeout(layFloor, 20); } if (decorUI) decorUI.sync();
@@ -2771,7 +2773,7 @@ function propsFor(f, all, no) {
   // 국민템 소품: 아기 침대 난간의 모빌, 매트 위 꼬꼬닭
   if (m === 'crib' && KIT.bMobile) return [['bMobile', R - .022, h, B + d * .3, pi / 2]];
   if ((m === 'babyroom' || t === FTYPES.playmat) && KIT.bHen && w > .9 && d > .9) return [['bHen', m === 'babyroom' ? w * .2 : -w * .3, m === 'babyroom' ? .03 : h, m === 'babyroom' ? 0 : d * .3, .5]];
-  if (m === 'side') { const { out, put } = T(true); if (over.length) return out; if (cozy() && put('dWild', 0, 0)) return out; if (no % 2) { put('lCactus', 0, -.05); put('bCup', .06, d * .24); } else { put('bBook', -.03, -.04, .3); put(KIT.dTumbler ? 'dTumbler' : 'bCup', w * .22, d * .16) || put('bCup', w * .22, d * .16); } return out; }
+  if (m === 'side') { const { out, put } = T(true); if (over.length) return out; if (CALM && put('dWild', 0, 0)) return out; if (no % 2) { put('lCactus', 0, -.05); put('bCup', .06, d * .24); } else { put('bBook', -.03, -.04, .3); put(KIT.dTumbler ? 'dTumbler' : 'bCup', w * .22, d * .16) || put('bCup', w * .22, d * .16); } return out; }
   if (m === 'piano') { const { out, put } = T(false, [L + .02, B + .02, R - .02, -.02]); put('lWed', -w * .3, B + .14); put('lClock', w * .08, B + .13); put('dMini', w * .34, B + .14, 1) || put('lVase', w * .34, B + .14, 1); return out; }
   if (m === 'range') { const { out, put } = T(); put('kToast', -w * .22, 0); put('dBread', w * .24, .02) || put('dFruit', w * .24, 0); return out; }
   if (m === 'chest' || m === 'dish') { const { out, put } = T(); put(m === 'dish' ? 'dWine' : 'dFruit', -w * .22, 0); if (m === 'dish' && w < .8) put('lFern', w * .24, 0); if (w >= .8) put('lTrail', w * .3, 0); return out; }
@@ -2790,19 +2792,19 @@ function propsFor(f, all, no) {
     if (KIT.bStack) { put('flowers', w * .04, -d * .17, no) || put('flowers', -w * .33, 0, no); put('bStack', -w * .19, d * .17, .1) || put('bStack', w * .2, 0, .1); put('lCandle', w * .2, d * .17) || put('bCup', w * .36, 0); return out; }
     put('flowers', -w * .33, 0, no); put('books', w * .295, 0, .1); put('lTray', -w * .03, d * .03) || put('bCup', 0, d * .12); return out; }
   if (m === 'table') { if (h < .6 || h > 1.15) return []; const { out, put } = T(); if (w < .7) { put('flowers', 0, 0); return out; }
-    const sx = R - (w >= 1.5 ? .33 : .25), sz = F - .17; if (w >= 1.5 && KIT.dGreen && cozy()) { put('dVase', -.06, -.03, 1); put('dGreen', .34, .06, .05); return out; }
+    const sx = R - (w >= 1.5 ? .33 : .25), sz = F - .17; if (w >= 1.5 && KIT.dGreen && CALM) { put('dVase', -.06, -.03, 1); put('dGreen', .34, .06, .05); return out; }
     if (w >= 1.5) { [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([a, b]) => put('dPlace', a * sx, b * sz, b > 0 ? 0 : pi)); put(no % 2 ? 'dTulip' : 'dVase', -.16, 0, 1) || put('dVase', -.16, 0, 1); put('dApples', .14, -.02); }
     else { put('dVase', 0, w >= 1 ? 0 : -d * .2, 1); put('dPlace', -sx, sz); put('dPlace', sx, -sz, pi); put('dApples', sx - .04, sz - .01) || put('bCup', sx, sz); put('dCandle', -sx, -sz + .06); } return out; }
-  if (m === 'round') { if (h < .6) { const { out, put } = T(true); put(cozy() ? 'flowers' : 'lVase', -w * .12, -.04) ; put('bCup', w * .18, d * .14); return out; }
+  if (m === 'round') { if (h < .6) { const { out, put } = T(true); put(CALM ? 'flowers' : 'lVase', -w * .12, -.04) ; put('bCup', w * .18, d * .14); return out; }
     const { out, put } = T(true); put('dTulip', 0, 0, 1) || put('dVase', 0, 0, 1); if (d >= .9) { put('dPlace', 0, F - .235); put('dPlace', 0, B + .235, pi); } put('dApples', w * .3, 0) || put('bCup', w * .28, .05); put('dCandle', -w * .28, 0); return out; }
   if (f.type === 'island') { const { out, put } = T(); put('dTulip', L + .2, -.04) || put('dVase', L + .2, -.04); put('dFruit', R - .24, 0) || put('dApples', R - .24, 0); put('dWine', w * .06, -.03) || put('dTea', 0, .03); put('dBread', -w * .14, .04); return out; }
   if (m === 'desk' || m === 'ldesk') { const dd = m === 'ldesk' ? partsOf(f)[0][3] / 1000 : F, kit = m === 'desk' && kitPick(t, w, d, h), { out, put } = T(false, [L + .012, B + .012, R - .012, dd - .012]);
     if (kit) { const s = w / kit.d[0], z = d / kit.d[1], keep = [(-.21) * s, -.14 * z, .15 * s, .2 * z], b2 = busy; over.push(keep, [.2 * s, .0, .33 * s, .12 * z], [.33 * s, B, R, .02]); }   // 책상 모델에 이미 있는 노트북·머그·스탠드 자리
     else { put(no % 2 ? 'wTab' : 'wLap', m === 'ldesk' ? -w * .1 : 0, (B + dd) / 2 - .01); put('lLamp', R - .13, B + .13); }
-    if (cozy()) { put('wPens', L + .2, B + .12); put('lFern', L + .13, F - .16) || put('lFern', w * .2, B + .09); return out; }
+    if (CALM) { put('wPens', L + .2, B + .12); put('lFern', L + .13, F - .16) || put('lFern', w * .2, B + .09); return out; }
     if (!put(no % 2 ? 'lFern' : 'lRow', L + (no % 2 ? .12 : .15), B + .11)) put('lPlant', L + .12, B + .11); if (!(no % 2) && w >= 1.3) put('lFern', w * .2, B + .09); put('wPens', L + .33, B + .09) || put('wPens', L + .07, 0); if (!(no % 2) && KIT.dTumbler) put('dTumbler', R - .13, dd - .1, .6) || put('dTumbler', L + .4, B + .1, .6); put('wNote', L + .15, dd - .14); put(no % 2 ? 'bCup' : 'lClock', R - .1, dd - .1); if (m === 'ldesk') put('lGlobe', R - .2, F - .2); return out; }
   if (m === 'drawer' && h <= .65 && w >= 1) { const { out, put } = T();   // TV장: 가운데는 TV 자리라 양 끝부터
-    if (cozy()) { put('dWild', L + .16, 0, no); put('lCandles', R - .5, F - .12); return out; }
+    if (CALM) { put('dWild', L + .16, 0, no); put('lCandles', R - .5, F - .12); return out; }
     put('dWild', L + .1, -.02, no) || put('lVase', L + .1, -.02, no) || put('lDiff', L + .08, 0); put('lLamp', R - .11, -.03) || put('lDiff', R - .08, 0); put('lClock', R - .28, F - .07) || put('lClock', R - .08, F - .05); put(no % 2 ? 'lRadio' : 'lCandles', L + .3, .03); put('books', -w * .2, .02, .15); put('lFrame', w * .16, -.05); put('lArch', 0, .02); return out; }
   if (f.type === 'night' || (m === 'drawer' && w < .65 && h <= .75)) { const { out, put } = T();
     if (!over.length) { put('lLamp', L + .11, B + .11); if (no % 2) { put('bBook', R - .11, F - .13, .1) || put('bCup', R - .06, F - .07); } else { put('bCup', R - .07, F - .08); put('lClock', R - .08, B + .06); } return out; }
@@ -2845,16 +2847,16 @@ function fixtureProps(baby) {   // baby: 아기용품이 놓인 집이면 젖병
     const side = (n, dx, dz) => add(deco, n, { g: hob.g, t: hob.t + (/[lb]/.test(hob.g.back) ? -dx : dx) }, z + dz * thin(hob.g), .889); const cab = d => (hob.g.cell.find(c => Math.abs(c.t - hob.t - (/[lb]/.test(hob.g.back) ? -d : d)) < 26) || {}).cab; if (KIT.kOven && hob.g.dep > 480) add(deco, 'kOven', hob, hob.g.dep + 16, 0); side('kPot', cab(145) && !cab(-145) ? -145 : 145, -105); side('kPan', -145, 100); }
   // 남은 자리에 살림을 놓아요. 빈 조리대도 절반쯤은 남겨요
   if (sink || hob) { let room = segs.reduce((a, g) => a + g.cell.filter(c => !c.busy).length * 50, 0) * .75; const near = (o, k) => o ? (g, t) => -Math.abs(dist(g, t, o) - k) / 100 : () => 0;
-    for (const [n, sc] of cozy() && KIT.kCut ? [['kCut', near(hob, 620)], ['flowers', near(sink, 640)], ['kAmber', near(sink, 560)], ['tSoap', near(hob, 520)], ['kHerb', near(sink, 2600)]] : [...(baby ? [['kSteril', near(sink, 700)], ['kMilk', near(sink, 560)]] : []), ['kOils', near(hob, 460)], ['flowers', near(sink, 520)], ['kHerb', near(sink, 560)], ['kBoard', near(hob, 560)], ['kRice', near(hob, 2400)], ['kMugs', near(sink, 620)], ['kKettle', near(sink, 900)], ['kTools', near(hob, 480)], ['kCoffee', near(sink, 2200)], ['kJars', near(hob, 1100)], ['kToast', near(hob, 1500)], ['dFruit', near(sink, 1500)], ['kRack', near(sink, 650)], ['dWine', near(hob, 1900)], ['dBread', near(hob, 1300)]]) {
+    for (const [n, sc] of CALM && KIT.kCut ? [['kCut', near(hob, 620)], ['flowers', near(sink, 640)], ['kAmber', near(sink, 560)], ['tSoap', near(hob, 520)], ['kHerb', near(sink, 2600)]] : [...(baby ? [['kSteril', near(sink, 700)], ['kMilk', near(sink, 560)]] : []), ['kOils', near(hob, 460)], ['flowers', near(sink, 520)], ['kHerb', near(sink, 560)], ['kBoard', near(hob, 560)], ['kRice', near(hob, 2400)], ['kMugs', near(sink, 620)], ['kKettle', near(sink, 900)], ['kTools', near(hob, 480)], ['kCoffee', near(sink, 2200)], ['kJars', near(hob, 1100)], ['kToast', near(hob, 1500)], ['dFruit', near(sink, 1500)], ['kRack', near(sink, 650)], ['dWine', near(hob, 1900)], ['dBread', near(hob, 1300)]]) {
       if (!KIT[n]) continue;
-      const [hx, hz] = propHalf(n), half = hx * 1000 + 25; if (half * 2 > room) continue; const wall = n === 'kBoard' || n === 'kCut', o = best(half, (g, t, c) => (hz * 2000 + 40 > g.dep ? -1e10 : 0) + sc(g, t) - (wall && c.win ? 9 : 0) - (cozy() && g !== (sink || hob).g ? 9 : 0)); if (!o) continue;
+      const [hx, hz] = propHalf(n), half = hx * 1000 + 25; if (half * 2 > room) continue; const wall = n === 'kBoard' || n === 'kCut', o = best(half, (g, t, c) => (hz * 2000 + 40 > g.dep ? -1e10 : 0) + sc(g, t) - (wall && c.win ? 9 : 0) - (CALM && g !== (sink || hob).g ? 9 : 0)); if (!o) continue;
       mark(o.g, o.t, half); room -= half * 2; const c = o.g.cell.find(q => Math.abs(q.t - o.t) < 26), D = o.g.dep, B = 35 + hz * 1000;   // 상부장 밑이면 위에서도 보이게 조금 앞으로 꺼내요
       add(deco, n, o, wall ? B + 10 : c.cab ? Math.min(D - 40 - hz * 1000, 350 + hz * 1000) : Math.min(B + 40, D / 2)); } }
   // 욕실
   fxTops.filter(q => !fxOff.includes(q.i)).forEach(q => { const a = BACK_ANG[q.back], v = [Math.sin(a), Math.cos(a)], u = [v[1], -v[0]], r = q.r, hz = q.back === 't' || q.back === 'b', W = (hz ? r[2] - r[0] : r[3] - r[1]) / 1000, D = (hz ? r[3] - r[1] : r[2] - r[0]) / 1000, cx = wx((r[0] + r[2]) / 2), cz = wz((r[1] + r[3]) / 2);
     const put = (n, x, z, ry = 0) => deco.push([n, cx + u[0] * x + v[0] * z, q.y, cz + u[1] * x + v[1] * z, a + ry]);   // x: 옆, z: 앞(+)뒤(-)
     if (q.k === 'basin') { if (W >= .42) { put('tAmber', W / 2 - .055, -D / 2 + .13, -Math.PI / 2); if (KIT.dRose && W >= .5) put(W >= .75 ? 'dRose' : 'dMini', -W / 2 + .06, -D / 2 + .07); else put('tCup', -W / 2 + .05, -D / 2 + .07); } }
-    else if (q.k === 'tank') { if (W >= .24 && !cozy()) put('tRoll', 0, 0); }
+    else if (q.k === 'tank') { if (W >= .24 && !CALM) put('tRoll', 0, 0); }
     else if (q.k === 'tub') put('tBath', W / 2 - .22, -D / 2 + .042); });
   (house.booth || []).forEach(q => { if (!KIT.tShower) return; const r = q.rectMm, a = BACK_ANG[q.back], hz = q.back === 't' || q.back === 'b', x = hz ? (r[0] + r[2]) / 2 : q.back === 'l' ? r[0] : r[2], y = hz ? (q.back === 't' ? r[1] : r[3]) : (r[1] + r[3]) / 2; deco.push(['tShower', wx(x), 0, wz(y), a, 1], ['tSoap', wx(x + (hz ? r[2] - r[0] : 0) * .3), 1.06, wz(y + (hz ? 60 * (q.back === 't' ? 1 : -1) : (r[3] - r[1]) * .3)), a, 1]); });
   return [base, deco];
@@ -2906,6 +2908,11 @@ function lampAt(f) {
 }
 // 번진 불빛 그림은 카메라를 보고 서 있어서 뒤 벽을 가로지르면 잘린 줄이 생겨요. 화면 자리는 그대로 두고 깊이만 카메라 쪽으로 k(m) 당겨요
 function haloNear(m, k) { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;', `mvPosition.xyz *= max(.3, 1. - ${k.toFixed(3)} / length(mvPosition.xyz));\n  gl_Position = projectionMatrix * mvPosition;`); }; m.customProgramCacheKey = () => 'halo' + k.toFixed(3); }
+// 집 파일에 lights가 없으면 방 이름과 넓이에 맞춰 보이지 않는 천장등을 달아요: [세기, 빛 색(0 노란빛~1 흰빛)]
+const ROOM_LIGHT = [[/욕실|화장실|샤워|파우더/, .6, .65], [/현관/, .46, .15], [/주방|식당/, .6, .5], [/거실/, .42, .08], [/서재|알파/, .55, .6], [/드레스|팬트리|창고/, .46, .45], [/다용도|세탁|보일러/, .55, .8], [/발코니|베란다|실외기|대피/, .16, .2], [/침실|안방|방/, .3, .05], [/./, .36, .2]];
+function roomLights() {
+  return rooms.filter(r => r.posMm).map(r => { const [, w, c] = ROOM_LIGHT.find(q => q[0].test(r.name || '방')), a = r.areaM2 || (r.shared || !r.rectMm ? 12 : (r.rectMm[2] - r.rectMm[0]) * (r.rectMm[3] - r.rectMm[1]) / 1e6), R = Math.max(1.5, Math.min(3, .75 * Math.sqrt(a) + .4)); return [r.posMm[0], r.posMm[1], 2.2, w, R, c]; });
+}
 function bakeLight() {
   if (!stageReady) return; bakeIn([fr[0] - 300, fr[1] - 300, fr[2] + 300, fr[3] + 300]);
 }
@@ -2923,7 +2930,7 @@ function bakeIn(fr) {
   const seen = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), m = Math.ceil(L / 70); for (let k = 1; k < m; k++) { const i = ((x0 + (x1 - x0) * k / m - fr[0]) / S) | 0, j = ((y0 + (y1 - y0) * k / m - fr[1]) / S) | 0; if (wall[j * W + i]) return false; } return true; };
   const lamps = stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(lampAt));
   // 집 파일에 적힌 집 자체의 등(lights: [x, y, 높이 m, 세기, 퍼짐 m]): 기구는 안 보이고 빛만 보여요. 퍼짐을 적으면 천장등처럼 넓고 고르게, 없으면 매입등처럼 동그랗게 비춰요. 가구를 모두 치우면 같이 꺼요
-  const hidden = Array.isArray(house.lights) && !(bare && !own()) ? house.lights : [];
+  const hidden = bare && !own() ? [] : Array.isArray(house.lights) ? house.lights : cozy() ? roomLights() : [];
   // 주방 상판 위 은은한 조명
   const kitchen = []; fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm, hz = r[2] - r[0] >= r[3] - r[1], L = hz ? r[2] - r[0] : r[3] - r[1]; if (L < 1200) return; const k = Math.round(L / 600); for (let q = 0; q < k; q++) { const t = (q + .5) / k; kitchen.push([hz ? r[0] + L * t : (r[0] + r[2]) / 2, hz ? (r[1] + r[3]) / 2 : r[1] + L * t, 1.3, .16]); } });
   const A = new Float32Array(n), B = new Float32Array(n), K = new Float32Array(n);   // K: 빛 색(하얀 정도) × 밝기
@@ -2964,14 +2971,14 @@ function bakeIn(fr) {
 // 목표 그림의 벽: 노란 베이지 대신 따뜻하고 밝은 크림색 (선형 값)
 const WALL_WARM = new THREE.Color().setRGB(1.12, .925, .77), LEAF_WARM = new THREE.Color().setRGB(.8, .625, .465);
 const WALL_COZY = new THREE.Color().setRGB(.59, .525, .49), TOP_COZY = new THREE.Color(0xd6c8be).convertSRGBToLinear();   // 아늑한 집의 벽: 노란빛을 뺀 따뜻한 회베이지
-const cozy = () => house.mood === 'cozy' && !(bare && !own());
+const cozy = () => MOOD === 'cozy' && !(bare && !own());
 // 보기 방식에 맞춰 햇빛·빛 지도의 세기를 정해요. 사진을 찍는 동안에는 꺼요(사진은 따로 맞춘 빛을 써요)
 function lightMode(photo) {
   const mini = doll && mode === 'ov', on = !photo && !!RL.rlMap.value && (mini || mode !== 'ov') && !low;
   lightG.visible = on; RL.rlGrade.value = on && cozy() ? (mini ? 1 : .5) : 0; RL.rlCove.value = on && cozy() ? (mini ? 1 : .6) : 0; RL.rlIbl.value = on && cozy() ? (mini ? .26 : .45) : 1; RL.rlK.value.set(on ? (mini ? .95 : .45) : 0, on ? 2.1 : 0, on ? .8 : 0, mini ? MINI_H : 1); if (!on) { if (!photo) matLook(true); return; }
   M.wall.color.copy(cozy() ? WALL_COZY : WALL_WARM); SHELL.side.color.copy(M.wall.color); RL.rlTile.value.set(...(mini ? cozy() ? [1.06, 1.01, .95] : [.97, .9, .81] : [1, 1, 1])); if (mini) M.wallTop.color.copy(cozy() ? TOP_COZY : DOLL_TOP); RL.rlObjK.value = cozy() && RL.rlObj.value ? 1 : 0; RL.rlLeaf.value.set(sunDir.x, sunDir.z, sunDir.y, mini && cozy() ? .72 : 0); RL.rlTint.value.set(...(cozy() ? [1, .76, .53] : [1, .66, .34])); M.leaf.color.copy(LEAF_WARM); rlRoof.position.y = mini ? H * MINI_H - .008 : H - .02; lightG.children.forEach(o => { if (o.name === 'shade') o.visible = mini; }); sun.position.copy(sunDir).multiplyScalar(11);
   if (mini) { sun.color.set(0xffd8ac); sun.intensity = 3.3; sun2.color.set(0xfff3e4); sun2.position.set(1.5, 9, 5); sun2.intensity = .4; hemi.intensity = .36;
-    if (cozy()) { RL.rlK.value.set(.22, 2.05, 1, MINI_H); sun.color.set(0xffcb98); sun.intensity = 4.4; sun2.intensity = 0; hemi.intensity = .3; renderer.toneMappingExposure = .91; } else renderer.toneMappingExposure = 1.02;
+    if (cozy()) { RL.rlK.value.set(.22, 2.05, 1, MINI_H); sun.color.set(0xffcb98); sun.intensity = 4.4; sun2.intensity = 0; hemi.intensity = .48; renderer.toneMappingExposure = .91; } else renderer.toneMappingExposure = 1.02;
     [[M.cab, 0xe9dccb], [M.cabDoor, 0xefe3d3], [M.woodDoor, 0xe2d2ba]].forEach(([m, c]) => { if (cozy()) m.color.set(c).convertSRGBToLinear(); }); }   // 아늑한 집(mood): 해 질 무렵처럼 낮 빛을 낮추고 집 안 등이 방을 밝히게 해요
   else { sun.color.set(0xffd9a8); sun.intensity = 2.6; hemi.intensity = .5; sun2.intensity = .2; lamp.intensity = .4; renderer.toneMappingExposure = 1.08; sun2.color.set(0xdfeaf5);
     if (cozy()) { RL.rlK.value.set(.24, 1.35, 1, 1); sun.color.set(0xffcf8e); sun.intensity = 3; hemi.intensity = .5; renderer.toneMappingExposure = .96; sun2.intensity = 0; } }
@@ -3139,7 +3146,7 @@ function dollStage(full) {
     if (b) { shoeG = propBuild([['hShoes', wx(b[0]), 0, wz(b[1]), 0]]); dollG.add(shoeG); } }
   // 유모차: 현관 창고에 넣고, 창고가 없거나 좁으면 현관에 둬요
   for (const k of [ST, E]) { if (k < 0) continue; const c = rooms[k].posMm; let s = null;
-    if (!cozy()) for (const o of k === ST ? [{ tight: true }] : [{}, { tight: true }]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: cozy() ? '#cbbfac' : '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
+    if (!CALM) for (const o of k === ST ? [{ tight: true }] : [{}, { tight: true }]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: cozy() ? '#cbbfac' : '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
     if (s) break; }
 }
 function buildDollhouse() {
@@ -3178,7 +3185,7 @@ function syncDollVisual() {
     sun.color.set(0xffd2a0); sun.intensity = 1.7; sun.position.set(-4.5, 8.5, 7); sun2.position.set(5, 6, -6); sun2.intensity = .16; hemi.intensity = .5; if (envSoft) scene.environment = envSoft;
     renderer.toneMappingExposure = 1.02; ground.visible = false; M.wallTop.color.set(DOLL_TOP); floorMat.color.set(DOLL_FLOOR);
   } else {
-    winHeads(true); miniHeight(false); ground.visible = !house.high || mode === 'ov'; if (envFull) scene.environment = envFull;
+    winHeads(true); miniHeight(false); ground.visible = !HIGH || mode === 'ov'; if (envFull) scene.environment = envFull;
     dollG.visible = hasStage();   // 미니어처를 풀어도 예시 배치 가구는 그대로 보여요
     if (dollG.visible && dollStageBuilt !== true) buildDollhouse();
     wallG.scale.y = tallG.scale.y = low ? .42 : 1; upper.visible = hung.visible = !low;
@@ -3863,7 +3870,7 @@ function photoFrame(w, h) { const a = Math.max(.3, Math.min(3.5, view.clientWidt
 let photoBusy = false, photoStop = false, viewTex = null;
 // 창밖 풍경: 직접 그린 흐릿한 하늘·먼 아파트·나무 (작게 그려 늘려서 초점이 나간 느낌)
 function viewScene() {
-  if (house.high) return cityView();
+  if (HIGH) return cityView();
   if (viewTex) return viewTex;
   let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
   viewTex = canvasTex(768, 384, (x, w, h) => {
@@ -3894,7 +3901,7 @@ const PHOTO_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4
 let viewPhoto = null;
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(src)); }; document.head.appendChild(s); });
 async function photoKit() { if (!window.MJPhoto) await loadScript('js/photo-real.js?v=4'); return MJPhoto.load([furnG, dollG, propG], kitParse, kitTex('oak', 1)); }
-function loadViewPhoto() { if (house.high) return Promise.resolve(null); return viewPhoto || (viewPhoto = new Promise(ok => { const im = new Image(); im.onload = () => { const t = canvasTex(1536, 768, (x, w, h) => x.drawImage(im, 0, 0, w, h)); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; ok(t); }; im.onerror = () => { viewPhoto = null; ok(null); }; im.src = 'models/view.jpg'; })); }
+function loadViewPhoto() { if (HIGH) return Promise.resolve(null); return viewPhoto || (viewPhoto = new Promise(ok => { const im = new Image(); im.onload = () => { const t = canvasTex(1536, 768, (x, w, h) => x.drawImage(im, 0, 0, w, h)); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; ok(t); }; im.onerror = () => { viewPhoto = null; ok(null); }; im.src = 'models/view.jpg'; })); }
 // 빛 알갱이를 창(햇빛·하늘빛)과 램프에서 쏘아, 벽·바닥·가구에 부딪힌 자리마다 새 빛 자리를 만들어요.
 // 부딪힌 물건 색이 빛에 묻어나서, 초록 소파 옆 벽은 살짝 초록빛, 나무 바닥 위는 따뜻한 빛이 돼요.
 async function photonLights(room, sd, sunE, count, onStep, ceilL) {
@@ -4860,7 +4867,7 @@ const still = (() => {
       do one(); while (n < N && performance.now() - now < 9); if (n === 8 && now - t0 > 9000) slow++; return true;
     } };
 })();
-function STILL_LIGHT() { const c = cozy(); sun2.color.set(0xfff0e0); sun2.intensity = c ? 1.0 : .9; hemi.intensity *= .45; RL.rlK.value.z *= .55; RL.rlObjK.value *= .6; }
+function STILL_LIGHT() { const c = cozy(); sun2.color.set(0xfff0e0); sun2.intensity = c ? 1.0 : .9; hemi.intensity *= c ? .28 : .45; RL.rlK.value.z *= .55; RL.rlObjK.value *= .6; }
 (function tick() {
   if (photoBusy) { clock.getDelta(); requestAnimationFrame(tick); return; }   // 사진을 찍는 동안 시점이 움직이지 않게
   const dt = Math.min(clock.getDelta(), .05);

@@ -61,7 +61,7 @@
   const WET = /욕실|화장실|샤워|파우더/, TILED = /욕실|화장실|샤워|파우더|현관|발코니|베란다|다용도|실외기|세탁|보일러|대피/;
   function tiled(Z, list) {
     const own = new Set(list.filter(e => !e.r && FLOORS[e.m]).map(e => Z.at(...e.p))), add = [];
-    Z.list.forEach(z => { if (z && z.p && !own.has(z.i) && z.names.every(n => TILED.test(n))) add.push({ p: z.p, m: z.names.some(n => WET.test(n)) ? 'stone' : 'porce' }); });
+    Z.list.forEach(z => { if (!z || !z.p || own.has(z.i)) return; if (!z.names.every(n => TILED.test(n))) return add.push({ p: z.p, m: 'light' }); add.push({ p: z.p, m: z.names.some(n => WET.test(n)) ? 'stone' : 'porce' }); });
     return add.concat(list);
   }
   // 고른 바닥재만 그린 그림 (나머지는 투명). 없으면 null
