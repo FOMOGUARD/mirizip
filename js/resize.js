@@ -36,7 +36,7 @@
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), line = c => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', c); svg.appendChild(p); return p; }; svg.setAttribute('aria-hidden', 'true'); box.appendChild(svg);
     const P = { face: line('gface'), halo: line('ghalo'), thin: line('gthin'), edge: line('gedge'), help: line('ghelp'), rule: line('grule'), on: line('grule on') }, draw = (p, d) => { if (p._d !== d) { p._d = d; p.setAttribute('d', d); } };
     const put = (g, t) => { if (g._t !== t) { g._t = t; g.style.transform = t; } };   // 매 장면마다 불려서, 바뀐 것만 고쳐요
-    const base = f => f.lift || 0, lift = f => base(f) + Math.min(f.h / 100, .9), pt = (f, a, b, z) => { const [x, y] = C.toPlan(f, a, b); C.world(V, x, y, z).project(C.camera); return V.z < 1 ? [(V.x + 1) / 2 * VW, (1 - V.y) / 2 * VH] : null; };
+    const base = f => f.lift || 0, pt = (f, a, b, z) => { const [x, y] = C.toPlan(f, a, b); C.world(V, x, y, z).project(C.camera); return V.z < 1 ? [(V.x + 1) / 2 * VW, (1 - V.y) / 2 * VH] : null; };
     const edge = (f, k) => { const [, a, b] = SIDES.find(s => s[0] === k); return [a * f.w * 5, b * f.d * 5]; };
     const topH = f => Math.max(f.h, C.maxH() - Math.round(base(f) * 100)), range = (f, k) => k === 'h' ? [1, topH(f)] : [Math.min(10, f[k]), MAX];
     function apply(f, o) { Object.assign(f, o); f.x = Math.round(f.x); f.y = Math.round(f.y); if (!raf) raf = requestAnimationFrame(() => { raf = 0; C.live(f); }); }
@@ -55,7 +55,7 @@
         const f = C.sel(); if (!f || drag || !e.isPrimary) return; e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId);
         drag = { id: e.pointerId, f, k, from: keep(f), y0: e.clientY, moved: false };
         if (k === 'h') { const p = pt(f, 0, 0, 0), q = pt(f, 0, 0, 1); drag.px = p && q ? Math.max(12, Math.hypot(p[0] - q[0], p[1] - q[1])) : 60; }
-        else { const p = C.ray(e, lift(f)), [a, b] = edge(f, k), [x, y] = C.toPlan(f, a, b); drag.z = lift(f); drag.off = p ? [x - p[0], y - p[1]] : [0, 0]; drag.wall = room(f, k, C.solid); drag.near = room(f, k, C.other(f)); const q = pt(f, a, b, lift(f)), r = pt(f, a * 1.2, b * 1.2, lift(f)); drag.snap = q && r ? Math.min(SNAP, 14 * Math.hypot(a, b) * .2 / Math.max(1, Math.hypot(q[0] - r[0], q[1] - r[1]))) : SNAP; }   // 가까이 볼수록 벽에 덜 달라붙게 (화면에서 14px 안)
+        else { const p = C.ray(e, base(f)), [a, b] = edge(f, k), [x, y] = C.toPlan(f, a, b); drag.z = base(f); drag.off = p ? [x - p[0], y - p[1]] : [0, 0]; drag.wall = room(f, k, C.solid); drag.near = room(f, k, C.other(f)); const q = pt(f, a, b, base(f)), r = pt(f, a * 1.2, b * 1.2, base(f)); drag.snap = q && r ? Math.min(SNAP, 10 * Math.hypot(a, b) * .2 / Math.max(1, Math.hypot(q[0] - r[0], q[1] - r[1]))) : SNAP; }   // 가까이 볼수록 벽에 덜 달라붙게 (화면에서 10px 안)
         box.classList.add('on');
       });
       g.addEventListener('pointermove', e => {
