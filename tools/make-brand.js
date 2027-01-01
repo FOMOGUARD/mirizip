@@ -19,6 +19,6 @@ const uri = (f, t) => `data:${t};base64,${rd(f).toString('base64')}`, svg = f =>
 <div style="position:absolute;inset:0;background:${CREAM};color:${INK};font-family:'Noto Sans KR',sans-serif;word-break:keep-all">
 <img src="${uri('hero-mini-1600.webp', 'image/webp')}" width="720" style="position:absolute;right:12px;top:104px">
 <div style="position:absolute;left:64px;top:0;height:100%;display:flex;flex-direction:column;justify-content:center"><img src="${svg('brand/logo.svg')}" height="92" style="align-self:flex-start">
-<p style="font-weight:800;font-size:44px;line-height:1.3;letter-spacing:-.02em;margin-top:44px">우리 집에 가구를<br>미리 놓아보세요</p></div></div>`, { omitBackground: false, type: 'jpeg', quality: 88 }));
+<p style="font-weight:800;font-size:44px;line-height:1.3;letter-spacing:-.02em;margin-top:44px">당첨은 됐는데<br>집은 못 봤다면?</p></div></div>`, { omitBackground: false, type: 'jpeg', quality: 88 }));
   await b.close(); console.log('완료');
 })();
