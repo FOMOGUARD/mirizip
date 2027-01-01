@@ -341,7 +341,7 @@ const M = {
   bowl: new THREE.MeshStandardMaterial({ color: 0xfbfaf7, vertexColors: true, roughness: .16, envMapIntensity: .9, side: THREE.DoubleSide }),
   porcelain: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .1, envMapIntensity: 1.0 }),
   cab: new THREE.MeshStandardMaterial({ color: 0xefe9df, roughness: .55, envMapIntensity: .4 }),
-  cabDoor: new THREE.MeshStandardMaterial({ color: 0xf3ede3, roughness: .5, envMapIntensity: .45 }), gap: new THREE.MeshStandardMaterial({ color: 0x8f8577, roughness: .9, envMapIntensity: .2 }), steel: new THREE.MeshStandardMaterial({ color: 0xc9cac8, roughness: .28, metalness: .8, envMapIntensity: 1.2 }),
+  cabDoor: new THREE.MeshStandardMaterial({ color: 0xf3ede3, roughness: .5, envMapIntensity: .45 }), gap: new THREE.MeshStandardMaterial({ color: 0x8f8577, roughness: .9, envMapIntensity: .2 }), steel: new THREE.MeshStandardMaterial({ color: 0xa9a8a6, roughness: .28, metalness: .8, envMapIntensity: 1.2 }),
   wood: new THREE.MeshStandardMaterial({ color: 0xd9c8ad, roughness: .58, envMapIntensity: .4 }),
   lock: new THREE.MeshStandardMaterial({ color: 0x1d1c1b, roughness: .35, envMapIntensity: .6 }),
   woodDoor: new THREE.MeshStandardMaterial({ color: 0xe3d5bf, roughness: .6 }),
@@ -1887,7 +1887,7 @@ const FTYPES = {
   planter: { cat: 1, n: '화단(긴 화분)', m: 'planter', w: 90, d: 28, h: 50, c: 0xb98a5a, k: 2 }, purifier: { cat: 2, n: '공기청정기', m: 'purifier', w: 38, d: 38, h: 75, c: 0xf6f3ec, k: 2 }, fan: { cat: 2, n: '선풍기·서큘레이터', m: 'fan', w: 36, d: 36, h: 95, c: 0xf6f3ec, k: 2 },
   robovac: { cat: 2, n: '로봇청소기 (스테이션)', m: 'robovac', w: 42, d: 50, h: 50, c: 0xf6f3ec, k: 2 }, vacuum: { cat: 2, n: '무선청소기 (거치대)', m: 'vacuum', w: 28, d: 28, h: 115, c: 0xc98a6b, k: 2 }, dish: { cat: 2, n: '식기세척기', m: 'dish', w: 60, d: 60, h: 85, c: 0xf4f1ea, k: 2 },
   range: { cat: 2, n: '렌지대·홈바 (전자레인지·밥솥)', m: 'range', w: 80, d: 45, h: 120, c: 0xd3ae7e, k: 2 }, water: { cat: 2, n: '정수기', m: 'water', w: 26, d: 40, h: 50, c: 0xf6f3ec, k: 2 }, barstool: { cat: 2, n: '바 의자', m: 'barstool', w: 42, d: 42, h: 92, c: 0xe0d0b4, k: 2 },
-  trash: { cat: 2, n: '휴지통', m: 'trash', w: 30, d: 30, h: 55, c: 0xf1ece2, k: 2 }, laundry: { cat: 3, n: '빨래바구니', m: 'laundry', w: 45, d: 38, h: 55, c: 0xd9bd8e, k: 2 }, bowls: { cat: 5, n: '반려동물 밥그릇', m: 'bowls', w: 42, d: 22, h: 16, c: 0xc49c6c, k: 2 },
+  trash: { cat: 2, n: '휴지통', m: 'trash', w: 30, d: 30, h: 55, c: 0xf1ece2, k: 2 }, laundry: { cat: 3, n: '빨래바구니', m: 'laundry', w: 45, d: 38, h: 55, c: 0xd6c8b2, k: 2 }, bowls: { cat: 5, n: '반려동물 밥그릇', m: 'bowls', w: 42, d: 22, h: 16, c: 0xc49c6c, k: 2 },
   babyroom: { cat: 7, n: '베이비룸 (안전 울타리+매트)', m: 'babyroom', w: 200, d: 150, h: 62, c: 0xf7f2e8, k: 2 }, change: { cat: 7, n: '기저귀 갈이대', m: 'change', w: 80, d: 55, h: 95, c: 0xe3cba4, k: 2 }, highchair: { cat: 7, n: '아기 식탁의자', m: 'highchair', w: 52, d: 56, h: 92, c: 0xf4eee2, k: 2 },
   bouncer: { cat: 7, n: '바운서', m: 'bouncer', w: 48, d: 80, h: 58, c: 0xd8c7ab, k: 2 }, jumper: { cat: 7, n: '점퍼루', m: 'jumper', w: 80, d: 80, h: 82, c: 0xa9c4ae, k: 2 }, kidshelf: { cat: 7, n: '아이 책장 (전면책장)', m: 'kidshelf', w: 80, d: 35, h: 85, c: 0xe3cba4, k: 2 },
   toybox: { cat: 7, n: '장난감 정리함', m: 'toybox', w: 90, d: 35, h: 80, c: 0xe3cba4, k: 2 }, kidtable: { cat: 7, n: '아이 책상·의자', m: 'kidtable', w: 80, d: 95, h: 48, c: 0xe3cba4, k: 2 }, slide: { cat: 7, n: '실내 미끄럼틀', m: 'slide', w: 60, d: 140, h: 85, c: 0xa9c4ae, k: 2 },
@@ -3282,7 +3282,7 @@ dollReady = true;
   const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=10'), get('models/kit3.bin?v=10').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
-  get('models/kit.bin?v=11').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+  get('models/kit.bin?v=12').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
       more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }

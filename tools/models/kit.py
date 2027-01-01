@@ -631,10 +631,10 @@ def b_bunny():   # 토끼 인형: 앉은 모습
     for a in (-1, 1): ball(.02, a * .024, 0, .265, 'fab', c, 2, (.85, .5, 2.6)); ball(.012, a * .024, -.008, .265, 'matte', 0xe6b9a4, 1, (.8, .5, 3)); ball(.026, a * .05, -.066, .03, 'fab', c, 1, (.9, 1.5, .8)); ball(.021, a * .07, -.035, .1, 'fab', c, 1, (.8, 1.1, 1.6)); ball(.006, a * .02, -.062, .185, 'gloss', 0x33302c, 1)
     ball(.007, 0, -.066, .17, 'matte', 0xd99a86, 1); sbox(.05, .012, .02, 0, -.058, .122, 'fab', TERRA, r=.004)
 # 욕실
-def t_amber(): slab(.2, .09, .01, 0, 0, 0, 'Dwood', 0xb98a5a, cr=.03, r=.003, cseg=4, rseg=1); pump(-.05, 0, .01, .03, .13, 0x8a4f24); pump(.04, 0, .01, .03, .13, 0x8a4f24)
+def t_amber(): slab(.2, .09, .01, 0, 0, 0, 'Dwood', 0xa98860, cr=.03, r=.003, cseg=4, rseg=1); pump(-.05, 0, .01, .03, .13, 0x6e4a30); pump(.04, 0, .01, .03, .13, 0x6e4a30)
 def t_cup(): lathe([(.03, 0), (.033, .004), (.034, .09), (.03, .09), (.028, .03), (.004, .03)], 0, 0, 0, 'gloss', WHT, 18); [(tube([(x * .3, 0, .034), (x, y, .165)], .0036, 'matte', c, 6), sbox(.01, .012, .026, x * 1.06, y - .006, .158, 'matte', 0xfbf8f2, r=.002)) for x, y, c in ((-.026, .008, 0x8fa07a), (.026, .012, 0xc98a6b))]
 def t_towel(): [box(.24 - .008 * k, .17, .042, 0, 0, .043 * k, 'fab', c, r=.018, seg=2) for k, c in enumerate((0xf6f2ea, 0xc9d1bf, 0xf0e2cf))]
-def t_bath(): pump(-.075, 0, 0, .03, .16, WHT, 0x9aab82); bottle(0, .004, 0, .029, .19, 0x8a4f24, 0x2f2d2a, 0xf4ecdc, .2); pump(.07, 0, 0, .027, .135, 0xd9c7a8)
+def t_bath(): pump(-.075, 0, 0, .03, .16, WHT, 0x9aab82); bottle(0, .004, 0, .029, .19, 0x6e4a30, 0x2f2d2a, 0xf4ecdc, .2); pump(.07, 0, 0, .027, .135, 0xd9c7a8)
 def t_roll(): [(lathe([(.05, 0), (.054, .004), (.054, .096), (.05, .1)], x, 0, 0, 'matte', 0xfbf9f4, 22), lathe([(.02, 0), (.018, .0008)], x, 0, .1, 'matte', 0x9a7f5e, 14)) for x in (-.06, .06)]
 PROPS = dict(kSink=k_sink, kOven=k_oven, kHob=k_hob, kPot=k_pot, kPan=k_pan, kBoard=k_board, kOils=k_oils, kKettle=k_kettle, kMugs=k_mugs, kJars=k_jars, kTools=k_tools, kCoffee=k_coffee, kRice=k_rice, kRack=k_rack,
  dPlace=d_place, dApples=d_apples, dVase=d_vase, dCandle=d_candle, dTea=d_tea, lTray=l_tray, lVase=l_vase, lDry=l_dry, lFrame=l_frame, lClock=l_clock, lPlant=l_plant, lTrail=l_trail, lDiff=l_diff, lArch=l_arch, lLamp=l_lamp, lRow=l_row,
