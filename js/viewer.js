@@ -3292,7 +3292,8 @@ function buildDollhouse() {
 }
 const DOLL_TOP = new THREE.Color(0xddcdbd).convertSRGBToLinear();
 const MINI_H = .88;   // 미니어처 벽 높이 비율: 냉장고·세탁건조 타워·높은 책장(202cm)이 벽 위로 나오지 않을 높이예요
-function miniHeight(on) { [upper, hung, doorG, railG].forEach(g => { g.scale.y = on ? MINI_H : 1; }); [shellG, frameG].forEach(g => { g.scale.y = MINI_H; g.visible = on; }); M.wall.visible = M.wallTop.visible = M.shaft.visible = !on; railG.visible = !on; }
+// 겉면(shellG)과 같은 자리에 있는 원래 벽·창대 면은 모두 숨겨요. 하나라도 남으면 두 면이 번갈아 보이며 깜박여요
+function miniHeight(on) { [upper, hung, doorG, railG].forEach(g => { g.scale.y = on ? MINI_H : 1; }); [shellG, frameG].forEach(g => { g.scale.y = MINI_H; g.visible = on; }); M.wall.visible = M.wallTop.visible = M.shaft.visible = M.sill.visible = !on; railG.visible = !on; }
 function winHeads(on) { curG.forEach(q => { if (q && q.g) q.g.children.forEach(o => { if (o.userData.rod) o.visible = on; }); }); upper.children.forEach(o => { if (o.userData.winHead || o.userData.winPart) o.visible = on; }); }
 // 사진을 찍는 동안만 사진용 빛에 맞춰 둔 예전 색·벽으로 바꿔요
 function photoLook(on) { const mini = doll && mode === 'ov'; miniHeight(mini && !on); matLook(!on); winHeads(on || !mini); if (mini) { floorMat.color.set(on ? 0xffffff : DOLL_FLOOR); if (on) M.wallTop.color.set(0xe0cdb0); else M.wallTop.color.copy(DOLL_TOP); } lightMode(on); }
