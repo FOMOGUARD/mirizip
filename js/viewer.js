@@ -2581,6 +2581,7 @@ function saveF() {
   const s = serF();
   if (!restoring && lastS !== null && s !== lastS) { undoS.push(lastS); if (undoS.length > 80) undoS.shift(); redoS = []; }
   if (!restoring) lastS = s; histBtns();
+  if (tour && tour.live()) return;   // 사용법을 따라 하며 놓은 것은 연습이라 저장하지 않아요
   try { localStorage.setItem(FKEY, s); }
   catch (e) { const w = $('fSelWarn'); if (w) { w.textContent = '이 브라우저에 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요.'; w.className = 'fwarn'; } }
 }
@@ -2686,7 +2687,7 @@ function putNew(data, auto = false) {
 // 첫 가구를 놓으면 예시 가구가 치워져요. 같이 두고 싶으면 한 번에 되살려요
 const stageFor = t => t.m !== 'fx' && hasStage() && stageAll.items.length ? stageAll : null;
 function exToast(put, ex) {
-  if (ex && tour && tour.on()) { if (furn.includes(put) && !bare) { adoptStage(null, ex, put); saveF(); } return; }   // 사용법을 따라 하다 꾸며 둔 집이 텅 비지 않게, 겹치는 것만 빼고 그대로 둬요
+  if (ex && tour && tour.live()) { if (furn.includes(put) && !bare) { adoptStage(null, ex, put); saveF(); } return; }   // 사용법을 따라 하다 꾸며 둔 집이 텅 비지 않게, 겹치는 것만 빼고 그대로 둬요
   if (ex) toast('예시 가구는 치웠어요', { label: '예시도 같이 두기', go: () => {
     if (!furn.includes(put) || bare) return;   // 그사이 지웠거나 전체를 비웠으면 그만둬요
     adoptStage(null, ex, put); saveF(); toast('겹치는 것만 빼고 예시 가구를 함께 놓았어요');
@@ -4981,9 +4982,17 @@ if (window.MirissokTour) {
   // 꾹 눌러 볼 가구: 방금 놓은 것부터, 화면에서 벽이나 카드에 가리지 않고 바로 잡히는 것을 골라요
   const where = f => { const v = new THREE.Vector3(wx(f.x), Math.min(f.h / 100, 1.2) * .6 * wallG.scale.y, wz(f.y)).project(camera), r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
   const pickSpot = only => { camera.updateMatrixWorld(); for (const f of only ? [only] : furn.filter(f => !isFx(f) && !f.lock).reverse().concat(hasStage() ? stageAll.items : []).slice(0, 40)) { const [x, y] = where(f); if ([[0, 0], [-30, 0], [30, 0], [0, -30], [0, 45]].some(([a, b]) => document.elementFromPoint(x + a, y + b) !== cv)) continue; const q = editAt({ clientX: x, clientY: y }); if (q && (q.f === f || q.ex === f)) return () => where(f); } return null; };
-  tour = MirissokTour.start({
+  // 사용법을 시작하기 전 모습을 적어 뒀다가, 마치거나 건너뛰면 가구·바닥재·벽을 그대로 되돌려요
+  let was = null; const marks = a => a.filter(o => o === HOUSE).length;
+  const mark = () => { was = { k: localStorage.getItem(FKEY), s: serF(), u: undoS.slice(), r: redoS.slice() }; };
+  const reset = async () => {
+    const w = was; if (!w) return; const n = marks(undoS) - marks(w.u), same = serF() === w.s; if (same && n <= 0 && undoS.length === w.u.length) return;
+    if (!same) restoreF(w.s); for (let i = 0; i < n && houseBack; i++) await houseBack(); undoS = w.u.slice(); redoS = w.r.slice(); histBtns(); { const t = $('vToast'); if (t) t.hidden = true; } $('editNote').hidden = !houseBack;
+    try { if (n > 0) localStorage.setItem(FKEY, w.s); else if (w.k == null) localStorage.removeItem(FKEY); else localStorage.setItem(FKEY, w.k); } catch (e) { }   // 저장해 둔 것도 시작 전 그대로
+  };
+  tour = MirissokTour.start({ mark, reset: () => { calm(); reset(); },
     app: view.parentElement, cv, view, coarse, MOB, toast, mode: () => mode, tab: () => sTab, count: () => furn.filter(f => !isFx(f)).length,
-    overview: fit => { calm(); if (mode !== 'ov') setMode('ov'); if (fit) fitOverview(); }, busy: () => !!(renderOverlay || frameBar || photoBusy), ended: () => { calm(); furnBar(); },
+    overview: fit => { calm(); if (mode !== 'ov') setMode('ov'); if (fit) fitOverview(); }, busy: () => !!(renderOverlay || frameBar || photoBusy), ended: () => { calm(); reset(); was = null; furnBar(); },
     spot: f => { f = furn.includes(f) ? f : null; let s = f && pickSpot(f); if (f && !s) { const d = new THREE.Vector3(wx(f.x), orbit.target.y, wz(f.y)).sub(orbit.target); orbit.target.add(d); camera.position.add(d); orbit.update(); s = pickSpot(f); } if (!s) { fitOverview(); s = pickSpot(); } return s; }, sel: () => selF,
     rooms: () => { const b = $('roomsBox'), s = MOB.matches ? sBody : sheet; b.open = true; s.scrollTop += b.getBoundingClientRect().top - s.getBoundingClientRect().top - (MOB.matches ? 0 : $('sTabs').offsetHeight); },   // 방 크기 표가 바로 보이게
     pose: () => ({ mode, x: P.x, z: P.z, yaw: P.yaw, pitch: mode === 'fp' ? P.pitch : P.elev, tx: orbit.target.x, tz: orbit.target.z, az: orbit.getAzimuthalAngle(), pol: orbit.getPolarAngle(), dist: camera.position.distanceTo(orbit.target) })
@@ -5013,6 +5022,7 @@ const still = (() => {
   }
   // 한 장: i번째 햇빛 자리·하늘 방향·화면 어긋남으로 그려요
   const seq = (i, k) => (.5 + i * [.8191725134, .6710436067, .5497004779, .4502995221, .7548776662, .5698402910][k]) % 1;
+  // 그린 뒤에는 빛의 자리(matrixWorld)까지 되돌려요. 안 그러면 sig가 달라져 모으기를 끝없이 다시 시작하고, 집이 0.5초마다 깜빡여요
   function shade(i, W, H2, dpr, go) {
     const sp = sun.position.clone(), v = camera.view && camera.view.enabled ? { ...camera.view } : null, keep = [hemi.intensity, sun2.intensity, sun2.color.clone(), sun2.position.clone(), RL.rlK.value.z, RL.rlObjK.value], jx = (seq(i, 0) - .5) / dpr, jy = (seq(i, 1) - .5) / dpr;
     try {
@@ -5020,7 +5030,7 @@ const still = (() => {
       const a = seq(i, 2) * 6.2832, b = Math.sqrt(seq(i, 3)) * sp.length() * .03, u = new THREE.Vector3(-sp.z, 0, sp.x).normalize(), w = new THREE.Vector3().crossVectors(sp, u).normalize(); sun.position.copy(sp).addScaledVector(u, Math.cos(a) * b).addScaledVector(w, Math.sin(a) * b);
       const ph = seq(i, 4) * 6.2832, z = Math.sqrt(1 - seq(i, 5) * .97), q = Math.sqrt(1 - z * z); sun2.position.set(Math.cos(ph) * q * 20, z * 20, Math.sin(ph) * q * 20);
       STILL_LIGHT(); go();
-    } finally { sun.position.copy(sp); [hemi.intensity, sun2.intensity] = keep; sun2.color.copy(keep[2]); sun2.position.copy(keep[3]); RL.rlK.value.z = keep[4]; RL.rlObjK.value = keep[5]; if (v) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else camera.clearViewOffset(); }
+    } finally { sun.position.copy(sp); [hemi.intensity, sun2.intensity] = keep; sun2.color.copy(keep[2]); sun2.position.copy(keep[3]); RL.rlK.value.z = keep[4]; RL.rlObjK.value = keep[5]; sun.updateMatrixWorld(); sun2.updateMatrixWorld(); if (v) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else camera.clearViewOffset(); }
   }
   function one() {
     renderer.getDrawingBufferSize(size); const W = size.x, H2 = size.y; make(W, H2); if (!n) { wipe(R.sum); wipe(R.part); }
