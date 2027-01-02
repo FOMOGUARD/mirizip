@@ -2,7 +2,5 @@
   "name": "mirissok-link",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  "d1_databases": [{ "binding": "DB", "database_name": "mirissok-link" }],
-  // 한 사람이 1분에 30개까지만 저장
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }]
+  "d1_databases": [{ "binding": "DB", "database_name": "mirissok-link" }]
 }
