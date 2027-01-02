@@ -1,0 +1,7 @@
+{
+  "name": "mirissok-link",
+  "private": true,
+  "description": "미리쏙 짧은 링크 저장소",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.45.0" }
+}
