@@ -244,8 +244,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .vpanel{max-height:calc(100dvh - 70px)}
 }
 .home{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:700;color:var(--ink)}
-.home img,.lmark img{display:block}
-.lmark{display:grid;justify-items:center;gap:12px}
+.home img{display:block}
 .home:hover{background:var(--chip)}
 .stabs,.pkarea{display:none}
 @media(max-width:760px),(max-height:500px){.stabs{display:flex}}
