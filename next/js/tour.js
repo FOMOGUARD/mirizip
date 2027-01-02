@@ -29,10 +29,10 @@
       { k: 'furn', t: '가구를 놓아 보세요', in: () => { C.overview(true); mine = null; n0 = C.count(); }, now: () => C.count() > n0 ? (mine = C.sel() || mine, { text: '실제 크기 그대로 놓였어요', ok: true, slow: 1 })
         : !opened('furn') ? { text: "'가구 놓기'를 누르세요", ring: tab('furn') } : MOB.matches ? { text: '마음에 드는 가구를 톡 누르세요', ring: app.querySelector('.tcards') } : { text: "종류를 고르고 '집에 놓기'를 누르세요", ring: $('fSubmit') } },
       { k: 'hold', t: '꾹 눌러서 바꿔요', in: () => { C.overview(); held = false; spot = null; spotAt = performance.now() + 450; }, now: () => held ? { text: '누른 채 끌면 옮겨지고, 단추로 돌리기·색·크기를 바꿔요. 벽·창문·문·바닥도 꾹 누르면 고칠 수 있어요.', info: true } : { text: spot ? '이 가구를 꾹 누르고 계세요' : '가구나 벽, 바닥을 꾹 누르고 계세요', hand: 'hold', at: spot } },
-      { k: 'size', t: '방 크기를 확인해요', in: () => C.overview(), now: () => seen ? { text: '방마다 넓이와 가로·세로 길이가 나와요. 가구를 사기 전에 여기서 확인하세요.', info: true } : { text: "'면적·치수'를 누르세요", ring: tab('info') } },
-      { k: 'end', t: '이제 다 아셨어요!', in: () => C.overview(), now: () => ({ text: "꾸민 집은 이 브라우저에 저장돼요. 가족에게 보내거나 사진으로 남길 때는 '저장·공유'를 누르세요.", ring: tab('save'), info: true, last: true }) }
+      { k: 'size', t: '방 크기를 확인해요', in: () => { C.reset(); C.overview(); }, now: () => seen ? { text: '방마다 넓이와 가로·세로 길이가 나와요. 가구를 사기 전에 여기서 확인하세요.', info: true } : { text: "'면적·치수'를 누르세요", ring: tab('info') } },
+      { k: 'end', t: '이제 다 아셨어요!', in: () => C.overview(), now: () => ({ text: "연습하며 바꾼 것은 처음대로 돌려놨어요. 가족에게 보내거나 사진으로 남길 때는 '저장·공유'를 누르세요.", ring: tab('save'), info: true, last: true }) }
     ];
-    let mine = null, at = -2, n0 = 0, held = false, seen = false, spot = null, spotAt = 0, timer = 0, okAt = 0, last = null, sum = {}, down = false, key = '';
+    let mine = null, at = -2, n0 = 0, held = false, seen = false, spot = null, spotAt = 0, timer = 0, okAt = 0, last = null, sum = {}, down = false, key = '', show = null, raf = 0, ox = 0, oy = 0;
     const zero = () => { sum = { pan: 0, turn: 0, zoom: 0, walk: 0, yaw: 0 }; last = null; };
     const on = () => at > -2;
 
@@ -46,13 +46,18 @@
       sum.pan += Math.hypot(c.tx - p.tx, c.tz - p.tz); sum.turn += turn(c.az, p.az) + Math.abs(c.pol - p.pol); sum.zoom += Math.abs(Math.log(c.dist / p.dist));
     }
 
-    const box = (e, r) => { e.style.left = r[0] + 'px'; e.style.top = r[1] + 'px'; if (r.length > 2) { e.style.width = r[2] + 'px'; e.style.height = r[3] + 'px'; } };
+    // 테두리와 손짓은 매 장면 누를 곳을 따라가요. 브라우저마다 화면 기준점이 달라도 맞게, 그린 자리를 다시 재서 어긋난 만큼 옮겨요
+    const PAD = 4, put2 = (e, x, y) => { e.style.left = x + ox + 'px'; e.style.top = y + oy + 'px'; };
     function aim(q) {
-      const t = q.ring && q.ring.offsetParent !== null ? q.ring.getBoundingClientRect() : null; ring.hidden = !t;
-      if (t) { const g = 5, x = Math.max(3, t.left - g), y = Math.max(3, t.top - g); box(ring, [x, y, Math.min(innerWidth - 3, t.right + g) - x, Math.min(innerHeight - 3, t.bottom + g) - y]); ring.classList.toggle('round', q.ring.id === 'joy'); }
+      const t = q.ring && q.ring.offsetParent !== null ? q.ring.getBoundingClientRect() : null, A = app.getBoundingClientRect(); ring.hidden = !t;
+      if (t) {
+        const x = Math.max(A.left + 2, t.left - PAD), y = Math.max(A.top + 2, t.top - PAD), w = Math.min(A.right - 2, t.right + PAD) - x, h = Math.min(A.bottom - 2, t.bottom + PAD) - y, r = parseFloat(getComputedStyle(q.ring).borderTopLeftRadius) || 8;
+        if (w < 8 || h < 8) { ring.hidden = true; } else { ring.style.width = w + 'px'; ring.style.height = h + 'px'; ring.style.borderRadius = q.ring.id === 'joy' ? '50%' : Math.min(r, h / 2) + PAD + 'px'; put2(ring, x, y); const b = ring.getBoundingClientRect(); if (Math.abs(b.left - x) > .5 || Math.abs(b.top - y) > .5) { ox += x - b.left; oy += y - b.top; put2(ring, x, y); } }
+      }
       const v = view.getBoundingClientRect(), a = q.at ? q.at() : q.hand && q.hand !== 'hold' ? [v.left + v.width * .5, Math.max(card.getBoundingClientRect().bottom + 70, v.top + v.height * .62)] : null; hand.hidden = !a; if (!a) return;
-      hand.className = `tohand ${q.hand} ${coarse ? 'touch' : 'mouse'}${down ? ' off' : ''}`; box(hand, a);
+      const c = `tohand ${q.hand} ${coarse ? 'touch' : 'mouse'}${down ? ' off' : ''}`; if (hand.className !== c) hand.className = c; put2(hand, a[0], a[1]);
     }
+    const follow = () => { if (!on()) return; if (show) aim(show); raf = requestAnimationFrame(follow); };
     function paint(s, q, good) {
       const k = [at, q.text, good, q.info, q.goals && q.goals.map(g => sum[g[0]] >= NEED[g[0]]).join()].join('|'); if (k === key) return; key = k;
       card.classList.toggle('good', !!good); title.textContent = good ? '✓ 잘했어요!' : s.t; text.textContent = q.text; chips.hidden = !q.goals; chips.textContent = '';
@@ -61,25 +66,26 @@
       skipB.hidden = !!q.last; noB.hidden = true; nextB.textContent = q.last ? '시작하기' : '다음'; nextB.className = q.info ? 'tonext go' : 'tonext'; foot.hidden = !!good; foot.className = q.info ? 'tofoot' : 'tofoot slim';
     }
     function tick() {
-      if (at < 0) return; const busy = C.busy(); card.hidden = busy; if (busy) { ring.hidden = hand.hidden = true; return; }
+      if (at < 0) return; const busy = C.busy(); card.hidden = busy; if (busy) { show = null; ring.hidden = hand.hidden = true; return; }
       const s = STEPS[at]; measure(); if (s.k === 'size' && !seen && opened('info')) { seen = true; C.rooms(); }
       if (s.k === 'hold' && !held && !spot && spotAt && performance.now() > spotAt) { spot = C.spot(mine); spotAt = 0; }
-      const q = s.now(), good = !!q.ok || okAt > 0; paint(s, q, good); card.classList.toggle('side', s.k === 'walk' && C.mode() !== 'ov'); aim(good ? {} : q);
+      const q = s.now(), good = !!q.ok || okAt > 0; paint(s, q, good); show = good ? {} : q; card.classList.toggle('side', s.k === 'walk' && C.mode() !== 'ov'); aim(show);
       if (good && !okAt) okAt = performance.now() + (q.slow ? 1700 : 1000); else if (okAt && performance.now() > okAt) go(at + 1);
     }
     function go(i) {
       if (i >= STEPS.length) return end(true); at = i; okAt = 0; seen = false; key = ''; zero(); STEPS[i].in(); card.className = 'tour'; log('tour_step', { step: STEPS[i].k }); tick();
     }
+    const begin = () => { C.mark(); go(0); };
     function open(ask) {   // ask: 먼저 물어봐요. 아니면(다시 보기) 바로 시작해요
-      if (on()) end(false, true); app.classList.add('touring'); card.hidden = false; clearInterval(timer); timer = setInterval(tick, 90); if (!ask) { log('tour_start', { by: 'menu' }); return go(0); }
+      if (on()) end(false, true); cancelAnimationFrame(raf); app.classList.add('touring'); card.hidden = false; clearInterval(timer); timer = setInterval(tick, 90); raf = requestAnimationFrame(follow); if (!ask) { log('tour_start', { by: 'menu' }); return begin(); }
       at = -1; key = ''; card.className = 'tour ask'; title.textContent = '처음이신가요?'; text.textContent = '직접 해 보면서 1분이면 다 익혀요.'; dots.hidden = skipB.hidden = chips.hidden = true; foot.hidden = noB.hidden = false; foot.className = 'tofoot'; nextB.textContent = '사용법 보기'; nextB.className = 'tonext go';
     }
     function end(done, quiet) {
-      if (!on()) return; const s = at < 0 ? 'ask' : STEPS[at].k; at = -2; clearInterval(timer); card.hidden = ring.hidden = hand.hidden = true; app.classList.remove('touring'); if (quiet) return;
+      if (!on()) return; const s = at < 0 ? 'ask' : STEPS[at].k; at = -2; show = null; clearInterval(timer); card.hidden = ring.hidden = hand.hidden = true; app.classList.remove('touring'); if (quiet) return C.reset();
       put(done ? 'done' : 'skip'); log(done ? 'tour_done' : 'tour_skip', { step: s }); C.ended(); if (!done) C.toast("사용법은 위쪽 ⚙에서 다시 볼 수 있어요");
     }
-    skipB.onclick = noB.onclick = () => end(false); nextB.onclick = () => { if (at < 0) { log('tour_start', { by: 'first' }); go(0); } else go(at + 1); };
-    return { on, open, skip: () => end(false), held: () => { held = true; } };
+    skipB.onclick = noB.onclick = () => end(false); nextB.onclick = () => { if (at < 0) { log('tour_start', { by: 'first' }); begin(); } else go(at + 1); };
+    return { on, live: () => at >= 0, open, skip: () => end(false), held: () => { held = true; } };
   }
   root.MirissokTour = { want, start };
 })(window);
