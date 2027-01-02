@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>미리쏙 | 3D로 우리 집 둘러보기</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="미리쏙">
+<meta property="og:title" content="미리쏙 | 3D로 우리 집 둘러보기">
+<meta property="og:description" content="링크를 누르면 3D 집이 열려요. 걸어보고, 방 크기를 재고, 가구 배치를 확인해 보세요.">
+<meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+// 짧은 링크(…/v#열글자)의 입구: 3D 화면으로 넘겨요. ?s=는 열 때마다 다른 표시라, 저장된 예전 화면이나 보던 집이 나오지 않아요 (집 정보 아님)
+(function go() {
+  var m = location.hash.match(/^#([0-9A-Za-z]{10})(?![0-9A-Za-z])/);
+  if (m) location.replace('viewer.html?s=' + Date.now().toString(36) + '#k=' + m[1]);
+  else addEventListener('hashchange', go, { once: true });
+})();
+</script>
+</head>
+<body>
+<p style="font:16px/1.6 sans-serif;max-width:420px;margin:20vh auto;padding:0 20px;text-align:center">링크가 잘렸을 수 있어요. 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.<br><a href="./">미리쏙 처음으로</a></p>
+</body>
+</html>

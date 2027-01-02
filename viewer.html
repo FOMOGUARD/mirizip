@@ -7,7 +7,7 @@
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
-  gtag('config', 'G-XZ9S5RDKSE');
+  gtag('config', 'G-XZ9S5RDKSE', { page_location: location.href.split('#')[0] });   // # 뒤(링크에 담긴 집·열쇠)는 통계로 보내지 않아요
   // 미리쏙 주요 행동 세기: mjT('이름', {추가 정보})
   function mjT(n, p) { try { gtag('event', n, p || {}); } catch (e) { } }
 </script>
@@ -223,13 +223,14 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-<script src="js/config.js"></script>
+<script src="js/config.js?v=2"></script>
 <script src="js/store.js?v=5"></script>
 <script src="js/measure.js?v=5"></script>
 <script src="js/person.js?v=2"></script>
 <script src="js/pets.js?v=1"></script>
 <script src="js/walk.js?v=1"></script>
 <script src="js/link.js?v=1"></script>
+<script src="js/short.js?v=1"></script>
 <script src="js/check.js?v=4"></script>
 <script src="js/wall-edit.js?v=7"></script>
 <script src="js/decor.js?v=9"></script>
@@ -239,7 +240,7 @@
 <script src="js/lamps.js?v=5"></script>
 <script src="js/shell.js?v=1"></script>
 <script src="js/tour.js?v=1"></script>
-<script src="js/viewer.js?v=20270102-photo3"></script>
-<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'></script><!-- End Cloudflare Web Analytics -->
+<script src="js/viewer.js?v=20270102-short1"></script>
+<!-- Cloudflare Web Analytics (짧은 링크로 연 화면은 빼요: 주소의 # 뒤에 열쇠가 있어서) --><script>if (!/[#&]k=/.test(location.hash)) { var cfb = document.createElement('script'); cfb.type = 'module'; cfb.setAttribute('data-cf-beacon', '{"token": "12a9fe14b0e641e580adef28dcf85a4d"}'); cfb.src = 'https://static.cloudflareinsights.com/beacon.min.js'; document.body.appendChild(cfb); }</script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

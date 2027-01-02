@@ -3,5 +3,8 @@ window.MIRIJIP_CONFIG = Object.assign({
   // 카카오톡 공유 버튼 자리. true면 저장·공유 탭에 [카카오톡 · 링크 복사 · 사진 저장] 버튼 줄이 보여요.
   // 아직 카카오 SDK·앱 키는 쓰지 않아서, 카카오톡 버튼을 누르면 안내 문구만 나와요. false면 예전 화면 그대로예요.
   // (시험할 때는 주소 끝에 ?kakao=1 또는 &kakao=1을 붙이면 이 값과 상관없이 켜져요. kakao=0은 끔)
-  kakaoShare: false
+  kakaoShare: false,
+  // 짧은 링크 저장소(server/) 주소. 비워 두면 예전처럼 집 정보를 링크 안에 다 담아요.
+  // 이미 보낸 짧은 링크는 이 저장소에 있어요. 사이트 도메인을 바꿔도 이 주소(와 저장소)는 그대로 두세요.
+  shareServer: ''
 }, window.MIRIJIP_CONFIG || {});

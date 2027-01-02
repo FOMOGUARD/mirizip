@@ -10,10 +10,14 @@ const params = new URLSearchParams(location.search);
 // 카카오톡 공유 자리: 설정값(js/config.js) 또는 주소의 ?kakao=1/0 (시험용)
 const kakaoOn = params.has('kakao') ? params.get('kakao') === '1' : !!(window.MIRIJIP_CONFIG && window.MIRIJIP_CONFIG.kakaoShare);
 // 링크 주소는 # 뒤만 다를 때가 있어요. 그러면 브라우저가 화면을 새로 열지 않아 보던 집이 그대로 남으니, 집 정보가 바뀌면 직접 새로 열어요
-const linkPart = h => (h.match(/[#&][sd]=[^&]*/) || [''])[0], linkNow = linkPart(location.hash);
+const linkPart = h => (h.match(/[#&][sdk]=[^&]*/) || [''])[0], linkNow = linkPart(location.hash);
 addEventListener('hashchange', () => { if (linkPart(location.hash) !== linkNow) location.reload(); });
 // 받은 링크: #s=(등록된 집 이름.)짧은 글자 → js/link.js로 풀어요. #d=는 12/30 전에 보낸 긴 링크예요 (계속 열려야 해요)
-const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
+// #k=열 글자는 짧은 링크예요: 저장소에서 #s= 뒤에 오던 글자를 받아 와 똑같이 열어요 (js/short.js)
+let linkH = location.hash, linkBad = '';
+const linkK = (linkH.match(/[#&]k=([^&]*)/) || [])[1];
+if (linkK !== undefined) { try { linkH = '#s=' + await MirissokShort.open(linkK); } catch (e) { linkBad = e.message === 'net' ? '링크에 담긴 집을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.' : '이 링크의 집을 찾지 못했어요. 링크가 잘렸을 수 있으니, 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.'; } }
+const linkS = linkH.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (linkH.match(/[#&]d=([^&]+)/) || [])[1];
 const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
 function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; l.style.zIndex = 'auto'; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
@@ -29,6 +33,7 @@ async function unpackLink(str) {
 }
 const hashStr = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 let shared = null;
+if (linkBad) return fail(linkBad);
 // 어느 집인지 모르는 주소면 예시 집을 대신 보여주지 않아요 (받은 사람이 그 집으로 잘못 알 수 있어요)
 if (!linkD && (params.has('s') || linkPart(location.hash) || (!params.get('house') && !params.get('local')))) return fail('링크에 집 정보가 없어요. 링크가 잘렸을 수 있으니, 보낸 사람에게 링크를 다시 받아 전체를 열어주세요.');
 if (linkD) { try { shared = linkS ? MirissokLink.unpack(linkD) : await unpackLink(linkD); } catch (e) { return fail('링크가 잘렸거나 이 브라우저가 너무 오래됐어요. 링크 전체를 복사해 최신 브라우저에서 열어주세요.'); } }
@@ -4721,13 +4726,18 @@ $('sendBtn').onclick = async () => {
     // 소수점이 긴 숫자(0.7400000000000001 같은 높이)는 링크에 담을 수 없어서 셋째 자리까지만 남겨요
     const code = MirissokLink.pack(JSON.parse(JSON.stringify(payload), (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)), reg = /^samples\/([\w/-]+)$/.exec(base);
     // ?s=는 링크마다 다른 짧은 표시예요(집 정보 아님). 주소가 달라야 저장된 예전 화면이나 보던 집이 남지 않고 새로 열려요
-    const url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
+    let url = location.origin + location.pathname + '?s=' + hashStr(code).slice(0, 4) + (mine || reg ? '' : '&house=' + encodeURIComponent(base).replace(/%2F/g, '/')) + '#s=' + (!mine && reg ? reg[1] + '.' : '') + code;
+    // 짧은 링크: 저장소에 맡겨 보고, 안 되면(서버 멈춤·인터넷 문제) 집 정보가 다 담긴 긴 링크를 그대로 보내요
+    const text = (!mine && reg ? reg[1] + '.' : '') + code; let fresh = false;
+    if (MirissokShort.on() && (mine || reg)) { fresh = !MirissokShort.ready(text); if (fresh) lMsg('링크를 만드는 중이에요…'); try { url = new URL('v', location.href.split(/[?#]/)[0]).href + '#' + await MirissokShort.save(text); } catch (e) { console.warn(e); fresh = false; } }
     const out = $('linkOut'); out.value = url; out.hidden = false;   // 복사가 막혀도 링크는 늘 보여줘요
     let done = false;
-    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { btn.disabled = false; return; } } }
+    if (!kakaoOn && navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: house.name + ' 미리쏙', url }); done = true; } catch (e) { if (e.name === 'AbortError') { lMsg(''); btn.disabled = false; return; } } }
     if (!done) {
       // 카카오톡 안 브라우저처럼 복사가 막힌 곳: 예전 방식으로 한 번 더 해보고, 그래도 안 되면 직접 복사하게 안내해요
       let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { out.focus(); out.select(); out.setSelectionRange(0, url.length); try { ok = document.execCommand('copy'); } catch (e2) { } }
+      // 사파리는 저장을 기다린 뒤의 복사·보내기를 막기도 해요. 이제 링크가 준비됐으니 다시 누르면 바로 돼요
+      if (!ok && fresh) { lMsg('짧은 링크가 준비됐어요. 버튼을 한 번 더 누르면 보낼 수 있어요.'); btn.disabled = false; return; }
       if (!ok) { lMsg('이 브라우저에서는 자동 복사가 막혀 있어요. 위 칸의 링크를 길게 눌러 (컴퓨터는 Ctrl+C) 복사한 뒤 붙여넣어 보내세요.'); btn.disabled = false; return; }
     }
     lMsg((done ? '보내기 창을 열었어요.' : kakaoOn ? '링크를 복사했어요. 카카오톡 대화방이나 문자에 붙여넣어 보내세요.' : '링크를 복사했어요. 카톡이나 문자에 붙여넣어 보내세요.') + ' 받은 사람은 링크를 누르면 바로 3D로 보고, 가구도 옮겨볼 수 있어요.');
