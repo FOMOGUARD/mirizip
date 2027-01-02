@@ -69,4 +69,22 @@ const shoot = viewer.slice(viewer.indexOf('async function photoSheet'), viewer.i
   for (const m of fs.readdirSync(new URL('../models/photo', 'file://' + __filename))) assert.match(m, /\.(bin|webp)$/);
   assert.doesNotMatch(pr, /https?:|XMLHttpRequest|sendBeacon/);
 });
+t('고화질 변환: 빛 길을 계산하는 엔진이 먼저, 안 되면 예전 방식, 전부 기기 안에서', () => {
+  const tr = fs.readFileSync(new URL('../js/photo-trace.js', 'file://' + __filename), 'utf8');
+  assert.match(viewer, /r = await tracePhoto\(onStep, onTile\)/); assert.match(viewer, /PHOTO_TRACE = \{ sizes: \[\[3072, 2048\].*maxMs: 200000/);
+  assert.doesNotMatch(tr, /https?:|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
+  assert.match(tr, /finally \{\s*if \(undress\) undress\(\)/);
+});
+t('사진 인화 안내: 멘트와 실제로 올라가는 %, 뒤로 가지 않아요', () => {
+  assert.match(viewer, /사진을 인화중입니다/); assert.match(viewer, /pct = Math\.max\(pct, Math\.min\(\.99, k\)\)/); assert.match(viewer, /role="progressbar" aria-label="사진 인화"/);
+});
+// 상자 나무: 아무 삼각형이나 빠지지 않고, 잎 상자가 그 안의 삼각형을 모두 감싸야 해요
+t('빛 길 계산용 상자 나무가 삼각형을 빠뜨리지 않는다', () => {
+  const win = {}; new Function('window', 'document', 'performance', fs.readFileSync(new URL('../js/photo-trace.js', 'file://' + __filename), 'utf8'))(win, {}, { now: () => 0 });
+  const N = 3000, tri = new Float32Array(N * 9); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < N; i++) { const c = i % 10 ? [r() * 10, r() * 3, r() * 8] : [5, 1, 4]; for (let j = 0; j < 9; j++) tri[i * 9 + j] = c[j % 3] + (i % 10 ? r() * .2 : 0); }   // 열에 하나는 똑같은 자리에 겹쳐서
+  const b = win.MJTrace.build(tri, N), seen = new Set(), st = [0]; assert.equal(new Set(b.idx).size, N); assert.ok(b.deep <= 31, '깊이 ' + b.deep);
+  while (st.length) { const o = st.pop() * 8, q = b.nodes; if (q[o + 7] > 0) for (let i = q[o + 3]; i < q[o + 3] + q[o + 7]; i++) { const t3 = b.idx[i]; assert.ok(!seen.has(t3)); seen.add(t3); for (let j = 0; j < 9; j++) assert.ok(tri[t3 * 9 + j] >= q[o + j % 3] - 1e-6 && tri[t3 * 9 + j] <= q[o + 4 + j % 3] + 1e-6); } else st.push(q[o + 3], q[o + 3] + 1); }
+  assert.equal(seen.size, N);
+});
 console.log(`\n${n} tests passed`);
