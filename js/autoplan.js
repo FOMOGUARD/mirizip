@@ -4,7 +4,8 @@ const MirijipAuto = (() => {
   const TESS = {
     workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
-    langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/'
+    langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/',
+    logger: m => { if (window.MirissokWait) MirissokWait.ocr(m); }   // 기다리는 화면의 게이지가 실제 진행을 따라가게 (js/wait.js)
   };
   const ROOM_WORDS = ['거실', '주방', '식당', '침실', '안방', '욕실', '드레스룸', '알파룸', '현관', '다용도실', '발코니', '실외기', '실외기실', '팬트리', '창고', '서재', '파우더룸', '화장실', '드레스', '현관창고', '테라스', '세탁실', '복도', '반침', '현관팬트리', '대피공간'];
 
