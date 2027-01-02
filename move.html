@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+<title>새 주소로 옮기기 | 미리쏙</title>
+<link rel="stylesheet" href="css/site.css?v=8">
+<style>
+main{max-width:30em;margin:0 auto;padding:max(32px,8vh) 20px 40px}
+main h1{font-size:28px;line-height:1.3;margin:28px 0 12px}
+main p{margin:0 0 16px;color:var(--mute)}
+main .btn{width:100%;justify-content:center;border:0;font-family:inherit;cursor:pointer;margin:0 0 10px;min-height:52px}
+main .btn.ghost{border:1px solid var(--line)}
+#files button{display:block;width:100%;min-height:44px;margin:0 0 8px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <img src="images/brand/logo.svg?v=3" alt="미리쏙" width="116" height="32">
+  <h1 id="h">잠시만요</h1>
+  <p id="p" role="status">저장된 집을 확인하고 있어요.</p>
+  <button class="btn primary" id="go" type="button" hidden>저장된 집 옮기기</button>
+  <div id="files" hidden></div>
+  <a class="btn ghost" id="home" href="./" hidden>새 주소로 가기</a>
+</main>
+<script src="js/store.js?v=5"></script>
+<script src="js/move.js?v=1"></script>
+<script>
+(async () => {
+  const M = MIRISSOK_MOVE, $ = i => document.getElementById(i), say = (h, p) => { $('h').textContent = h; $('p').textContent = p; };
+  const ask = new URLSearchParams(location.search).get('to'), to = M.safe(ask);
+
+  if (!M.old) {   // 새 주소: 예전 주소 창이 보내 주는 집을 받아요
+    $('home').hidden = false; $('home').textContent = '미리쏙 첫 화면으로';
+    if (!M.fresh || !window.opener) return say('옮길 집을 받지 못했어요', '앱 안에서 열린 화면이면 사파리나 크롬에서 다시 열어 주세요. 예전 주소의 집은 그대로 있어요.');
+    say('집을 옮기는 중이에요', '이 화면을 잠깐만 그대로 두세요.');
+    let got = false; const hi = () => { if (!got) window.opener.postMessage({ mirissok: 'ready' }, M.from); }, t = setInterval(hi, 500);
+    const late = setTimeout(() => { if (!got) { clearInterval(t); say('옮기지 못했어요', '예전 주소 화면으로 돌아가 다시 눌러 주세요. 집은 그대로 있어요.'); } }, 20000);
+    addEventListener('message', async e => {
+      if (got || e.origin !== M.from || e.source !== window.opener || !e.data || e.data.mirissok !== 'houses') return;
+      got = true; clearInterval(t); clearTimeout(late);
+      try { const n = await M.put(e.data); window.opener.postMessage({ mirissok: 'done', n }, M.from); location.replace(M.safe(e.data.to)); }
+      catch (err) { window.opener.postMessage({ mirissok: 'fail' }, M.from); say('옮기지 못했어요', '저장 공간이 모자랄 수 있어요. 예전 주소의 집은 그대로 있어요.'); }
+    });
+    return hi();
+  }
+
+  // 예전 주소: 저장된 집을 모아 두었다가, 단추를 누르면 새 창으로 보내요
+  const home = $('home'); home.href = M.to + to;
+  let d; try { d = await M.collect(); } catch (e) { home.hidden = false; return say('저장된 집을 읽지 못했어요', '이 화면을 새로고침해 주세요. 그래도 안 되면 새 주소에서 다시 만들 수 있어요.'); }
+  const n = d.houses.length;
+  if (!n && !d.rooms && !d.lost.length) { if (ask) return location.replace(M.to + to); home.hidden = false; return say('옮길 집이 없어요', '이 브라우저에는 예전 주소에서 만든 집이 없어요. 다른 브라우저나 기기에서 만들었다면 거기서 열어 주세요.'); }
+  const what = [n && `만든 집 ${n}개`, d.rooms && `꾸며 둔 샘플 집 ${d.rooms}개`].filter(Boolean).join(', ');
+  const lost = d.lost.length ? ` (${d.lost.join(', ')}은 그림을 읽지 못해 옮길 수 없어요.)` : '';
+  say('미리쏙 주소가 바뀌었어요', `이제 mirissok.com이에요. 이 기기에 있는 ${what || '집'}을 새 주소로 옮겨 드릴게요. 서버로는 보내지 않아요.` + lost);
+  $('go').hidden = false; home.hidden = false; home.textContent = '옮기지 않고 가기';
+  let w = null, timer = 0;
+  const files = why => {   // 새 창이 막히는 앱 안 브라우저: 집 파일로 옮기기
+    say('바로 옮기지 못했어요', why + ' 사파리나 크롬에서 이 주소를 열거나, 아래에서 집을 파일로 보관한 뒤 새 주소의 \'보관한 파일 열기\'로 열어 주세요.');
+    const box = $('files'); box.textContent = ''; box.hidden = false; $('go').textContent = '다시 옮기기';
+    d.houses.forEach(h => { const b = document.createElement('button'); b.type = 'button'; b.textContent = h.house.name + ' 파일로 보관';
+      b.onclick = async () => { try { const r = await MirijipStore.get(h.id), t = await MirijipFile.send(await MirijipFile.make({ house: r.house, image: r.image, key: h.id }), MirijipFile.name(r.house.name)); if (t) b.textContent = h.house.name + ' 보관했어요'; } catch (e) { b.textContent = h.house.name + ' 파일을 만들지 못했어요'; } }; box.append(b); });
+  };
+  addEventListener('message', e => {
+    if (e.origin !== M.to || !w || e.source !== w || !e.data) return;
+    clearTimeout(timer);
+    if (e.data.mirissok === 'ready') w.postMessage({ mirissok: 'houses', houses: d.houses, ls: d.ls, to }, M.to);
+    else if (e.data.mirissok === 'fail') files('새 주소에 저장하지 못했어요.');
+    else if (e.data.mirissok === 'done') { try { localStorage.setItem('mirissok-moved', String(Date.now())); } catch (err) { }
+      w = null; $('go').hidden = $('files').hidden = true; home.textContent = '새 주소로 가기'; say('다 옮겼어요', '이제 mirissok.com에서 이어서 꾸미세요. 이 창은 닫아도 돼요.'); }
+  });
+  $('go').onclick = () => { clearTimeout(timer); w = window.open(M.to + '/move.html', '_blank'); if (!w) return files('새 창이 막혀 있어요.'); timer = setTimeout(() => files('새 창에서 답이 없어요.'), 12000); };
+})();
+</script>
+</body>
+</html>
