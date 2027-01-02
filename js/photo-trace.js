@@ -52,7 +52,7 @@
     const t = new T.DataArrayTexture(d, AT, AT, Math.max(1, top.length)); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = T.RepeatWrapping; t.generateMipmaps = true; t.needsUpdate = true; return { t, slot };
   }
   function kindOf(m) {   // 재질을 어떻게 다룰지
-    if (m.userData.trace) return m.userData.trace;
+    if (m.visible === false) return 'skip'; if (m.userData.trace) return m.userData.trace;
     if (m.type === 'MeshBasicMaterial') return m.transparent || m.colorWrite === false ? 'skip' : m.toneMapped === false ? 'lit' : 'plain';
     if (!/Standard|Physical/.test(m.type)) return 'skip';
     if (m.transparent && m.opacity < .35 && m.roughness < .12) return 'glass';
@@ -298,10 +298,11 @@ void main() {
       // ---- 2) 기기 속도에 맞춰 몇 번씩 쏠지 정하고, 칸마다 완성해요 ----
       const left = q.maxMs - (performance.now() - t0), px = q.W * q.D; let N = Math.floor(left * .88 / (per * px * 1.12)), W = q.W, H = q.D; N = Math.min(q.max || 256, N); const few = Math.min(q.min || 20, q.max || 256); if (N < few) { const k = Math.max(.45, Math.sqrt(N / few)); W = Math.round(W * k / 2) * 2; H = Math.round(H * k / 2) * 2; N = Math.min(q.max || 256, Math.floor(left * .88 / (per * W * H * 1.12))); } N = Math.max(8, N);
       const M = 36, CAP = q.tile || 1024, nx = Math.ceil(W / CAP), ny = Math.ceil(H / CAP), cw = Math.ceil(W / nx), chh = Math.ceil(H / ny), out = document.createElement('canvas'), g = out.getContext('2d'); out.width = W; out.height = H; Object.assign(info, { W, H, N, tiles: nx * ny });
-      const tw = Math.min(W, cw + M * 2), th = Math.min(H, chh + M * 2), s = set(tw, th); renderer.setSize(tw, th, false); last.uniforms.full.value.set(W, H); let k0 = 0; const order = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) order.push([i, j]);
+      const tw = Math.min(W, cw + M * 2), th = Math.min(H, chh + M * 2), s = set(tw, th); renderer.setSize(tw, th, false); last.uniforms.full.value.set(W, H); let k0 = 0; const order = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) order.push([i, j]); let rate = per * tw * th * 1.1;
       for (const [i, j] of order) {
-        const x = Math.max(0, Math.min(W - tw, i * cw - M)), y = Math.max(0, Math.min(H - th, j * chh - M)), a = Math.round(k0 / order.length * 1e4) / 1e4; await gather(s, [x, y], W, H, N, Math.max(1, Math.round(N / 48)), k => say(.09 + .9 * (k0 + k) / order.length), 0);
-        const r = clean(s, N, fovPx / H, q.rounds || (N < 120 ? 5 : 4)), u = last.uniforms; if (q.probe) q.probe({ r, s, N, tw, th, renderer, ex, wb, join, pass, T, info }); u.tD.value = r.texture[0]; u.tS.value = r.texture[1]; u.t2.value = s.sum.texture[2]; u.k.value = 1 / N; u.org.value.set(x, H - y - th); renderer.setRenderTarget(null); renderer.setViewport(0, 0, tw, th); pass(last, null);
+        const x = Math.max(0, Math.min(W - tw, i * cw - M)), y = Math.max(0, Math.min(H - th, j * chh - M)), n = Math.max(8, Math.min(N, Math.floor((q.maxMs - (performance.now() - t0)) * .96 / (order.length - k0) / rate))), at = performance.now();   // 기기가 뜨거워져 느려지면 남은 칸의 횟수를 줄여 시간을 지켜요
+        await gather(s, [x, y], W, H, n, Math.max(1, Math.round(n / 48)), k => say(.09 + .9 * (k0 + k) / order.length), 0);
+        rate = (performance.now() - at) / n; const r = clean(s, n, fovPx / H, q.rounds || (N < 120 ? 5 : 4)), u = last.uniforms; if (q.probe) q.probe({ r, s, N: n, tw, th, renderer, ex, wb, join, pass, T, info }); u.tD.value = r.texture[0]; u.tS.value = r.texture[1]; u.t2.value = s.sum.texture[2]; u.k.value = 1 / n; u.org.value.set(x, H - y - th); renderer.setRenderTarget(null); renderer.setViewport(0, 0, tw, th); pass(last, null);
         const sx = i * cw, sy = j * chh, w = Math.min(cw, W - sx), h = Math.min(chh, H - sy); g.drawImage(renderer.domElement, sx - x, sy - y, w, h, sx, sy, w, h); k0++; q.onTile && q.onTile(out, k0 / order.length); await fence();
       }
       // 마지막 확인: 까맣거나 하얗기만 한 그림은 실패로 봐요
