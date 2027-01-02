@@ -1,0 +1,13 @@
+// mirissok.com: 이 저장소의 main 브랜치를 Cloudflare가 그대로 보여줘요 (빌드 없음). 올리지 않을 파일은 .assetsignore
+{
+  "name": "mirizip",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "routes": [
+    { "pattern": "mirissok.com", "custom_domain": true },
+    { "pattern": "www.mirissok.com", "custom_domain": true }
+  ],
+  // 저장된 집은 주소마다 따로라서, 다른 주소(workers.dev)로는 열리지 않게 해요
+  "workers_dev": false,
+  "preview_urls": false
+}
