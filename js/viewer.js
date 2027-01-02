@@ -1494,17 +1494,32 @@ const P = { x: wx(st.posMm[0]), z: wz(st.posMm[1]), yaw: 0, pitch: -.05, elev: .
 // 3인칭: 마우스 휠·두 손가락 벌리기로 카메라를 가까이/멀리 (0.55배 ~ 2.5배)
 const setZoom = z => { P.zoom = Math.max(.55, Math.min(Math.max(2.5, Math.max(FW, FD) * 1.8 / who.cam), z)); };   // 멀리 보기는 집 전체가 보일 만큼까지
 cv.addEventListener('wheel', e => { if (mode !== 'tp') return; e.preventDefault(); setZoom(P.zoom * Math.exp(e.deltaY * .0012)); }, { passive: false });
-// 1·3인칭: 두 손가락을 함께 좌우로 밀면 몸을 돌려요 (3인칭은 벌리고 오므리면 줌도 돼요)
+// 1·3인칭 두 손가락: 전체 보기처럼 비틀면 비튼 만큼 그대로 돌고, 벌리고 오므리면 가까이·멀리(3인칭), 함께 밀면 한 손가락처럼 둘러봐요
 let pinch0 = null;
 const tcy = e => (e.touches[0].clientY + e.touches[1].clientY) / 2;
 const tc = e => [(e.touches[0].clientX + e.touches[1].clientX) / 2, Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)];
-cv.addEventListener('touchstart', e => { if (mode !== 'ov' && e.touches.length === 2) { const [cx, d] = tc(e); pinch0 = { d, cx, cy: tcy(e), z: P.zoom }; } }, { passive: true });
+// 둘러보기: 좌우는 몸을 돌리고, 위아래는 1인칭은 고개를, 3인칭은 카메라를 위아래로 움직여요
+function lookBy(dx, dy) {
+  P.yaw -= dx * .005;
+  if (mode === 'fp') P.pitch = Math.max(-1.2, Math.min(1.2, P.pitch - dy * .004));
+  else P.elev = Math.max(.12, Math.min(1.4, P.elev + dy * .004));
+}
+// 3D 화면에 댄 손가락만 세요. 조이스틱을 잡은 손가락까지 세면, 걸으면서 화면을 돌릴 때 두 손가락 조작으로 잘못 봐요
+const cvT = e => ({ touches: e.targetTouches });
+const twoStart = e => {
+  const t = cvT(e); if (mode === 'ov' || t.touches.length !== 2) { pinch0 = null; return; }
+  if (e.type === 'touchstart') cancelFDragForPan();   // 가구 위에서 시작했어도 화면 조작으로 봐요
+  const [cx, d] = tc(t); pinch0 = { d, cx, cy: tcy(t), a: tang(t) };
+};
+cv.addEventListener('touchstart', twoStart, { passive: true });
 cv.addEventListener('touchmove', e => {
-  if (!pinch0 || e.touches.length !== 2) return; const [cx, d] = tc(e);
-  const cy = tcy(e); P.yaw -= (cx - pinch0.cx) * .005 - (cy - pinch0.cy) * .006; pinch0.cx = cx; pinch0.cy = cy;   // 두 손가락: 위로 밀면 오른쪽, 아래로 밀면 왼쪽으로 돌아요 (좌우로 밀어도 돌아요)
-  if (mode === 'tp' && pinch0.d > 10) setZoom(pinch0.z * pinch0.d / d);
+  const t = cvT(e); if (!pinch0 || mode === 'ov' || t.touches.length !== 2) return;
+  const [cx, d] = tc(t), cy = tcy(t), a = tang(t); lookBy(cx - pinch0.cx, cy - pinch0.cy);
+  if (d > 40 && pinch0.d > 40) { const da = a - pinch0.a; P.yaw += Math.atan2(Math.sin(da), Math.cos(da)); }   // 손가락이 너무 가까우면 각도가 흔들려서 믿지 않아요
+  if (mode === 'tp' && d > 10 && pinch0.d > 10) setZoom(P.zoom * pinch0.d / d);
+  pinch0 = { d, cx, cy, a };
 }, { passive: true });
-cv.addEventListener('touchend', e => { if (e.touches.length < 2) pinch0 = null; }, { passive: true });
+for (const t of ['touchend', 'touchcancel']) cv.addEventListener(t, twoStart, { passive: true });
 // 전체 보기: 두 손가락을 함께 상하좌우로 밀면 화면이 그 방향으로 움직이고, 벌리고 오므리면 확대·축소,
 // 서로 반대 방향으로 비틀면(한 손가락은 위로, 한 손가락은 아래로) 집이 그 방향으로 돌아요 (동시에 가능해요)
 const tang = e => Math.atan2(e.touches[1].clientY - e.touches[0].clientY, e.touches[1].clientX - e.touches[0].clientX);
@@ -1761,21 +1776,21 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 let drag = null;
-cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId }; if (mode !== 'ov') cv.setPointerCapture(e.pointerId); });
+const downs = new Set();   // 3D 화면에 대고 있는 손가락들. 둘 중 하나를 떼도 남은 손가락으로 이어서 돌려요
+cv.addEventListener('pointerdown', e => { downs.add(e.pointerId); drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId, multi: downs.size > 1 }; if (mode !== 'ov') cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
-  if (!drag || drag.id !== e.pointerId || mode === 'ov' || pinch0) return;   // 두 손가락일 땐 아래 두 손가락 처리로
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-  P.yaw -= dx * .005;
-  // 위아래로 끌면 1인칭은 고개를 들고 숙이고, 3인칭은 카메라가 위아래로 돌아요
-  if (mode === 'fp') P.pitch = Math.max(-1.2, Math.min(1.2, P.pitch - dy * .004));
-  else P.elev = Math.max(.12, Math.min(1.4, P.elev + dy * .004));
+  if (!drag || drag.id !== e.pointerId || mode === 'ov') return;
+  const dx = drag.x == null ? 0 : e.clientX - drag.x, dy = drag.x == null ? 0 : e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (!pinch0) lookBy(dx, dy);   // 두 손가락일 땐 위의 두 손가락 처리로
 });
-cv.addEventListener('pointerup', e => {
-  if (drag && measuring && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) measureAt(e);
-  drag = null;
-});
+const dragEnd = e => {
+  downs.delete(e.pointerId);
+  if (e.type === 'pointerup' && drag && drag.id === e.pointerId && measuring && !drag.multi && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) measureAt(e);
+  drag = mode !== 'ov' && downs.size ? { id: [...downs][0], x: null, multi: true } : null;   // 이어받은 손가락은 다음 움직임부터 재서 화면이 튀지 않아요
+};
+cv.addEventListener('pointerup', dragEnd); cv.addEventListener('pointercancel', dragEnd);
 
-// 휴대폰 조이스틱
+// 휴대폰 조이스틱 (잡으면 걷는 중이니, 화면에 먼저 댄 손가락은 꾹 누르기가 아니라 둘러보기로 봐요)
 let jx = 0, jy = 0, jid = null;
 function joyMove(e) {
   const r = joy.getBoundingClientRect();
@@ -1783,7 +1798,7 @@ function joyMove(e) {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   jx = x; jy = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`;
 }
-joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); joyMove(e); e.stopPropagation(); });
+joy.addEventListener('pointerdown', e => { clearFPend(); jid = e.pointerId; joy.setPointerCapture(jid); joyMove(e); e.stopPropagation(); });
 joy.addEventListener('pointermove', e => { if (e.pointerId === jid) joyMove(e); });
 const joyEnd = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; knob.style.transform = ''; } };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
