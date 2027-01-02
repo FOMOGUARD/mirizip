@@ -87,4 +87,10 @@ t('빛 길 계산용 상자 나무가 삼각형을 빠뜨리지 않는다', () =
   while (st.length) { const o = st.pop() * 8, q = b.nodes; if (q[o + 7] > 0) for (let i = q[o + 3]; i < q[o + 3] + q[o + 7]; i++) { const t3 = b.idx[i]; assert.ok(!seen.has(t3)); seen.add(t3); for (let j = 0; j < 9; j++) assert.ok(tri[t3 * 9 + j] >= q[o + j % 3] - 1e-6 && tri[t3 * 9 + j] <= q[o + 4 + j % 3] + 1e-6); } else st.push(q[o + 3], q[o + 3] + 1); }
   assert.equal(seen.size, N);
 });
+// 줄을 나눠 계산할 때 그림 밖으로 나가는 줄이 있으면 앞 줄이 한 번 더 더해져 밝은 띠가 생겨요
+t('나눠 계산하는 줄이 그림을 빈틈도 겹침도 없이 덮는다', () => {
+  const src = fs.readFileSync(new URL('../js/photo-trace.js', 'file://' + __filename), 'utf8'), m = src.match(/for \((let y0 = 0; y0 < s\.h; y0 \+= hh)\) \{ pass\(mt, s\.one, \[0, y0, s\.w, (Math\.min\(hh, s\.h - y0\))\]\)/); assert.ok(m);
+  const rows = new Function('s', 'hh', `const o = []; for (${m[1]}) o.push([y0, ${m[2]}]); return o;`);
+  for (const h of [13, 386, 818, 840, 1096]) for (let k = 1; k <= 24; k++) { let at = 0; for (const [y, z] of rows({ h }, Math.ceil(h / k))) { assert.equal(y, at); assert.ok(z > 0); at += z; } assert.equal(at, h); }
+});
 console.log(`\n${n} tests passed`);
