@@ -71,7 +71,7 @@ const shoot = viewer.slice(viewer.indexOf('async function photoSheet'), viewer.i
 });
 t('고화질 변환: 빛 길을 계산하는 엔진이 먼저, 안 되면 예전 방식, 전부 기기 안에서', () => {
   const tr = fs.readFileSync(new URL('../js/photo-trace.js', 'file://' + __filename), 'utf8');
-  assert.match(viewer, /r = await tracePhoto\(onStep, onTile\)/); assert.match(viewer, /PHOTO_TRACE = \{ sizes: \[\[3072, 2048\].*maxMs: 200000/);
+  assert.match(viewer, /r = await tracePhoto\(onStep, onTile\)/); assert.match(viewer, /PHOTO_TRACE = \{ sizes: \[\[3072, 2048\].*maxMs: 100000/);
   assert.doesNotMatch(tr, /https?:|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
   assert.match(tr, /finally \{\s*if \(undress\) undress\(\)/);
 });
@@ -92,5 +92,20 @@ t('나눠 계산하는 줄이 그림을 빈틈도 겹침도 없이 덮는다', (
   const src = fs.readFileSync(new URL('../js/photo-trace.js', 'file://' + __filename), 'utf8'), m = src.match(/for \((let y0 = 0; y0 < s\.h; y0 \+= hh)\) \{ pass\(mt, s\.one, \[0, y0, s\.w, (Math\.min\(hh, s\.h - y0\))\]\)/); assert.ok(m);
   const rows = new Function('s', 'hh', `const o = []; for (${m[1]}) o.push([y0, ${m[2]}]); return o;`);
   for (const h of [13, 386, 818, 840, 1096]) for (let k = 1; k <= 24; k++) { let at = 0; for (const [y, z] of rows({ h }, Math.ceil(h / k))) { assert.equal(y, at); assert.ok(z > 0); at += z; } assert.equal(at, h); }
+});
+// 시간 한도에는 모델을 받고 준비하는 시간까지 들어가야 휴대폰에서 2분 안쪽에 끝나요
+t('고화질 변환의 시간 한도는 누른 때부터 세고 2분을 넘지 않는다', () => {
+  const ms = +viewer.match(/PHOTO_TRACE = \{[^\n]*?maxMs: (\d+)/)[1]; assert.ok(ms <= 120000, ms); assert.match(viewer, /PHOTO_TRACE\.maxMs - \(performance\.now\(\) - t0\)/);
+});
+// 꽃잎이 송이에서 떨어져 떠 있지 않아야 해요 (묶음을 다시 만든 뒤 fix_flowers.py를 빠뜨리면 여기서 걸려요)
+t('꽃다발의 작은 꽃잎이 모두 송이에 붙어 있다', () => {
+  for (const [file, name] of [['kit', 'dVase'], ['kit2', 'dWild'], ['kit3', 'kGreens']]) {
+    const b = require('zlib').gunzipSync(fs.readFileSync(new URL(`../models/${file}.bin`, 'file://' + __filename))), h = b.readUInt32LE(4), head = JSON.parse(b.subarray(8, 8 + h)), [, nv, ni, s, oP, , , , oI] = head[name].p.find(q => q[0] === 'leaf'), o = 8 + h;
+    const P = Array.from({ length: nv }, (_, i) => [0, 1, 2].map(k => b.readInt16LE(o + oP + i * 6 + k * 2) * s / 32767)), ids = new Map(), W = P.map(q => { const k = q.map(v => v.toFixed(5)).join(); if (!ids.has(k)) ids.set(k, ids.size); return ids.get(k); }), up = [...ids.values()], root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < ni; i += 3) { const t3 = [0, 1, 2].map(k => W[b.readUInt16LE(o + oI + (i + k) * 2)]); up[root(t3[1])] = root(t3[0]); up[root(t3[2])] = root(t3[0]); }
+    const g = new Map(); P.forEach((q, i) => { const r = root(W[i]); if (!g.has(r)) g.set(r, []); g.get(r).push(q); });
+    const mid = a => [0, 1, 2].map(k => a.reduce((x, q) => x + q[k], 0) / a.length), far = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), all = [...g.values()], heads = all.filter(a => a.length === 60).map(a => { const c = mid(a); return [c, Math.max(...a.map(q => far(q, c)))]; }), petals = all.filter(a => a.length === 4);
+    assert.ok(heads.length > 10 && petals.length > 100, name); petals.forEach(a => { const c = mid(a); assert.ok(Math.min(...heads.map(([m, r]) => far(c, m) / r)) < 1.3, name + ' 떠 있는 꽃잎'); });
+  }
 });
 console.log(`\n${n} tests passed`);
