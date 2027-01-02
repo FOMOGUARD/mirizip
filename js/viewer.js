@@ -3980,6 +3980,7 @@ const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shado
   passes: 96, maxMs: 60000, sun: 2.7, sky: 1.45, bounce: 2.7, fill: .24, grain: .7, key: .72, ibl: .6, touch: .8 };   // 아래 줄: 여러 장 합치기의 장수·최대 시간·빛 세기
 // 오래 걸리는 사진: 빛이 튕기는 길을 따라가 만든 빛 자리로 훨씬 많이 찍어요 (최대 2분)
 const PHOTO_REAL = { outW: 3072, outH: 2048, passes: 2200, maxMs: 200000, sun: 3.6, room: .75, grain: .26, key: .8, mirror: 160, pilot: 24 };
+const PHOTO_TRACE = { sizes: [[3072, 2048], [2400, 1600], [1800, 1200]], maxMs: 200000, max: 256, sun: 9, sunOpen: 8, opt: {} };   // 빛 길을 계산하는 사진: 크기(고장 나면 한 단계씩 작게), 최대 시간, 점마다 쏘는 횟수의 상한
 let photoEnvRT = null;
 // 천장 가까이 올라오는 붙박이장: 카메라 바로 앞을 가리지 않게 벽처럼 다뤄요
 function tallRects() { const b = new THREE.Box3(), out = []; tallG.updateMatrixWorld(true); tallG.traverse(o => { if (o.isMesh && o.visible) { b.setFromObject(o); out.push([b.min.x * 1000 + CX, b.min.z * 1000 + CY, b.max.x * 1000 + CX, b.max.z * 1000 + CY]); } });
@@ -4193,9 +4194,9 @@ async function photoPasses(focus, onStep, real) {
   }
 }
 // 찍은 화면을 그림 파일로: 가운데에 옅은 미리쏙 로고만 넣고 띠나 다른 글은 넣지 않아요
-async function photoSheet(shrink, real) {
-  const [OW, OH] = shrink ? photoFrame(PHOTO_PLAN.outW, PHOTO_PLAN.outH) : [cv.width, cv.height], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = OW; c.height = OH;
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, OW, OH);
+async function photoSheet(shrink, real, src = cv) {
+  const [OW, OH] = shrink ? photoFrame(PHOTO_PLAN.outW, PHOTO_PLAN.outH) : [src.width, src.height], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = OW; c.height = OH;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, src.width, src.height, 0, 0, OW, OH);
   const px = Math.round(Math.min(OW * .075, OH * .1));
   g.shadowColor = 'rgba(40,30,20,.5)'; g.shadowBlur = px * .16; MJLogo(g, OW / 2, OH / 2, px, 'rgba(255,255,255,.4)');
   const blob = await new Promise(q => real ? c.toBlob(q, 'image/jpeg', .95) : c.toBlob(q, 'image/png')); if (!blob) throw new Error('photo blob');
@@ -4238,12 +4239,40 @@ async function screenPhoto(onStep, real) {
     const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift(); photoBusy = false;
   }
 }
+// ---------- 고화질 변환: 빛 길을 실제처럼 계산하는 사진 (js/photo-trace.js) ----------
+// 가구·벽·색은 화면에 보이는 그대로 쓰고, 빛만 처음부터 다시 계산해요: 창으로 드는 하늘빛과 햇살, 켜진 등, 벽·바닥에 튕긴 빛, 마루에 비친 창.
+async function tracePhoto(onStep, onTile) {
+  if (!renderer.capabilities.isWebGL2 || !stageReady) return null;
+  if (!window.MJTrace) await loadScript('js/photo-trace.js?v=1'); const t0 = performance.now(), open = !ceil.visible, mini = doll && mode === 'ov', focus = new THREE.Vector3(P.x, 0, P.z), room = open ? { all: [], wins: [] } : photoRoom(focus); if (!room) return null;   // open: 천장을 걷고 내려다보는 전체 보기·벽 낮추기
+  const hidden = [], hide = o => { if (o && o.visible) { hidden.push(o); o.visible = false; } }, w0 = view.clientWidth, h0 = view.clientHeight, pr = renderer.getPixelRatio(), old = { real: RL.rlReal.value, oak: RL.rlOak.value, grain: RL.rlGrain.value, wall: M.wall.color.clone(), st: SHELL.top.color.clone(), so: SHELL.out.color.clone(), bump: M.tile.bumpScale }, marks = []; let swap = null; photoBusy = true;
+  try {
+    [labels, dimG, mGroup, extG, ground].forEach(hide); scene.traverse(o => { if (o.userData && (o.userData.swing || o.userData.ring)) hide(o); });
+    if (await photoKit().catch(e => { console.warn(e); return false; })) { const pan = []; upper.traverseVisible(o => { if (o.userData.sheer) pan.push(o); }); swap = MJPhoto.swap([furnG, dollG, propG], pan); } if (photoStop) throw new Error('photo stopped');
+    lightMode(true); hide(lightG); RL.rlReal.value = 1; RL.rlOak.value = kitTex('oak', 1); RL.rlGrain.value = .3; M.mirror.userData.trace = 'mirror'; marks.push(M.mirror); curG.forEach(q => q && q.g && q.g.traverse(o => { if (o.isMesh && o.visible && o.material.side === THREE.DoubleSide) { o.material.userData.trace = o.material.transparent ? 'sheer' : 'leaf'; marks.push(o.material); } })); if (!open) M.wall.color.setRGB(.86, .825, .785); else if (mini && cozy()) { SHELL.top.color.setRGB(.50, .385, .315); SHELL.out.color.setRGB(.42, .33, .27); }   // 아늑한 집의 벽 윗면: 화면과 같은 따뜻한 베이지로
+    const wins = room.all.map(w => ({ ...w })), day = room.wins.length > 0, big = room.wins.slice().sort((a, b) => b.area - a.area)[0], sd = sunDir.clone().normalize();   // 해는 화면에서 비추던 쪽 그대로. 그쪽에 창이 없는 방이면 이 방의 가장 큰 창 쪽에서
+    if (big && !room.wins.some(w => w.mine && -(sd.x * w.nx + sd.z * w.nz) > .25)) sd.set(-big.nx - big.nz * .55, .62, -big.nz + big.nx * .55).normalize();
+    const at = open ? orbit.target : camera.position, lit = bare && !own() ? [] : stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(lampAt)), near = lit.map(l => [l, Math.hypot(wx(l[0]) - at.x, wz(l[1]) - at.z)]).sort((a, b) => a[1] - b[1]).slice(0, open ? 16 : 8);
+    const env = HIGH ? cityView() : await loadViewPhoto() || viewScene(), [W, D] = photoFrame(...PHOTO_TRACE.sizes[Math.min(photoStep, PHOTO_TRACE.sizes.length - 1)]), k = (r, g, b, v) => new THREE.Vector3(r * v, g * v, b * v);
+    camera.clearViewOffset(); camera.aspect = w0 / h0; camera.updateProjectionMatrix(); renderer.setPixelRatio(1); const q = wins.filter(w => w.mine).length;
+    const r = await MJTrace.shoot({ scene, camera, renderer, W, D, maxMs: PHOTO_TRACE.maxMs, max: PHOTO_TRACE.max, onStep, onTile, stop: () => photoStop, portals: wins, open, bg: scene.background && scene.background.isColor ? new THREE.Vector3(...scene.background.clone().convertLinearToSRGB().toArray()) : undefined, groundY: -.31, env, ceilY: open ? 99 : H - .05, ceil: k(1, .93, .84, q ? .075 : .45), sky: open ? [k(1, .97, .93, 1), k(1, .95, .88, .8), k(1, .95, .9, .5)] : [k(.72, .86, 1.08, 1), k(1, 1, 1, 1.15), k(.8, .82, .74, .42)], sun: { dir: sd, color: k(1, .86, .66, open ? PHOTO_TRACE.sunOpen : PHOTO_TRACE.sun), size: open ? .03 : .014 },
+      lamps: near.map(([l]) => ({ x: wx(l[0]), y: l[6], z: wz(l[1]), size: .045, k: (open ? 1.5 : .34) * l[3], r: 1.3, g: .88 + .1 * l[4], b: .5 + .3 * l[4] })), floor: { tex: floorMat.map, rect: new THREE.Vector4(wx(fr[0]), wz(fr[1]), 1000 / (fr[2] - fr[0]), 1000 / (fr[3] - fr[1])) }, tile: MOB.matches ? 768 : 1024, ...(!open ? {} : cozy() ? { white: [1.6, 1, .72], key: .4, top: .68 } : { white: [1.3, 1, .8], key: .47, top: .76 }), ...PHOTO_TRACE.opt });   // 휴대폰은 칸을 작게 나눠 메모리를 아껴요
+    if (!r) return null; const { c, blob } = await photoSheet(false, true, r.canvas); return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0), passes: r.n, real: true, info: r.info };
+  } finally {
+    if (swap) swap.restore(); RL.rlReal.value = old.real; RL.rlOak.value = old.oak; RL.rlGrain.value = old.grain; M.wall.color.copy(old.wall); SHELL.top.color.copy(old.st); SHELL.out.color.copy(old.so); marks.forEach(m => { delete m.userData.trace; }); hidden.forEach(o => { o.visible = true; }); lightMode();
+    camera.clearViewOffset(); renderer.setPixelRatio(pr); const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); viewShift(); photoBusy = false;
+  }
+}
 let photoPose = null;   // '사진 저장'을 누른 순간의 시점. 고화질 변환도 같은 자리에서 찍어요
-async function makeRasterPhoto(onStep, real) {
+async function makeRasterPhoto(onStep, real, onTile) {
   while (photoBusy) await new Promise(r => setTimeout(r, 50));   // 앞서 그만둔 사진이 정리될 때까지
   photoStop = false;
   const t0 = performance.now();
   if (photoPose) { camera.position.copy(photoPose.pos); camera.quaternion.copy(photoPose.quat); camera.updateMatrixWorld(); }
+  if (real) {
+    const f = photoFlag(); photoStep = Math.min(PHOTO_SIZES.length - 1, (f.step || 0) + (f.run ? 1 : 0)); photoFlag({ step: photoStep, run: 1 }); let r = null;   // run이 남아 있으면 지난번에 찍다가 화면이 꺼진 거예요
+    try { r = await tracePhoto(onStep, onTile); } catch (e) { if (photoStop) { photoFlag({ step: photoStep }); throw e; } console.warn('photo trace', e); }
+    photoFlag({ step: r ? photoStep : Math.min(PHOTO_SIZES.length - 1, photoStep + 1) }); if (r) return r;   // 안 되면 아래의 예전 방식으로 찍어요
+  }
   if (mode === 'ov' || low) return screenPhoto(onStep, real);   // 전체보기·미니어처·벽 낮추기: 화면에 보이는 빛과 색 그대로
   const hidden = [];
   const hide = (o) => { if (o && o.visible) { hidden.push(o); o.visible = false; } };
@@ -4408,53 +4437,54 @@ function openPhoto() {
 async function shootPhoto() {
   if (typeof mjT === 'function') mjT('save_photo');
   closePhoto(); closeRender(); photoPose = { pos: camera.position.clone(), quat: camera.quaternion.clone() };
-  const o = document.createElement('div');
-  o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '사진 저장');
-  o.style.cssText = 'position:fixed;inset:0;z-index:60;background:#171310;color:#fffaf1;display:flex;flex-direction:column;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif';
-  o.innerHTML = '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px;min-height:0"><img id="photoImg" alt="사진 미리보기" hidden style="max-width:100%;max-height:100%;border-radius:12px;background:#241d16"><p id="photoWait" style="color:#cbbfa9">사진을 만드는 중이에요…</p></div>'
-    + '<div style="padding:14px 16px calc(16px + env(safe-area-inset-bottom));background:#241d16;border-top:1px solid #3a2f26">'
-    + '<h1 style="font-size:17px;margin:0 0 4px">사진 저장</h1>'
-    + '<p id="photoStatus" role="status" aria-live="polite" style="margin:0 0 12px;font-size:13px;color:#cbbfa9;line-height:1.5">보고 있던 화면 그대로 찍어요. 이 기기 안에서만 만들어요.</p>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-    + '<button type="button" id="photoSave" disabled style="font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:#e8a04c;color:#2a1c0d;flex:1 1 160px">이 사진 저장하기</button>'
-    + '<button type="button" id="photoPath" disabled style="font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">고화질 변환</button>'
-    + '<button type="button" id="photoClose" style="font:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer;background:transparent;color:#fffaf1;border:1px solid #57493a">닫기</button>'
-    + '</div></div>';
+  const o = document.createElement('div'), [pw, ph] = photoFrame(1200, 800);
+  o.className = 'pho'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', '사진 저장'); o.style.setProperty('--pr', (pw / ph).toFixed(4));
+  o.innerHTML = '<div class="phostage"><div class="phopaper" id="photoPaper"><img id="photoImg" alt="사진 미리보기" hidden><canvas id="photoDev" aria-hidden="true" hidden></canvas>'
+    + '<div class="lwlogo" id="photoLogo" aria-hidden="true"><span class="lwghost"></span><span class="lwfill"><i></i></span><span class="lwslot"></span><span class="lwsq"></span></div></div>'
+    + '<div class="phowait" id="photoWait"><p class="phonow">사진을 인화중입니다</p><p class="phopct" id="photoPct" role="progressbar" aria-label="사진 인화" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">0%</p></div></div>'
+    + '<div class="phobar"><h1>사진 저장</h1><p id="photoStatus" role="status" aria-live="polite">보고 있던 화면 그대로 찍어요. 이 기기 안에서만 만들어요.</p>'
+    + '<div class="phobtns"><button type="button" id="photoSave" class="go" disabled>이 사진 저장하기</button><button type="button" id="photoPath" disabled>고화질 변환</button><button type="button" id="photoClose">닫기</button></div></div>';
   document.body.appendChild(o); photoOverlay = o;
-  o.querySelector('#photoClose').onclick = closePhoto;
   const el = q => o.querySelector(q), save = el('#photoSave'), more = el('#photoPath'), status = el('#photoStatus'); let shown = null, busy = false;
+  el('#photoClose').onclick = closePhoto;
+  // 인화 중: 종이 위로 사진이 떠오르고 %가 올라가요. 숫자는 실제로 끝낸 계산의 비율이에요 (뒤로 가지 않아요)
+  let pct = 0, t0 = 0, said = ''; const tell = s => { if (s !== said) status.textContent = said = s; };
+  const develop = k => { if (photoOverlay !== o) return; pct = Math.max(pct, Math.min(.99, k)); const n = Math.floor(pct * 100), p = el('#photoPct'); p.textContent = n + '%'; p.setAttribute('aria-valuenow', n); el('.lwfill i').style.transform = `translateY(${100 - n}%)`; o.style.setProperty('--dev', pct.toFixed(3)); };
+  const begin = real => { pct = 0; said = ''; t0 = performance.now(); o.classList.add('dev'); o.classList.toggle('real', !!real); el('#photoWait').hidden = false; el('#photoLogo').hidden = !!real; develop(0); };
+  const end = () => { o.classList.remove('dev', 'real'); el('#photoWait').hidden = true; el('#photoLogo').hidden = true; el('#photoDev').hidden = true; };
+  const left = () => { const s = (performance.now() - t0) / 1000; if (pct < .15 || s < 6) return ''; const r = s / pct * (1 - pct); return r < 10 ? ' 거의 다 됐어요.' : r < 55 ? ` 약 ${Math.ceil(r / 10) * 10}초 남았어요.` : ` 약 ${Math.ceil(r / 60)}분 남았어요.`; };
   const show = photo => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
-    shown = photo; photoUrl = URL.createObjectURL(photo.blob); const img = el('#photoImg'); img.src = photoUrl; img.hidden = false; el('#photoWait').hidden = true;
-    save.disabled = false; status.textContent = `완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? ` ${photo.passes}장을 합쳤어요.` : ' 더 선명한 사진은 고화질 변환을 눌러 주세요 (최대 4분).'}`;
+    shown = photo; photoUrl = URL.createObjectURL(photo.blob); const img = el('#photoImg'); img.src = photoUrl; img.hidden = false; end();
+    save.disabled = false; tell(`완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? '' : ' 실제로 찍은 것 같은 사진은 고화질 변환을 눌러 주세요 (최대 4분).'}`);
   };
   save.onclick = async () => { save.disabled = true; lMsg(await shareOrDownload(shown.blob, safeName(house.name) + (/jpeg/.test(shown.blob.type) ? '.jpg' : '.png'), house.name)); save.disabled = false; };
-  // 오래 걸리는 사진: 먼저 찍은 사진은 그대로 보여 주고, 다 되면 바꿔 보여요. 다시 누르면 그만둬요
+  // 오래 걸리는 사진: 먼저 찍은 사진 위로 완성된 칸부터 차례로 바뀌어요. 다시 누르면 그만둬요
   const MORE = '고화질 변환';
   more.onclick = async () => {
     if (busy) { photoStop = true; more.disabled = true; return; }
     if (typeof mjT === 'function') mjT('save_photo_real');
-    busy = true; more.textContent = '그만두기'; save.disabled = true; save.style.opacity = .45; let lock = null, stopped = false;
+    busy = true; more.textContent = '그만두기'; save.disabled = true; let lock = null, stopped = false;
     try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }   // 찍는 동안 화면이 꺼지지 않게
-    status.textContent = '같은 구도로 더 크고 선명하게 바꿔요. 최대 4분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.';
+    begin(true); tell('빛이 들어오는 길을 살펴보고 있어요. 최대 4분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.');
     try {
-      const photo = await makeRasterPhoto(k => { if (photoOverlay === o) status.textContent = `고화질로 바꾸는 중이에요… ${Math.round(k * 100)}% · 이 화면을 켜 둔 채 기다려 주세요.`; }, true);
+      const photo = await makeRasterPhoto(k => { develop(k); const l = left(); if (l) tell('창으로 든 빛을 방 구석구석 비추고 있어요.' + l); }, true, c => { if (photoOverlay !== o) return; const d = el('#photoDev'), m = Math.min(1, 1400 / Math.max(c.width, c.height)), w = Math.round(c.width * m), h = Math.round(c.height * m); if (d.width !== w || d.height !== h) { d.width = w; d.height = h; } d.hidden = false; const x = d.getContext('2d'); x.clearRect(0, 0, w, h); x.drawImage(c, 0, 0, w, h); });
       if (photoOverlay !== o) return;
       if (photo.real) { show(photo); more.textContent = MORE; }
-      else { status.textContent = '이 기기에서는 고화질 변환을 끝까지 하지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
+      else { end(); tell('이 기기에서는 고화질 변환을 끝까지 하지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'); more.textContent = MORE; }
     } catch (e) {
       stopped = photoStop; if (!stopped) console.warn(e);
-      if (photoOverlay === o) { status.textContent = stopped ? '그만뒀어요. 지금 보이는 사진은 저장할 수 있어요.' : '사진을 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'; more.textContent = MORE; }
-    } finally { busy = false; save.disabled = !shown; save.style.opacity = 1; more.disabled = false; if (lock) lock.release().catch(() => { }); }
+      if (photoOverlay === o) { end(); tell(stopped ? '그만뒀어요. 지금 보이는 사진은 저장할 수 있어요.' : '사진을 만들지 못했어요. 지금 보이는 사진은 저장할 수 있고, 다시 눌러 볼 수도 있어요.'); more.textContent = MORE; }
+    } finally { busy = false; save.disabled = !shown; more.disabled = false; if (lock) lock.release().catch(() => { }); }
   };
   try {
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const photo = await makeRasterPhoto((k) => { const w = o.querySelector('#photoWait'); if (w) w.textContent = `사진을 만드는 중이에요… ${Math.round(k * 100)}%`; });
+    begin(false); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const photo = await makeRasterPhoto(develop);
     if (photoOverlay !== o) return;
     show(photo); more.disabled = false; save.focus();
   } catch (e) {
     if (photoStop) return; console.warn(e);
-    if (photoOverlay === o) { status.textContent = '사진을 만들지 못했어요. 닫고 다시 눌러 주세요.'; more.disabled = false; }
+    if (photoOverlay === o) { end(); tell('사진을 만들지 못했어요. 닫고 다시 눌러 주세요.'); more.disabled = false; }
   }
 }
 // --- 예전 방식: 패스 트레이싱 분리 모듈 연결 (지금은 버튼에서 부르지 않아요) ---
