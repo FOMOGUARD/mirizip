@@ -1667,7 +1667,8 @@ function placeMeas() { const mb = $('measBox'); if (MOB.matches) { if (mb.parent
 MOB.addEventListener('change', () => { placeMeas(); if (!MOB.matches) sheetSet(false); });
 placeMeas();
 // 휴대폰: 처음 들어왔을 때 한 번만 3D 조작 방법을 한 줄로 알려줘요 (몇 초 뒤나 화면을 만지면 사라져요)
-if (MOB.matches) try {
+const tourWant = !!window.MirissokTour && MirissokTour.want(params, !!shared); let tour = null;   // 처음이면 짧은 사용법(js/tour.js)이 대신 알려줘요
+if (MOB.matches && !tourWant) try {
   if (!localStorage.getItem('mirijip-mhint5')) {   // 한 손가락 이동으로 바뀌어서, 예전에 본 분께도 한 번만 다시 보여줘요
     localStorage.setItem('mirijip-mhint5', '1');
     // 2026-12-15 QA: 만든 집을 처음 열면 위에 치수 안내(#dimBar)도 떠서 두 안내가 겹쳐 읽혔어요.
@@ -2685,6 +2686,7 @@ function putNew(data, auto = false) {
 // 첫 가구를 놓으면 예시 가구가 치워져요. 같이 두고 싶으면 한 번에 되살려요
 const stageFor = t => t.m !== 'fx' && hasStage() && stageAll.items.length ? stageAll : null;
 function exToast(put, ex) {
+  if (ex && tour && tour.on()) { if (furn.includes(put) && !bare) { adoptStage(null, ex, put); saveF(); } return; }   // 사용법을 따라 하다 꾸며 둔 집이 텅 비지 않게, 겹치는 것만 빼고 그대로 둬요
   if (ex) toast('예시 가구는 치웠어요', { label: '예시도 같이 두기', go: () => {
     if (!furn.includes(put) || bare) return;   // 그사이 지웠거나 전체를 비웠으면 그만둬요
     adoptStage(null, ex, put); saveF(); toast('겹치는 것만 빼고 예시 가구를 함께 놓았어요');
@@ -3425,6 +3427,7 @@ let held1 = null;
 // 화면이 버벅여 움직임이 한꺼번에 와도, 처음 밀기 시작한 때가 꾹 누른 시간을 채운 뒤인지 봐요
 function heldLong(e, q) { const L = e.getCoalescedEvents ? e.getCoalescedEvents() : [], m = (L.length ? L : [e]).find(v => Math.hypot(v.clientX - q.x, v.clientY - q.y) > F_GESTURE.lockSlopPx) || e; return m.timeStamp - q.ts >= q.ms; }
 function fire(q) {
+  if (tour) tour.held();
   const e = { clientX: q.lx, clientY: q.ly, pointerId: q.id }; if (q.f) { hidePops(); return pickupFPend(e); }
   clearFPend(); backView(q); tapAt = null; drag = null; orbit.enabled = false; held1 = { ...q, x: q.lx, y: q.ly }; try { cv.setPointerCapture(q.id); } catch (err) { }   // 뜬 단추가 마우스를 가려도 이어서 끌 수 있게
   openEdit(q.q0, e);
@@ -4910,7 +4913,7 @@ if ('CloseWatcher' in window) {
     [() => $('frameNo'), () => $('frameNo').click()],
     [() => shown('vMenu'), closeMenu], [() => shown('fxPop'), hideFxPop], [() => shown('wallTap'), () => wallUI.hidePop()], [() => shown('decorTap'), () => decorUI.hidePop()],
     [() => shown('wallPop'), closeWallEdit], [() => shown('decorCard'), () => decorUI.close()], [() => shown('wallCard') || view.classList.contains('digging'), () => wallUI.close()], [() => shown('chkCard'), () => checkUI && checkUI.close()],
-    [() => fTray.sub(), () => fTray.back()], [() => selF, () => selectF(null)], [() => fTray.big(), () => fTray.small()], [() => MOB.matches && sheet.classList.contains('open'), () => sheetSet(false)]];
+    [() => fTray.sub(), () => fTray.back()], [() => selF, () => selectF(null)], [() => fTray.big(), () => fTray.small()], [() => MOB.matches && sheet.classList.contains('open'), () => sheetSet(false)], [() => tour && tour.on(), () => tour.skip()]];
   let cw = null;
   setInterval(() => {
     const top = LAYERS.find(l => l[0]());
@@ -4972,6 +4975,22 @@ const checkUI = localId && window.MirijipCheck ? MirijipCheck.start({ putFx,
   save: () => queue(async () => { const rec = await MirijipStore.get(localId); await MirijipStore.save({ ...rec, house: cp(house0) }); })
 }) : null;
 { const ps = (params.get('pose') || '').split(','); if (ps.length >= 3 && ps.slice(0, 3).every(v => isFinite(+v))) { P.x = wx(+ps[0]); P.z = wz(+ps[1]); P.yaw = +ps[2] * Math.PI / 180; setMode(ps[3] === 'tp' ? 'tp' : 'fp'); } }
+// ---------- 처음 쓰는 분을 위한 짧은 사용법 (js/tour.js) ----------
+if (window.MirissokTour) {
+  const calm = () => { if (measuring) setMeas(false); closeWallEdit(); wallUI.close(); decorUI.close(); if (checkUI && !$('chkCard').hidden) checkUI.close(); hidePops(); if (selF) selectF(null); closeMenu(); sheetClose(); };
+  // 꾹 눌러 볼 가구: 방금 놓은 것부터, 화면에서 벽이나 카드에 가리지 않고 바로 잡히는 것을 골라요
+  const where = f => { const v = new THREE.Vector3(wx(f.x), Math.min(f.h / 100, 1.2) * .6 * wallG.scale.y, wz(f.y)).project(camera), r = cv.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
+  const pickSpot = only => { camera.updateMatrixWorld(); for (const f of only ? [only] : furn.filter(f => !isFx(f) && !f.lock).reverse().concat(hasStage() ? stageAll.items : []).slice(0, 40)) { const [x, y] = where(f); if ([[0, 0], [-30, 0], [30, 0], [0, -30], [0, 45]].some(([a, b]) => document.elementFromPoint(x + a, y + b) !== cv)) continue; const q = editAt({ clientX: x, clientY: y }); if (q && (q.f === f || q.ex === f)) return () => where(f); } return null; };
+  tour = MirissokTour.start({
+    app: view.parentElement, cv, view, coarse, MOB, toast, mode: () => mode, tab: () => sTab, count: () => furn.filter(f => !isFx(f)).length,
+    overview: fit => { calm(); if (mode !== 'ov') setMode('ov'); if (fit) fitOverview(); }, busy: () => !!(renderOverlay || frameBar || photoBusy), ended: () => { calm(); furnBar(); },
+    spot: f => { f = furn.includes(f) ? f : null; let s = f && pickSpot(f); if (f && !s) { const d = new THREE.Vector3(wx(f.x), orbit.target.y, wz(f.y)).sub(orbit.target); orbit.target.add(d); camera.position.add(d); orbit.update(); s = pickSpot(f); } if (!s) { fitOverview(); s = pickSpot(); } return s; }, sel: () => selF,
+    rooms: () => { const b = $('roomsBox'), s = MOB.matches ? sBody : sheet; b.open = true; s.scrollTop += b.getBoundingClientRect().top - s.getBoundingClientRect().top - (MOB.matches ? 0 : $('sTabs').offsetHeight); },   // 방 크기 표가 바로 보이게
+    pose: () => ({ mode, x: P.x, z: P.z, yaw: P.yaw, pitch: mode === 'fp' ? P.pitch : P.elev, tx: orbit.target.x, tz: orbit.target.z, az: orbit.getAzimuthalAngle(), pol: orbit.getPolarAngle(), dist: camera.position.distanceTo(orbit.target) })
+  });
+  $('t-tour').onclick = () => { closeMenu(); tour.open(false); };
+  if (tourWant) { const wait = setInterval(() => { if (loadEl || !dollReady) return; clearInterval(wait); setTimeout(() => tour.on() || tour.open(true), 900); }, 200); }
+}
 // ---------- 멈춘 화면 다듬기 ----------
 // 미니어처를 가만히 보고 있으면 햇빛·하늘빛 방향과 화면 위치를 조금씩 바꿔 가며 여러 장을 그려 평균을 내요: 부드러운 그림자, 구석 그늘, 매끈한 가장자리가 생겨요.
 // 다 모으면 더 그리지 않아서 평소보다 배터리를 덜 써요. 시점이나 집이 조금이라도 바뀌면 바로 평소 화면으로 돌아가요.
