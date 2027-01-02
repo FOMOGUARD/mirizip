@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head>
+<script src="js/move.js?v=1"></script>
 <!-- Google tag (GA4) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-XZ9S5RDKSE"></script>
 <script>
@@ -20,14 +21,15 @@
 <link rel="manifest" href="images/icons/site.webmanifest">
 <title>미리쏙 | 가구를 옮기기 전에, 미리 넣어보기</title>
 <meta name="description" content="청약 당첨 후 받은 평면도로 3D 집을 만들어 방 크기를 재고, 가구 사이즈를 넣어 미리 배치해 보세요. 무료, 가입·인증 없이.">
+<link rel="canonical" href="https://mirissok.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="미리쏙">
 <meta property="og:title" content="미리쏙 | 가구를 옮기기 전에, 미리 넣어보기">
 <meta property="og:description" content="우리 단지 평면도를 3D로 걸어보고, 방 크기를 재고, 가구를 놓아보세요. 설치 없이 휴대폰에서 바로.">
-<meta property="og:image" content="https://fomoguard.github.io/mirizip/images/og.jpg?v=5">
+<meta property="og:image" content="https://mirissok.com/images/og.jpg?v=5">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://fomoguard.github.io/mirizip/">
+<meta property="og:url" content="https://mirissok.com/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -130,6 +132,8 @@
   <ul class="mylist" id="mylist"></ul>
   <p class="sub"><label class="recv"><span class="ic sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg></span>보관한 파일 열기<input type="file" id="recv" accept=".json,application/json" hidden></label> 보관해 둔 집 파일(.mirijip.json)을 열면 다른 기기에서도 이어서 꾸밀 수 있어요.</p>
   <p class="sub" id="recvMsg"></p>
+  <p class="sub" id="oldAddr" hidden>예전 주소(github.io)에서 만든 집이 안 보이나요? <a href="https://fomoguard.github.io/mirizip/move.html" style="color:var(--acc);font-weight:700">여기서 옮겨 오기</a></p>
+  <script>if (MIRISSOK_MOVE.fresh) document.getElementById('oldAddr').hidden = false;</script>
 </section>
 
 
