@@ -31,7 +31,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/site.css?v=7">
+<link rel="stylesheet" href="css/site.css?v=8">
 </head>
 <body>
 <header class="band top">
@@ -117,8 +117,10 @@
 <section class="band samples" id="find">
   <div id="cxHead"><h2>미리 만들어 둔 단지</h2>
   <p class="sub">우리 단지가 있으면 평면도를 올리지 않고 바로 3D로 볼 수 있어요. 원본 평면도와 겹쳐 보며 맞춘 집이에요.</p>
-  <input class="cxq" id="cxQ" type="search" placeholder="단지·지역 찾기 (예: 창릉, 수원)" aria-label="단지 찾기"></div>
+  <input class="cxq" id="cxQ" type="search" placeholder="단지·지역 찾기 (예: 창릉, 2027년 11월)" aria-label="단지 찾기">
+  <div class="cxwhen" id="cxWhen" role="group" aria-label="입주 시기로 골라 보기" hidden></div></div>
   <div class="cxgrid" id="cxList"></div>
+  <button type="button" class="cxmore" id="cxMore" hidden></button>
   <p class="cxnone" id="cxNone" hidden>찾는 단지가 아직 없어요. 팸플릿 PDF나 평면도 캡처가 있으면 <a href="create.html">내 평면도로 직접 만들 수 있어요</a>.</p>
 </section>
 
@@ -177,6 +179,7 @@ if (LEAD === 'complex') {
   document.getElementById('start').prepend(fd); document.querySelector('.hero').after(document.getElementById('find'));
 }
 </script>
+<script src="js/cxlist.js?v=1"></script>
 <script>
 // 단지 고르기: samples/catalog.json 목록. ?c=단지 로 그 단지의 주택형을 바로 보여줘요 (단지별 주소). ?all=1이면 검수 전 주택형도 보여요
 (async () => {
@@ -185,18 +188,27 @@ if (LEAD === 'complex') {
   const cxs = cat.complexes.map(c => ({ ...c, types: c.types.filter(t => all || !t.draft) })).filter(c => c.types.length);
   const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
   const typeCard = (c, t) => `<a class="tcard" onclick="mjT('open_house',{complex:'${esc(c.id)}',type:'${esc(t.id)}'})" href="viewer.html?house=${encodeURIComponent(t.house)}&c=${encodeURIComponent(c.id)}"><img src="${esc(t.house)}/thumb.jpg?v=6" alt="${esc(c.name)} ${esc(t.name)} 3D 모습" loading="lazy" width="640" height="336"><div><h3>${esc(t.name)}${t.draft || t.review ? ' <small class="draft">검수 전</small>' : ''}</h3><p>${[t.area && `주거전용 ${t.area.toFixed(2)}㎡ (약 ${(t.area * .3025).toFixed(1)}평)`, esc(t.rooms || '')].filter(Boolean).join(' · ')}</p><span class="more">3D로 둘러보기 →</span></div></a>`;
-  const cxCard = c => `<a class="cxcard" onclick="mjT('select_complex',{complex:'${esc(c.id)}'})" href="?c=${encodeURIComponent(c.id)}${all ? '&all=1' : ''}#find" data-k="${esc((c.name + ' ' + (c.region || '') + ' ' + (c.supplier || '')).toLowerCase())}"><img src="${esc(c.types[0].house)}/thumb.jpg?v=6" alt="" loading="lazy" width="640" height="336"><div><h3>${esc(c.name)}</h3><p>${esc([c.region, c.supplier, c.moveIn && c.moveIn + ' 입주'].filter(Boolean).join(' · '))}</p><p class="cxn">주택형 ${c.types.length}개: ${c.types.map(t => esc(t.name)).join(', ')}</p></div></a>`;
+  const now = new Date(), keep = when => `${all ? '&all=1' : ''}${when ? '&when=' + when : ''}`;
+  const cxCard = (c, when) => `<a class="cxcard" onclick="mjT('select_complex',{complex:'${esc(c.id)}'})" href="?c=${encodeURIComponent(c.id)}${keep(when)}#find"><img src="${esc(c.types[0].house)}/thumb.jpg?v=6" alt="" loading="lazy" width="640" height="336"><div><p class="cxin${CxList.bucket(c, now).id === 'tbd' ? ' tbd' : ''}">${esc(CxList.text(c))}</p><h3>${esc(c.name)}</h3><p>${esc([c.region, c.supplier].filter(Boolean).join(' · '))}</p><p class="cxn">주택형 ${c.types.length}개: ${c.types.map(t => esc(t.name)).join(', ')}</p></div></a>`;
   const one = cxs.find(c => c.id === q.get('c'));
   if (one) {
-    document.getElementById('cxHead').innerHTML = `<p class="crumb"><a href="./${all ? '?all=1' : ''}#find">← 모든 단지</a></p><h2>${esc(one.name)}</h2><p class="sub">${esc([one.region, one.supplier, one.moveIn && one.moveIn + ' 입주'].filter(Boolean).join(' · '))} · 주택형을 누르면 3D로 열려요.</p>`;
+    document.getElementById('cxHead').innerHTML = `<p class="crumb"><a href="./${keep(esc(q.get('when') || '')).replace('&', '?')}#find">← 단지 목록</a></p><h2>${esc(one.name)}</h2><p class="sub">${esc([one.region, one.supplier, CxList.text(one)].filter(Boolean).join(' · '))} · 주택형을 누르면 3D로 열려요.</p>`;
     box.className = 'tgrid'; box.innerHTML = one.types.map(t => typeCard(one, t)).join('');
     document.title = one.name + ' 3D 평면도 | 미리쏙';
     if (!location.hash) document.getElementById('find').scrollIntoView();
     return;
   }
-  box.innerHTML = cxs.map(cxCard).join('');
-  const inp = document.getElementById('cxQ');
-  inp.addEventListener('input', () => { const k = inp.value.trim().toLowerCase(); let n = 0; box.querySelectorAll('.cxcard').forEach(a => { const on = !k || a.dataset.k.includes(k); a.hidden = !on; n += on; }); none.hidden = n > 0; });
+  // 입주 시기 단추: 앞으로 입주할 곳은 반년씩, 그다음 입주한 단지와 미정. 처음에는 몇 곳만 보이고 '더 보기'로 이어져요
+  const FIRST = 6, list = CxList.sort(cxs, now), whens = CxList.buckets(cxs, now), inp = document.getElementById('cxQ'), bar = document.getElementById('cxWhen'), more = document.getElementById('cxMore');
+  let when = whens.some(b => b.id === q.get('when')) ? q.get('when') : '', open = false;
+  bar.innerHTML = [{ id: '', label: '전체', n: cxs.length }, ...whens].map(b => `<button type="button" data-w="${b.id}">${b.label} <small>${b.n}</small></button>`).join(''); bar.hidden = false;
+  const draw = () => { const k = inp.value.trim(), hit = list.filter(c => k ? CxList.match(c, k) : !when || CxList.bucket(c, now).id === when), show = k || open ? hit : hit.slice(0, FIRST);
+    box.innerHTML = show.map(c => cxCard(c, when)).join(''); none.hidden = hit.length > 0; more.hidden = show.length === hit.length; more.textContent = `단지 ${hit.length - show.length}곳 더 보기`;
+    bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(!k && b.dataset.w === when))); };
+  bar.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; when = b.dataset.w; open = false; inp.value = ''; draw(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const u = new URL(location.href); when ? u.searchParams.set('when', when) : u.searchParams.delete('when'); history.replaceState(null, '', u); });
+  more.addEventListener('click', () => { const n = box.children.length; open = true; draw(); box.children[n].focus({ preventScroll: true }); });
+  inp.addEventListener('input', draw); draw();
 })();
 </script>
 <script src="js/store.js?v=5"></script>

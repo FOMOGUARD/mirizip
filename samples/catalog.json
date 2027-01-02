@@ -5,7 +5,7 @@
    "name": "고양창릉 A-4BL 신혼희망타운",
    "region": "경기 고양시 덕양구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2028-01",
    "types": [
     {
      "id": "55a",
@@ -35,7 +35,7 @@
    "name": "성남금토 A-4블록 신혼희망타운",
    "region": "경기 성남시 수정구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2027-11",
    "types": [
     {
      "id": "55a",
@@ -86,7 +86,7 @@
    "name": "부천대장 A5·A6블록 신혼희망타운",
    "region": "경기 부천시",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2027-11",
    "types": [
     {
      "id": "46a",
@@ -137,7 +137,7 @@
    "name": "수원당수 A5블록 신혼희망타운",
    "region": "경기 수원시 권선구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2027-06",
    "types": [
     {
      "id": "46a",
@@ -188,7 +188,8 @@
    "name": "고양장항 A-1BL 행복주택",
    "region": "경기 고양시 일산동구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2025-07",
+   "moved": true,
    "types": [
     {
      "id": "21a",
@@ -225,7 +226,8 @@
    "name": "서울공릉 행복주택",
    "region": "서울 노원구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2019-02",
+   "moved": true,
    "types": [
     {
      "id": "16a",
@@ -283,7 +285,8 @@
    "name": "서울양원 S1블록 행복주택",
    "region": "서울 중랑구",
    "supplier": "LH",
-   "moveIn": "",
+   "moveIn": "2022-02",
+   "moved": true,
    "types": [
     {
      "id": "14a",
@@ -320,7 +323,8 @@
    "name": "고덕강일지구 13단지 국민임대",
    "region": "서울 강동구",
    "supplier": "SH",
-   "moveIn": "",
+   "moveIn": "2022-04",
+   "moved": true,
    "types": [
     {
      "id": "29",
@@ -355,9 +359,10 @@
   {
    "id": "dongtan2-a58",
    "name": "동탄2 A58블록",
+   "alias": "동탄 파라곤 3차",
    "region": "경기 화성시",
    "supplier": "",
-   "moveIn": "",
+   "moveIn": "2027-02",
    "types": [
     {
      "id": "82",
@@ -371,9 +376,10 @@
   {
    "id": "osan-a5",
    "name": "오산세교2 A5블록",
+   "alias": "우미 린 포레아시티",
    "region": "경기 오산시",
    "supplier": "",
-   "moveIn": "",
+   "moveIn": "2027-01",
    "types": [
     {
      "id": "85a",
