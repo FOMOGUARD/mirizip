@@ -44,7 +44,7 @@ const cases = [
   },
   {
     name: '거실·주방 이름을 못 읽어 현관 혼자 트인 공간을 차지(QA 18㎡ 현관과 같은 모양)', want: /현관/,
-    make: h => { h.rooms = h.rooms.filter(r => !/거실|주방|현관창고/.test(r.name)); const en = find(h, /^현관$/); en.src = 'geo'; en.areaM2 = null; return h; },
+    make: h => { h.rooms = h.rooms.filter(r => !/거실|주방|현관창고/.test(r.name)); const en = find(h, /^현관$/); en.src = 'geo'; en.areaM2 = null; h.splits = []; return h; }   /* 이름을 못 읽은 집은 바닥 경계도 없어요 */,
   },
   {
     name: '현관창고가 거실 넓이로 잡힘', want: /현관창고/,
