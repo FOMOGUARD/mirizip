@@ -2457,7 +2457,7 @@ function conflicts(f) {
   if (!seat && (any(walls) || any(windows.map(w => w.rectMm)) || any(entry.map(d => d.rectMm)))) out.push('벽에 걸려요');
   if (any([].concat(...fixtures.map(fx => fx.parts && fx.parts.length ? fx.parts : [fx.rectMm])))) out.push('싱크대·변기 같은 붙박이와 겹쳐요');
   if (doorsOn_ && inDoorway(f) && swings.some(sw => limitOf(sw, f) < 85)) out.push('방문이 열리는 범위에 걸려요');
-  if (furn.some(o => clash(f, o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
+  if (!(seat && f.ex) && furn.some(o => clash(f, o) && pts.some(([x, y]) => insideF(o, x, y, 15)))) out.push('다른 가구와 겹쳐요');
   return out;
 }
 // 벽 가까이(12cm 안) 끌면 벽면에 딱 붙여요. 다른 가구 옆면에도 맞춰 붙어요. (반듯한 방향일 때)
@@ -2986,6 +2986,8 @@ function adoptStage(src, all = stageAll, mine = null) {
   out.forEach(o => { o.id = fid++; o.h0 = o.h; o.g = buildFurn(o); furnG.add(o.g); placeF(o); furn.push(o); });
   // 러그 끝이 벽에 살짝 들어가 있던 것은 벽에 맞게 줄여요 (빨간 걸림 표시가 뜨지 않게)
   out.filter(o => o.type === 'rug').forEach(o => { let n = 0; while (conflicts(o).length && n++ < 12) { if (o.w >= o.d) o.w -= 10; else o.d -= 10; } if (n) rebuildF(o); });
+  // 일부러 가까이 붙여 둔 예시(소파 옆 의자, 벽에 기댄 협탁)는 옮기기 전까지 '걸려요'를 띄우지 않아요
+  out.forEach(o => { if (conflicts(o).some(t => /벽|다른 가구/.test(t))) o.seat = [o.x, o.y, o.ang]; });
   refreshF(); if (typeof mjT === 'function') mjT('stage_adopt', { n: out.length });
   return out[items.indexOf(src)];
 }
@@ -3646,9 +3648,9 @@ const SOLID = () => walls.concat(windows.map(w => w.rectMm), doors.map(d => d.re
 // 그 자리에서 벽에 막히지 않고 바로 보이는 방 이름표 중 가장 가까운 방
 const roomAt = (x, y) => { let best = null, bd = Infinity; rooms.forEach(r => { const q = r.posMm; if (!q) return; const dd = Math.hypot(q[0] - x, q[1] - y); if (dd < bd && reach([x, y], q)) { bd = dd; best = r; } }); return best; };
 let wpCur = null;
-// 톡 누른 벽·창문·문 (커튼은 뒤에 있는 창으로 봐요). hz: 눌린 면으로 안 벽 방향, 윗면이면 모름
+// 톡 누른 벽·창문·문 (커튼은 뒤에 있는 창으로 봐요). 바닥에 그린 문 열리는 자리는 바닥으로 봐요. hz: 눌린 면으로 안 벽 방향, 윗면이면 모름
 function wallHit(e) {
-  const t = []; [wallG, upper, doorG].forEach(g => { if (g.visible) g.traverse(o => { if (o.isMesh && o.visible && o.userData.cur == null) t.push(o); }); });
+  const t = []; [wallG, upper, doorG].forEach(g => { if (g.visible) g.traverse(o => { if (o.isMesh && o.visible && o.userData.cur == null && !o.userData.swing) t.push(o); }); });
   const h = rayAt(e).intersectObjects(t, false)[0]; if (!h) return null;
   const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); h.hz = Math.abs(n.y) > .6 ? null : Math.abs(n.z) > Math.abs(n.x);
   const at = h.object.userData.at || (h.object.parent.userData || {}).at; if (at) { h.point.set(wx(at[0]), h.point.y, wz(at[1])); h.hz = null; } return h;   // 열린 문짝을 누르면 그 문이에요
