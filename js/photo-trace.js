@@ -118,8 +118,8 @@
         if (!/varying vec3 vRl/.test(f)) { f = f.replace('#include <common>', '#include <common>\nvarying vec3 vRl;'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRl;').replace('#include <project_vertex>', '#include <project_vertex>\nvRl = (modelMatrix * vec4(transformed, 1.)).xyz;'); }
         const cut = f.indexOf('#include <tonemapping_fragment>'); f = f.slice(0, cut) + G_TAIL(k); sh.fragmentShader = f.replace('#include <common>', '#include <common>' + G_PARS);
       };
-      m.customProgramCacheKey = function () { return 'tr-' + k + key.call(this); }; m.transparent = false; m.depthWrite = true; m.blending = T.NoBlending; m.envMap = null; m.needsUpdate = true;
-      undo.push(() => { own.forEach(([f, has, v]) => { if (has) m[f] = v; else delete m[f]; }); m.transparent = tr; m.depthWrite = dw; m.blending = bl; m.envMap = em; m.envMapIntensity = en; m.needsUpdate = true; });
+      m.customProgramCacheKey = function () { return 'tr-' + k + key.call(this); }; m.transparent = false; m.depthWrite = true; m.blending = T.NoBlending; const pf = m.polygonOffsetFactor; m.polygonOffsetFactor *= .1; m.envMap = null; m.needsUpdate = true;   // 바닥을 앞으로 당기는 값은 그림이 작을수록 커져서 러그를 덮어요
+      undo.push(() => { own.forEach(([f, has, v]) => { if (has) m[f] = v; else delete m[f]; }); m.transparent = tr; m.depthWrite = dw; m.blending = bl; m.polygonOffsetFactor = pf; m.envMap = em; m.envMapIntensity = en; m.needsUpdate = true; });
     });
     return () => { undo.reverse().forEach(f => f()); extra.forEach(m => m.dispose()); };
   }
