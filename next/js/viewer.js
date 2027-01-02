@@ -2208,7 +2208,7 @@ function buildFurn(f) {
         const p2 = fcush(g, .36, .36, .14, iw / 2 - .23, sh + .21, -d / 2 + bd + .17, accent2); p2.rotation.set(-.18, -.12, -.06); }
       break; }
     case 'lsofa': { const sh = Math.min(.45, h * .5), bd = .25, sd = Math.min(.95, d * .6), arm = .18, legH = .09;
-      taperLegs(legH, .08, woodD);
+      const lcw = Math.min(.95, w * .4); [[-w / 2 + .08, -d / 2 + .08], [w / 2 - .08, -d / 2 + .08], [-w / 2 + .08, -d / 2 + sd - .08], [w / 2 - .08, d / 2 - .08], [w / 2 - lcw + .08, d / 2 - .08]].forEach(([x, z]) => fcyl(g, .024, .013, legH, x, legH / 2, z, woodD, 12));   // ㄱ자라서 비어 있는 모서리에는 다리를 두지 않아요
       fmesh(g, w, sh - legH, sd, 0, legH + (sh - legH) / 2, -d / 2 + sd / 2, main);
       fmesh(g, w, h - legH, bd, 0, legH + (h - legH) / 2, -d / 2 + bd / 2, main);
       const cw = Math.min(.95, w * .4);
@@ -3329,10 +3329,10 @@ function setDoll(on) {
 dollReady = true;
 // 가구 모델 받기: 오면 이미 놓은 가구와 예시 가구를 새 모델로 바꿔 그려요. 4초 안에 안 오면 우선 예전 모양으로 보여줘요
 { const show = () => { kitWait = false; dollStageBuilt = null; syncDollVisual(); }, late = setTimeout(show, 4000);
-  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=10'), get('models/kit3.bin?v=10').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('kit ' + r.status); return r.arrayBuffer(); }).then(unzip).then(kitParse), two = Promise.all([get('models/kit2.bin?v=11'), get('models/kit3.bin?v=11').catch(e => { console.warn('국민템 모델을 못 받았어요', e); return {}; })]).then(([a, b]) => Object.assign(a, b));
   // 자주 안 쓰는 모델과 새 소품(kit2)은 1.5초까지만 기다리고, 늦으면 오는 대로 바꿔 그려요
   const more = two.then(k => { for (const n in k) k[n].two = true; return k; }); more.catch(() => { }); const join = k => { Object.assign(KIT, k); kit2On = true; };
-  get('models/kit.bin?v=12').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
+  get('models/kit.bin?v=13').then(async k => { KIT = k; const early = await Promise.race([more.catch(() => null), new Promise(r => setTimeout(r, 1500))]); if (early) join(early); furn.forEach(rebuildF); refreshF(); if (early) return;
       more.then(k => { join(k); const mine = f => FTYPES[f.type].k; furn.filter(mine).forEach(rebuildF); refreshF(); if (stageAll.items.length) { dollStageBuilt = null; syncDollVisual(); } }).catch(e => console.warn('새 가구 모델을 못 받아 기본 모양으로 그려요', e)); })
     .catch(e => { console.warn('가구 모델을 못 받아 기본 모양으로 그려요', e); furn.forEach(rebuildF); refreshF(); }).finally(() => { clearTimeout(late); show(); }); }
 { const b = $('t-doll'); if (b) { b.setAttribute('aria-pressed', doll); b.onclick = () => setDoll(!doll); }
@@ -3981,7 +3981,7 @@ const PHOTO_PLAN = { renderW: 2560, renderH: 1920, outW: 1920, outH: 1440, shado
   passes: 96, maxMs: 60000, sun: 2.7, sky: 1.45, bounce: 2.7, fill: .24, grain: .7, key: .72, ibl: .6, touch: .8 };   // 아래 줄: 여러 장 합치기의 장수·최대 시간·빛 세기
 // 오래 걸리는 사진: 빛이 튕기는 길을 따라가 만든 빛 자리로 훨씬 많이 찍어요 (최대 2분)
 const PHOTO_REAL = { outW: 3072, outH: 2048, passes: 2200, maxMs: 200000, sun: 3.6, room: .75, grain: .26, key: .8, mirror: 160, pilot: 24 };
-const PHOTO_TRACE = { sizes: [[3072, 2048], [2400, 1600], [1800, 1200]], maxMs: 200000, max: 256, sun: 9, sunOpen: 8, opt: {} };   // 빛 길을 계산하는 사진: 크기(고장 나면 한 단계씩 작게), 최대 시간, 점마다 쏘는 횟수의 상한
+const PHOTO_TRACE = { sizes: [[3072, 2048], [2400, 1600], [1800, 1200]], maxMs: 100000, max: 192, min: 10, sun: 9, sunOpen: 8, opt: {} };   // 빛 길을 계산하는 사진: 크기(고장 나면 한 단계씩 작게), 최대 시간, 점마다 쏘는 횟수의 상한
 let photoEnvRT = null;
 // 천장 가까이 올라오는 붙박이장: 카메라 바로 앞을 가리지 않게 벽처럼 다뤄요
 function tallRects() { const b = new THREE.Box3(), out = []; tallG.updateMatrixWorld(true); tallG.traverse(o => { if (o.isMesh && o.visible) { b.setFromObject(o); out.push([b.min.x * 1000 + CX, b.min.z * 1000 + CY, b.max.x * 1000 + CX, b.max.z * 1000 + CY]); } });
@@ -4244,7 +4244,7 @@ async function screenPhoto(onStep, real) {
 // 가구·벽·색은 화면에 보이는 그대로 쓰고, 빛만 처음부터 다시 계산해요: 창으로 드는 하늘빛과 햇살, 켜진 등, 벽·바닥에 튕긴 빛, 마루에 비친 창.
 async function tracePhoto(onStep, onTile) {
   if (!renderer.capabilities.isWebGL2 || !stageReady) return null;
-  if (!window.MJTrace) await loadScript('js/photo-trace.js?v=1'); const t0 = performance.now(), open = !ceil.visible, mini = doll && mode === 'ov', focus = new THREE.Vector3(P.x, 0, P.z), room = open ? { all: [], wins: [] } : photoRoom(focus); if (!room) return null;   // open: 천장을 걷고 내려다보는 전체 보기·벽 낮추기
+  if (!window.MJTrace) await loadScript('js/photo-trace.js?v=2'); const t0 = performance.now(), open = !ceil.visible, mini = doll && mode === 'ov', focus = new THREE.Vector3(P.x, 0, P.z), room = open ? { all: [], wins: [] } : photoRoom(focus); if (!room) return null;   // open: 천장을 걷고 내려다보는 전체 보기·벽 낮추기
   const hidden = [], hide = o => { if (o && o.visible) { hidden.push(o); o.visible = false; } }, w0 = view.clientWidth, h0 = view.clientHeight, pr = renderer.getPixelRatio(), old = { real: RL.rlReal.value, oak: RL.rlOak.value, grain: RL.rlGrain.value, wall: M.wall.color.clone(), st: SHELL.top.color.clone(), so: SHELL.out.color.clone(), bump: M.tile.bumpScale }, marks = []; let swap = null; photoBusy = true;
   try {
     [labels, dimG, mGroup, extG, ground].forEach(hide); scene.traverse(o => { if (o.userData && (o.userData.swing || o.userData.ring)) hide(o); });
@@ -4255,7 +4255,7 @@ async function tracePhoto(onStep, onTile) {
     const at = open ? orbit.target : camera.position, lit = bare && !own() ? [] : stageLamps.concat(furn.filter(f => FTYPES[f.type].m === 'lamp').map(lampAt)), near = lit.map(l => [l, Math.hypot(wx(l[0]) - at.x, wz(l[1]) - at.z)]).sort((a, b) => a[1] - b[1]).slice(0, open ? 16 : 8);
     const env = HIGH ? cityView() : await loadViewPhoto() || viewScene(), [W, D] = photoFrame(...PHOTO_TRACE.sizes[Math.min(photoStep, PHOTO_TRACE.sizes.length - 1)]), k = (r, g, b, v) => new THREE.Vector3(r * v, g * v, b * v);
     camera.clearViewOffset(); camera.aspect = w0 / h0; camera.updateProjectionMatrix(); renderer.setPixelRatio(1); const q = wins.filter(w => w.mine).length;
-    const r = await MJTrace.shoot({ scene, camera, renderer, W, D, maxMs: PHOTO_TRACE.maxMs, max: PHOTO_TRACE.max, onStep, onTile, stop: () => photoStop, portals: wins, open, bg: scene.background && scene.background.isColor ? new THREE.Vector3(...scene.background.clone().convertLinearToSRGB().toArray()) : undefined, groundY: -.31, env, ceilY: open ? 99 : H - .05, ceil: k(1, .93, .84, q ? .075 : .45), sky: open ? [k(1, .97, .93, 1), k(1, .95, .88, .8), k(1, .95, .9, .5)] : [k(.72, .86, 1.08, 1), k(1, 1, 1, 1.15), k(.8, .82, .74, .42)], sun: { dir: sd, color: k(1, .86, .66, open ? PHOTO_TRACE.sunOpen : PHOTO_TRACE.sun), size: open ? .03 : .014 },
+    const r = await MJTrace.shoot({ scene, camera, renderer, W, D, maxMs: Math.max(PHOTO_TRACE.maxMs * .4, PHOTO_TRACE.maxMs - (performance.now() - t0)), max: PHOTO_TRACE.max, min: PHOTO_TRACE.min, onStep, onTile, stop: () => photoStop, portals: wins, open, bg: scene.background && scene.background.isColor ? new THREE.Vector3(...scene.background.clone().convertLinearToSRGB().toArray()) : undefined, groundY: -.31, env, ceilY: open ? 99 : H - .05, ceil: k(1, .93, .84, q ? .075 : .45), sky: open ? [k(1, .97, .93, 1), k(1, .95, .88, .8), k(1, .95, .9, .5)] : [k(.72, .86, 1.08, 1), k(1, 1, 1, 1.15), k(.8, .82, .74, .42)], sun: { dir: sd, color: k(1, .86, .66, open ? PHOTO_TRACE.sunOpen : PHOTO_TRACE.sun), size: open ? .03 : .014 },
       lamps: near.map(([l]) => ({ x: wx(l[0]), y: l[6], z: wz(l[1]), size: .045, k: (open ? 1.5 : .34) * l[3], r: 1.3, g: .88 + .1 * l[4], b: .5 + .3 * l[4] })), floor: { tex: floorMat.map, rect: new THREE.Vector4(wx(fr[0]), wz(fr[1]), 1000 / (fr[2] - fr[0]), 1000 / (fr[3] - fr[1])) }, tile: MOB.matches ? 768 : 1024, ...(!open ? {} : cozy() ? { white: [1.6, 1, .72], key: .4, top: .68 } : { white: [1.3, 1, .8], key: .47, top: .76 }), ...PHOTO_TRACE.opt });   // 휴대폰은 칸을 작게 나눠 메모리를 아껴요
     if (!r) return null; const { c, blob } = await photoSheet(false, true, r.canvas); return { canvas: c, blob, width: c.width, height: c.height, ms: Math.round(performance.now() - t0), passes: r.n, real: true, info: r.info };
   } finally {
@@ -4457,7 +4457,7 @@ async function shootPhoto() {
   const show = photo => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     shown = photo; photoUrl = URL.createObjectURL(photo.blob); const img = el('#photoImg'); img.src = photoUrl; img.hidden = false; end();
-    save.disabled = false; tell(`완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? '' : ' 실제로 찍은 것 같은 사진은 고화질 변환을 눌러 주세요 (최대 4분).'}`);
+    save.disabled = false; tell(`완성했어요. ${photo.width}×${photo.height} · ${(photo.ms / 1000).toFixed(1)}초 걸렸어요.${photo.real ? '' : ' 실제로 찍은 것 같은 사진은 고화질 변환을 눌러 주세요 (보통 1~2분).'}`);
   };
   save.onclick = async () => { save.disabled = true; lMsg(await shareOrDownload(shown.blob, safeName(house.name) + (/jpeg/.test(shown.blob.type) ? '.jpg' : '.png'), house.name)); save.disabled = false; };
   // 오래 걸리는 사진: 먼저 찍은 사진 위로 완성된 칸부터 차례로 바뀌어요. 다시 누르면 그만둬요
@@ -4467,7 +4467,7 @@ async function shootPhoto() {
     if (typeof mjT === 'function') mjT('save_photo_real');
     busy = true; more.textContent = '그만두기'; save.disabled = true; let lock = null, stopped = false;
     try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }   // 찍는 동안 화면이 꺼지지 않게
-    begin(true); tell('빛이 들어오는 길을 살펴보고 있어요. 최대 4분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.');
+    begin(true); tell('빛이 들어오는 길을 살펴보고 있어요. 보통 1~2분 걸려요. 이 화면을 켜 둔 채 기다려 주세요.');
     try {
       const photo = await makeRasterPhoto(k => { develop(k); const l = left(); if (l) tell('창으로 든 빛을 방 구석구석 비추고 있어요.' + l); }, true, c => { if (photoOverlay !== o) return; const d = el('#photoDev'), m = Math.min(1, 1400 / Math.max(c.width, c.height)), w = Math.round(c.width * m), h = Math.round(c.height * m); if (d.width !== w || d.height !== h) { d.width = w; d.height = h; } d.hidden = false; const x = d.getContext('2d'); x.clearRect(0, 0, w, h); x.drawImage(c, 0, 0, w, h); });
       if (photoOverlay !== o) return;

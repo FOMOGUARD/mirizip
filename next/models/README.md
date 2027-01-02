@@ -2,6 +2,7 @@
 
 - `kit.bin`, `kit2.bin`, `kit3.bin`은 gzip으로 묶여 있어요(`pack.py`). `js/viewer.js`가 풀고, 오래된 브라우저에서는 같은 파일 안의 `inflate`로 풀어요. 한 파일은 2MB 아래로 둬요(`tools/test-kit.js`).
 - 바꾼 뒤에는 `js/viewer.js`의 `?v=`를 올리고 `tools/shoot-furn.js`로 목록 그림을 다시 찍어요.
+- `kit.py`로 다시 만들어 `pack.py`로 묶은 뒤에는 `tools/models/fix_flowers.py`를 꼭 돌려요. 꽃다발(`dVase`·`dWild`·`kGreens`)의 떠 있는 꽃잎을 송이에 붙여요.
 - 액자는 모델이 아니라 `js/viewer.js`의 `ART_DRAW`가 그려요. 그림을 더하려면 거기에 넣고 `FTYPES`에 종류를 적어요. 그림은 모두 직접 그린 도형이에요.
 - `knit*.webp`, `linen*.webp`, `loop*.webp`: 니트·리넨·부클 천 질감. `tools/models/tex.py`가 만들어요.
 
