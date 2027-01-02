@@ -16,7 +16,7 @@ addEventListener('hashchange', () => { if (linkPart(location.hash) !== linkNow) 
 const linkS = location.hash.match(/[#&]s=(?:([\w/-]+)\.)?([\w-]+)/), linkD = linkS ? linkS[2] : (location.hash.match(/[#&]d=([^&]+)/) || [])[1];
 const base = (linkS && linkS[1] ? 'samples/' + linkS[1] : params.get('house') || 'samples/goyang-55a').replace(/[^a-zA-Z0-9_\-/]/g, '').replace(/\/+$/, '');
 
-function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
+function fail(msg) { const l = $('loading'); if (!l) return; l.textContent = ''; l.style.zIndex = 'auto'; const t = document.createElement('span'); t.textContent = msg; const b = document.createElement('button'); b.type = 'button'; b.textContent = '다시 시도하기'; b.style.cssText = 'display:block;margin:12px auto 0;min-height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer'; b.onclick = () => location.reload(); l.append(t, b); }
 if (!window.THREE || !THREE.OrbitControls) return fail('3D 화면을 여는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
 
 let house, floorUrl;
@@ -140,7 +140,13 @@ if (house.areas && house.areas.length) {
   });
 } else $('areasBox').hidden = true;
 
-$('loading').remove();
+// 기다리는 화면은 3D가 처음 그려질 때까지 둬요 (예전에는 여기서 바로 없애서 빈 화면이 보였어요).
+let loadEl = $('loading');
+function loaded() {
+  const l = loadEl; if (!l) return; loadEl = null; clearTimeout(loadLate);
+  l.style.pointerEvents = 'none'; l.classList.add('done'); setTimeout(() => l.classList.add('out'), 420); setTimeout(() => l.remove(), 800);
+}
+const loadLate = setTimeout(loaded, 15000);   // 무슨 일이 있어도 화면을 계속 가리지는 않아요
 
 // ---------- 장면 ----------
 const view = $('view'), cv = $('cv');
@@ -4981,7 +4987,7 @@ function STILL_LIGHT() { const c = cozy(); sun2.color.set(0xfff0e0); sun2.intens
     if (Math.abs(camera.near - nn) > nn * .25 || Math.abs(camera.far - ff) > ff * .25) { camera.near = nn; camera.far = ff; camera.updateProjectionMatrix(); } }
   else { if (camera.near > .05) { camera.near = .05; camera.updateProjectionMatrix(); } step(dt); }   // 가까이 볼 때 몸이 잘려 보이지 않게
   doorPose(dt);
-  if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); if (!still.frame()) renderer.render(scene, camera); if (checkUI) checkUI.place(); } requestAnimationFrame(tick);
+  if (!renderOverlay) { sizeLabels(); placeTool(); peekWalls(); wallUI.place(); declutterDims(); if (!still.frame()) renderer.render(scene, camera); if (checkUI) checkUI.place(); if (loadEl && !kitWait) loaded(); } requestAnimationFrame(tick);
 })();
 
 addEventListener('pagehide', () => { const f = photoFlag(); if (f.run) photoFlag({ step: f.step || 0 }); });   // 스스로 나간 건 고장으로 세지 않아요
