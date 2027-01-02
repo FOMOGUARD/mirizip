@@ -2799,9 +2799,9 @@ function propHalf(n) {
 // list: [이름, x, y, z, 돌린 각도(라디안)] m 단위
 function propBuild(list) {
   const out = new THREE.Group(), by = {}, mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
-  list.forEach(([n, x, y, z, ry, sz]) => { const k = KIT[n]; if (!k) return;
+  list.forEach(([n, x, y, z, ry, sz, sx]) => { const k = KIT[n]; if (!k) return;
     if (PROP_KIT.test(n)) { const g = new THREE.Group(); kitAdd(g, k, 1, 1, 1, 0, {}, true); g.position.set(x, y, z); g.rotation.y = ry; out.add(g); return; }
-    const m = mx.clone().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), one.setZ(sz || 1)); k.parts.forEach(p => (by[p.role] = by[p.role] || []).push([p.g, m])); });
+    const m = mx.clone().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), one.set(sx || 1, 1, sz || 1)); k.parts.forEach(p => (by[p.role] = by[p.role] || []).push([p.g, m])); });
   for (const role in by) { let nv = 0, ni = 0; by[role].forEach(([g]) => { nv += g.attributes.position.count; ni += g.index.count; });
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3), I = new Uint32Array(ni); let v = 0, i = 0;
     by[role].forEach(([g, m]) => { const a = g.attributes, e = m.elements, p = a.position.array, r = a.normal.array, c = a.position.count;
@@ -2847,9 +2847,9 @@ function propsFor(f, all, no) {
     if (m === 'toilet') return w < .24 ? [] : [['tRoll', 0, h, B + Math.min(.095, d * .15), 0]];
     if (m === 'tub') return [['tBath', R - .22, h, B + .042, 0]];
     if (m !== 'counter' || d < .33) return [];
-    const tp = f.top || (w >= 1.5 ? { s: -f.w / 4, h: f.w / 4 } : w >= .8 ? { s: 0 } : {}), k = Math.min(1, (d - .02) / .54), out = [];
-    if (tp.s != null && w >= .7) out.push(['kSink', tp.s / 100, h, B + (k < 1 ? .01 + .31 * k : Math.max(.325, d / 2 + .01)), 0, k]);
-    if (tp.h != null && w >= .6) { out.push(['kHob', tp.h / 100, h, B + d / 2 + .01, 0, k]); if (KIT.kOven && propsOn && d > .48) out.push(['kOven', tp.h / 100, h - .88, F + .016, 0]); }
+    const tp = f.top || (w >= 1.5 ? { s: -f.w / 4, h: f.w / 4 } : w >= .8 ? { s: 0 } : {}), k = Math.min(1, (d - .02) / .54), sx = tp.s != null && tp.h != null ? Math.min(1, Math.abs(tp.s - tp.h) / 69) : 1, out = [];   // sx: 짧은 조리대에서 둘이 겹치지 않게 폭도 줄여요
+    if (tp.s != null && w >= .7) out.push(['kSink', tp.s / 100, h, B + (k < 1 ? .01 + .31 * k : Math.max(.325, d / 2 + .01)), 0, k, sx]);
+    if (tp.h != null && w >= .6) { out.push(['kHob', tp.h / 100, h, B + d / 2 + .01, 0, k, sx]); if (KIT.kOven && propsOn && d > .48) out.push(['kOven', tp.h / 100, h - .88, F + .016, 0]); }
     return out;
   }
   if (m === 'coffee') { const { out, put } = T(true); if (w < .62) { put('flowers', -w * .16, -.02, 1) && put('bCup', w * .2, d * .1); return out; }
@@ -2888,27 +2888,29 @@ function fixtureProps(baby) {   // baby: 아기용품이 놓인 집이면 젖병
   const base = [], deco = [], inR = (q, x, y, g = 0) => x > q[0] - g && x < q[2] + g && y > q[1] - g && y < q[3] + g;
   const solid = fixtures.map(f => f.parts && f.parts.length ? f.parts : [f.rectMm]).flat();
   // 주방: 조리대를 긴 변을 따라 5cm 칸으로 나눠, 창 앞에 싱크볼을 두고 알맞게 떨어진 곳에 인덕션을 둬요
-  const segs = []; fixtures.filter(f => f.kind === 'counter').forEach(f => (f.parts && f.parts.length ? f.parts : [f.rectMm]).forEach(r => {
+  const segs = []; fixtures.filter(f => f.kind === 'counter').forEach(f => (f.parts && f.parts.length ? f.parts : [f.rectMm]).forEach((r, pi) => {
     const hz = r[2] - r[0] >= r[3] - r[1], len = hz ? r[2] - r[0] : r[3] - r[1], dep = hz ? r[3] - r[1] : r[2] - r[0]; if (len < 500 || dep < 330 || dep > 1100) return;
     const hit = k => { let c = 0; for (let i = 1; i < 10; i++) { const a = len * i / 10, p = g => k === 't' ? [r[0] + a, r[1] - g] : k === 'b' ? [r[0] + a, r[3] + g] : k === 'l' ? [r[0] - g, r[1] + a] : [r[2] + g, r[1] + a]; if ([60, 120, 200].some(g => { const [x, y] = p(g); return isWall(x, y) || windows.some(w => inR(w.rectMm, x, y, 20)); })) c++; } return c; };
     const [back, n0] = (hz ? ['t', 'b'] : ['l', 'r']).map(k => [k, hit(k)]).sort((a, b) => b[1] - a[1])[0]; if (n0 < 4) return; const v = { t: [0, 1], b: [0, -1], l: [1, 0], r: [-1, 0] }[back];
     const pt = (t, z) => { const o = back === 't' ? r[1] : back === 'b' ? r[3] : back === 'l' ? r[0] : r[2]; return hz ? [r[0] + t, o + v[1] * z] : [o + v[0] * z, r[1] + t]; };   // t: 긴 변 자리, z: 벽에서 떨어진 거리
     const n = Math.floor(len / 50), cell = []; for (let i = 0; i < n; i++) { const t = (i + .5) * 50, c = pt(t, dep / 2), own = segs.some(q => inR(q.r, c[0], c[1])), front = [150, 400].some(k => { const p = pt(t, dep + k); return isWall(p[0], p[1]) || solid.some(q => inR(q, p[0], p[1])); }), p = pt(t, -90);
       const win = windows.some(w => inR(w.rectMm, p[0], p[1], 40) || inR(w.rectMm, ...pt(t, -200), 40)), cab = !windows.some(w => overlap(w.rectMm, strip(r, back, Math.min(350, dep)), 200)) && len >= 600; cell.push({ t, own, front, win, cab, busy: own || t < 40 || t > len - 40 }); }
-    segs.push({ r, len, dep, back, pt, cell, at: f.spots || {} }); }));
+    const sp = f.spots || {}, on = v => Array.isArray(v) ? (v[0] === pi ? v[1] : null) : v, at = { sink: on(sp.sink), hob: on(sp.hob) };   // 도면에서 읽은 자리: 0~1, 또는 [몇 번째 조리대 조각, 0~1]
+    const fix = Array.isArray(sp.sink) || Array.isArray(sp.hob), fit = (v, half) => v == null || !fix ? 1 : Math.max(.6, Math.min(1, (Math.min(v, 1 - v) * len - 50) / half)), ks = fit(at.sink, 380), kh = fit(at.hob, 310), sq = fix && at.sink != null && at.hob != null ? Math.max(.6, Math.min(1, (Math.abs(at.sink - at.hob) * len - 50) / (380 * ks + 310 * kh))) : 1;
+    segs.push({ r, len, dep, back, pt, cell, at, ks: sq * ks, kh: sq * kh }); }));   // ks·kh: 짧은 조리대에서는 도면 자리에 들어가게 싱크볼·인덕션 폭을 줄여요
   const free = (g, t, half, k = 'busy') => { let any = false; for (const c of g.cell) if (Math.abs(c.t - t) < half) { if (c.busy || c[k]) return false; any = true; } return any && t - half >= 25 && t + half <= g.len - 25; };
   const mark = (g, t, half) => g.cell.forEach(c => { if (Math.abs(c.t - t) < half) c.busy = true; }), dist = (g, t, o) => { const a = g.pt(t, 300), b = o.g.pt(o.t, 300); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  const best = (half, score, k) => { let b = null, bs = -1e9; segs.forEach(g => g.cell.forEach(c => { if (!free(g, c.t, half, k)) return; const v = score(g, c.t, c); if (v > bs) { bs = v; b = { g, t: c.t }; } })); return b; };
-  const add = (to, n, o, z, y = .88, sz = 1) => { const p = o.g.pt(o.t, z); to.push([n, wx(p[0]), y, wz(p[1]), BACK_ANG[o.g.back], sz]); }, thin = g => Math.min(1, (g.dep - 20) / 540);   // 얕게 그려진 조리대에서는 싱크볼·인덕션 깊이를 맞춰 줄여요
+  const best = (half, score, k, w) => { let b = null, bs = -1e9; segs.forEach(g => g.cell.forEach(c => { if (!free(g, c.t, half * (w ? g[w] : 1), k)) return; const v = score(g, c.t, c); if (v > bs) { bs = v; b = { g, t: c.t }; } })); return b; };
+  const add = (to, n, o, z, y = .88, sz = 1, sx = 1) => { const p = o.g.pt(o.t, z); to.push([n, wx(p[0]), y, wz(p[1]), BACK_ANG[o.g.back], sz, sx]); }, thin = g => Math.min(1, (g.dep - 20) / 540);   // 얕게 그려진 조리대에서는 싱크볼·인덕션 깊이를 맞춰 줄여요
   const mid = (g, k) => { const c = g.cell.filter(q => q[k]); return c.length ? (c[0].t + c[c.length - 1].t) / 2 : null; };
   let sink = null, hob = null; const was = segs.map(g => g.cell.map(c => c.busy));
   for (const end of [0, 1]) {   // 인덕션 놓을 자리가 안 남으면 싱크볼을 한쪽 끝으로 밀어요
     segs.forEach((g, i) => g.cell.forEach((c, k) => { c.busy = was[i][k]; }));
-    sink = best(380, (g, t) => { const m = mid(g, 'win'); if (g.at.sink != null) return 100 - Math.abs(t - g.at.sink * g.len) / 100; return   /* 도면에 그려진 자리 */ g.len / 1000 + (m != null ? 6 - Math.abs(t - m) / 400 : -Math.abs(t - g.len * .35) / 1000) - end * Math.min(...g.cell.filter(c => !c.front && !c.busy).map(c => Math.abs(c.t - t)).slice(0, 1), 9e3) / 100; }, 'front');
-    if (!sink) break; mark(sink.g, sink.t, 375);
-    hob = best(310, (g, t, c) => g.at.hob != null ? 100 - Math.abs(t - g.at.hob * g.len) / 100 : -Math.abs(dist(g, t, sink) - 1200) / 300 - (c.win ? 1.5 : 0) - (Math.min(t, g.len - t) < 420 ? .8 : 0), 'front'); if (hob) break; }
-  if (sink) { const k = thin(sink.g); add(base, 'kSink', sink, k < 1 ? 10 + 310 * k : Math.max(325, sink.g.dep / 2 + 10), .88, k); }
-  if (hob) { mark(hob.g, hob.t, 300); const z = hob.g.dep / 2 + 10; add(base, 'kHob', hob, z, .88, thin(hob.g));
+    sink = best(380, (g, t) => { const m = mid(g, 'win'); if (g.at.sink != null) return 100 - Math.abs(t - g.at.sink * g.len) / 100; return   /* 도면에 그려진 자리 */ g.len / 1000 + (m != null ? 6 - Math.abs(t - m) / 400 : -Math.abs(t - g.len * .35) / 1000) - end * Math.min(...g.cell.filter(c => !c.front && !c.busy).map(c => Math.abs(c.t - t)).slice(0, 1), 9e3) / 100; }, 'front', 'ks');
+    if (!sink) break; mark(sink.g, sink.t, 375 * sink.g.ks);
+    hob = best(310, (g, t, c) => g.at.hob != null ? 100 - Math.abs(t - g.at.hob * g.len) / 100 : -Math.abs(dist(g, t, sink) - 1200) / 300 - (c.win ? 1.5 : 0) - (Math.min(t, g.len - t) < 420 ? .8 : 0), 'front', 'kh'); if (hob) break; }
+  if (sink) { const k = thin(sink.g); add(base, 'kSink', sink, k < 1 ? 10 + 310 * k : Math.max(325, sink.g.dep / 2 + 10), .88, k, sink.g.ks); }
+  if (hob) { mark(hob.g, hob.t, 300 * hob.g.kh); const z = hob.g.dep / 2 + 10; add(base, 'kHob', hob, z, .88, thin(hob.g), hob.g.kh);
     const side = (n, dx, dz) => add(deco, n, { g: hob.g, t: hob.t + (/[lb]/.test(hob.g.back) ? -dx : dx) }, z + dz * thin(hob.g), .889); const cab = d => (hob.g.cell.find(c => Math.abs(c.t - hob.t - (/[lb]/.test(hob.g.back) ? -d : d)) < 26) || {}).cab; if (KIT.kOven && hob.g.dep > 480) add(deco, 'kOven', hob, hob.g.dep + 16, 0); side('kPot', cab(145) && !cab(-145) ? -145 : 145, -105); side('kPan', -145, 100); }
   // 벽에 안 붙은 조리대(아일랜드)에는 꽃병과 사과 접시
   if (CALM && KIT.kGreens) fixtures.filter(f => f.kind === 'counter').forEach(f => { const r = f.rectMm; if (segs.some(g => overlap(g.r, r)) || r[2] - r[0] < 1100) return; const y = (f.heightM || .87) + .012, cy = wz((r[1] + r[3]) / 2); deco.push(['kGreens', wx(r[0] + (r[2] - r[0]) * .28), y, cy, 0, 1], ['dGreen', wx(r[0] + (r[2] - r[0]) * .68), y, cy, .2, 1]); });
