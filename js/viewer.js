@@ -3082,11 +3082,15 @@ function dollStage(full) {
   doors.concat(entry).forEach(d => { const r = d.rectMm; keep.push(r[2] - r[0] >= r[3] - r[1] ? [r[0], r[1] - 600, r[2], r[3] + 600] : [r[0] - 600, r[1], r[2] + 600, r[3]]); });
   const inR = (q, x, y) => x > q[0] && x < q[2] && y > q[1] && y < q[3];
   const winAt = (x, y, m) => windows.some(w => inR([w.rectMm[0] - m, w.rectMm[1] - m, w.rectMm[2] + m, w.rectMm[3] + m], x, y));
+  let bal = [];
+  // 발코니로 나가는 큰 창 앞 가운데도 비워 둬요 (양쪽이 모두 방이고 바닥까지 내려온 창)
+  windows.forEach(w => { const r = w.rectMm, hz = r[2] - r[0] >= r[3] - r[1], x = (r[0] + r[2]) / 2, y = (r[1] + r[3]) / 2, m = (hz ? r[3] - r[1] : r[2] - r[0]) / 2 + 100; if ((w.sillM ?? 1) > .3 || Math.max(r[2] - r[0], r[3] - r[1]) < 1200) return;
+    if (hz ? at(x, y - m) >= 0 && at(x, y + m) >= 0 : at(x - m, y) >= 0 && at(x + m, y) >= 0) bal.push(hz ? [x - 400, r[1] - 500, x + 400, r[3] + 500] : [r[0] - 500, y - 400, r[2] + 500, y + 400]); });
   const mk = (type, opt, x, y, ang) => { const t = FTYPES[type]; return Object.assign({ type, name: t.n, w: t.w, d: t.d, h: t.h }, opt, { x, y, ang }); };
   const blocked = f => { const c = furn, dv = doorsOn_; furn = c.concat(put.filter(tall)); doorsOn_ = true; const v = conflicts(f).length > 0; furn = c; doorsOn_ = dv; return v; };
   const fits = (f, k, o = {}) => {
     const pts = samples(f, 8, 10); if (!pts.every(([x, y]) => [].concat(k).includes(at(x, y)))) return false;
-    if (!o.tight && pts.some(([x, y]) => keep.some(q => inR(q, x, y)))) return false;
+    if (!o.tight && pts.some(([x, y]) => keep.some(q => inR(q, x, y)) || bal.some(q => inR(q, x, y)))) return false;
     if (blocked(f)) return false;
     if (o.gap) { const v = FRONT[f.ang], g = Object.assign({}, f, { d: o.gap / 10, h: 10, x: f.x + v[0] * (f.d * 5 + o.gap / 2), y: f.y + v[1] * (f.d * 5 + o.gap / 2) });   // 앞쪽에 설 자리
       if (samples(g, 5, 30).some(([x, y]) => at(x, y) < 0 || put.some(p => tall(p) && insideF(p, x, y)))) return false; }
@@ -3115,6 +3119,7 @@ function dollStage(full) {
         // 등 뒤 양 끝이 모두 막힌 벽이어야 해요 (통로를 등지지 않게)
         const hw = f.w * 5 - 40, bx = f.x - v[0] * (hd + 60), by = f.y - v[1] * (hd + 60);
         if ([-hw, 0, hw].some(s => at(bx + v[1] * s, by + v[0] * s) !== -1)) continue;
+        if (o.wall && [-hw, hw].some(s => { const px = bx + v[1] * s, py = by + v[0] * s; return fixtures.some(q => q.kind !== 'shaft' && (q.parts && q.parts.length ? q.parts : [q.rectMm]).some(r => inR(r, px, py))); })) continue;   // 조리대·장을 등지지 않게
         const win = [-hw, 0, hw].some(s => winAt(bx + v[1] * s, by + v[0] * s, 60)), sc = list ? 0 : score(f, win, v); if (sc <= bs && !list) continue;
         if (list && win) continue; if (no.some(q => Math.hypot(q.x - f.x, q.y - f.y) < 300)) continue;
         if (fits(f, k, o)) { if (list) { list.push(Object.assign({}, f)); continue; } bs = sc; best = Object.assign({}, f); }
@@ -3131,7 +3136,9 @@ function dollStage(full) {
   const now = new Date(), xmas = now.getMonth() === 11 || now.getMonth() === 10 && now.getDate() >= 25 || !now.getMonth() && now.getDate() === 1, TREE = xmas ? ['xtree', 65, 125, 55, 110] : ['plant', 55, 130, 50, 120];   // 크리스마스 트리는 11/25~1/1에만, 그 밖에는 잎이 큰 화분
   const pre = full && Array.isArray(house.stage) ? house.stage.map(f => f.type === 'xtree' && !xmas ? { ...f, type: 'plant', w: 50, d: 50, h: 120 } : f) : null;   // 집 파일에 손으로 짠 예시 배치(stage)가 있으면 그대로 써요
   const find = (re, always) => pre && !always ? -1 : rooms.findIndex(r => re.test(r.name));
-  const L = find(/거실/), K = find(/주방|식당/), B1 = Math.max(find(/침실\s*1|안방/), -1), B2 = find(/침실\s*2/), B3 = find(/침실\s*3/), A = find(/알파|서재/), E = find(/현관$/, true), ST = find(/현관\s*창고|창고/, true);
+  const L = find(/거실/), K = find(/주방|식당/), ONE = L >= 0 && /침실|안방/.test(rooms[L].name);   // ONE: 거실과 침실이 한 방인 집(원룸 등)
+  beds = pre ? [] : rooms.map((r, i) => [i, /안방/.test(r.name) ? 0 : +((r.name.match(/침실\s*(\d)/) || [])[1] || 0)]).filter(([i, n]) => /안방|침실\s*\d/.test(rooms[i].name) && !(ONE && i === L)).sort((a, b) => a[1] - b[1]).map(q => q[0]), at0 = re => beds.find(i => re.test(rooms[i].name)) ?? -1;   // 안방이 따로 있으면 안방이 첫 번째 침실이에요
+  const B1 = at0(/안방/) >= 0 ? at0(/안방/) : at0(/침실\s*1/), B2 = B1 >= 0 && /안방/.test(rooms[B1].name) ? beds.find(i => i !== B1) ?? -1 : at0(/침실\s*2/), B3 = beds.find(i => i !== B1 && i !== B2) ?? -1, A = find(/알파|서재/), E = find(/현관$/, true), ST = find(/현관\s*창고|창고/, true);
   const plant = (k, s, type = 'plant', h = 105) => onWall(type, k, { w: 42 * s, d: 42 * s, h: h * s }, {}, (f, w) => sides(f) * 10 + (w ? 4 : 0));   // 방마다 다른 나무를 놓아요
   // 가구 뒤 벽에 액자 걸기 (창·빈 곳에는 안 걸어요)
   const frame = (f, w, h, type = 'art') => { const v = FRONT[f.ang], x = f.x - v[0] * (f.d * 5 - 25), y = f.y - v[1] * (f.d * 5 - 25);
@@ -3140,12 +3147,24 @@ function dollStage(full) {
   if (!full) {   // 이미 가구를 놓은 집: 빈 구석에 소품만 조금
     if (L >= 0) { plant(L, 1, 'olive', 125); onWall('lamp', L, { w: 36, d: 36, h: 150 }, {}, f => sides(f)); } plant(B1, .85, 'sanse', 95); return;
   }
+  // 냉장고: 조리대 끝 바로 옆 벽에 먼저 자리를 잡아요 (키 큰 장과 조리대 사이 빈 칸이 있으면 거기)
+  if (K >= 0) { const cs = [].concat(...fixtures.filter(q => q.kind === 'counter').map(q => q.parts && q.parts.length ? q.parts : [q.rectMm])), gapTo = (f, r) => { const hw = FRONT[f.ang][0] ? f.d * 5 : f.w * 5, hd = FRONT[f.ang][0] ? f.w * 5 : f.d * 5; return Math.hypot(Math.max(0, r[0] - f.x - hw, f.x - hw - r[2]), Math.max(0, r[1] - f.y - hd, f.y - hd - r[3])); };
+    const nearC = f => Math.min(...cs.map(r => gapTo(f, r)));
+    // 조리대 쪽으로 걸어갈 수 있는 자리만 (벽 너머 팬트리에는 놓지 않아요)
+    const open = f => { const v = FRONT[f.ang], x = f.x + v[0] * (f.d * 5 + 300), y = f.y + v[1] * (f.d * 5 + 300); return cs.some(r => { const a = Math.max(r[0], Math.min(r[2], x)), b = Math.max(r[1], Math.min(r[3], y)), n = Math.ceil(Math.hypot(a - x, b - y) / 60); for (let i = 1; i < n; i++) if (walls.some(w => inR(w, x + (a - x) * i / n, y + (b - y) * i / n))) return false; return true; }); };
+    // 양옆이 장·조리대·벽으로 막힌 칸(냉장고 자리)이 가장 좋아요
+    const niche = f => { const v = FRONT[f.ang]; return [-1, 1].every(s => at(f.x + v[1] * s * (f.w * 5 + 90), f.y + v[0] * s * (f.w * 5 + 90)) === -1); };
+    const score = (f, max) => { const g = nearC(f); return g > Math.abs(max) || max < 0 && !niche(f) || !open(f) ? -1e9 : 1000 - g / 10 + sides(f) * 12 + (rooms[K].posMm ? -Math.hypot(f.x - rooms[K].posMm[0], f.y - rooms[K].posMm[1]) / 400 : 0); };
+    const ks = L >= 0 && L !== K && at(...rooms[L].posMm) >= 0 ? [K, L] : [K], put1 = (type, w, d, max, tight) => ks.some(k => onWall(type, k, { w, d, h: 180, color: '#dcd6cc' }, { gap: 500, wall: true, tight }, f => score(f, max)));
+    const sz = ONE ? [['fridge1', 62, 66], ['fridge1', 55, 60]] : [['fridge4', 91, 76], ['fridge1', 70, 70], ['fridge1', 60, 65]];
+    if (cs.length) [-1800, 120, 1500].some(max => sz.some(([type, w, d]) => put1(type, w, d, max) || d < 70 && put1(type, w, d, max, true))); }   // 냉장고 칸 → 조리대 바로 옆 → 1.5m 안
+  if (ONE) bedroom(L, B1 < 0, true);   // 한 방에서 자고 지내는 집은 침대부터 놓아요
   if (L >= 0) {
     const c = rooms[L].posMm, TV = { w: 170, d: 38, h: 42, color: '#b98f62' }, tvs = [];
     onWall('tv', L, TV, { gap: 600 }, null, tvs); if (!tvs.length) { TV.w = 120; onWall('tv', L, TV, { gap: 600 }, null, tvs); }   // 창을 가리지 않고 TV를 둘 수 있는 자리들
     // 소파와 마주 보는 TV 자리: 옆으로 어긋난 정도가 작을수록 좋아요
     const facing = f => { const v = FRONT[f.ang]; let b = null, bo = 900; for (const t of tvs) { if (t.ang !== (f.ang + 180) % 360) continue; const dist = v[0] ? (t.x - f.x) * v[0] : (t.y - f.y) * v[1], off = Math.abs(v[0] ? t.y - f.y : t.x - f.x); if (dist > 1900 && dist < 4800 && off < bo) { bo = off; b = t; } } return b && [b, bo]; };
-    const sofa = onWall('sofa', L, { w: 205, d: 92, h: 82, color: '#8b8c76' }, { gap: 900 }, (f, w, v) => { const t = facing(f); return (w ? -40 : 0) + (t ? 40 - t[1] / 40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300; })
+    const sofa = !ONE && onWall('sofa', L, { w: 205, d: 92, h: 82, color: '#8b8c76' }, { gap: 900 }, (f, w, v) => { const t = facing(f); return (w ? -40 : 0) + (t ? 40 - t[1] / 40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300; })
       || onWall('sofa2', L, { w: 150, d: 85, h: 80, color: '#8b8c76' }, { gap: 700 }, (f, w) => (w ? -40 : 0) - Math.hypot(f.x - c[0], f.y - c[1]) / 300);
     if (sofa) { const v = FRONT[sofa.ang], opp = (sofa.ang + 180) % 360;
       const m = facing(sofa), tv = m && fits(m[0], L, { gap: 600 }) ? add(m[0]) : onWall('tv', L, TV, { gap: 600 }, (f, w) => w ? -1e9 : f.ang === sofa.ang ? -200 : -Math.hypot(f.x - sofa.x, f.y - sofa.y) / 300);
@@ -3167,8 +3186,8 @@ function dollStage(full) {
   }
   if (K >= 0) { const c = rooms[K].posMm, both = L >= 0 ? [K, L] : [K]; let t = null, six = false, flat = true;
     // 의자까지 들어가는 자리를 찾아요: 6인용이 안 되면 4인용
-    for (const [w, d, n] of [[180, 185, 6], [125, 180, 4], [80, 165, 2]]) { const no = []; for (let tryN = 0; tryN < 6; tryN++) { let bd = 2600; t = null;
-      for (const a of [true, false]) for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (!both.includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), q = Math.hypot(x - c[0], y - c[1]); if (q >= bd || no.some(e => Math.hypot(e.x - x, e.y - y) < 150)) continue;
+    for (const [w, d, n, far] of [[180, 185, 6, 2600], [125, 180, 4, 2600], [80, 165, 2, 2600], [125, 180, 4, 4500]]) { const no = [], sep = far > 2600 ? 700 : 150; for (let tryN = 0; tryN < (far > 2600 ? 12 : 6); tryN++) { let bd = far; t = null;
+      for (const a of [true, false]) for (let j = 0; j < G.D; j += 2) for (let i = 0; i < G.W; i += 2) { if (!both.includes(G.own[j * G.W + i])) continue; const [x, y] = G.ctr(i, j), q = Math.hypot(x - c[0], y - c[1]); if (q >= bd || no.some(e => Math.hypot(e.x - x, e.y - y) < sep)) continue;
         const z = { type: 'box', w: a ? w : d, d: a ? d : w, h: 73, ang: 0, x, y }; if (fits(z, both)) { bd = q; t = z; flat = a; } }
       if (!t || walkable(t)) break; no.push(t); t = null; }
       if (t) { put.push(t); six = n; dollPlace('table', t.x, t.y, flat ? 0 : 90, { w, d: 78, h: 73, color: '#b98f62' }); break; } }
@@ -3176,23 +3195,28 @@ function dollStage(full) {
   }
   if (lounge) lounge(); if (tree) tree();
   // 침실: 창이 아닌 벽에 머리를 대고, 양쪽에 협탁이 들어가며 벽 가운데에 가까운 자리를 먼저 골라요
-  const bedroom = (k, main) => { if (k < 0) return; let bed = null;
-    for (const [type, opt] of main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#c9a07a' }]]) {
-      bed = onWall(type, k, opt, { gap: 350 }, (f, w, v) => { const hw = f.w * 5 + 30, hx = f.x - v[0] * (f.d * 5 - 200), hy = f.y - v[1] * (f.d * 5 - 200), u = [v[1], v[0]];
+  function bedroom(k, main, one) { if (k < 0) return; let bed = null;
+    const keepBal = bal; for (const b of [bal, []]) { if (bed || b !== bal && !bal.length) break; bal = b;   // 자리가 없을 만큼 좁으면 발코니 창 앞을 조금 가리더라도 침대는 놓아요
+    for (const [type, opt] of one ? [['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : main ? [['bed', { color: '#c9a07a' }], ['bedSS', { color: '#c9a07a' }], ['bedS', { color: '#c9a07a' }]] : [['bedS', { color: '#c9a07a' }]]) {
+      bed = onWall(type, k, opt, { gap: one ? 250 : 350 }, (f, w, v) => { const hw = f.w * 5 + 30, hx = f.x - v[0] * (f.d * 5 - 200), hy = f.y - v[1] * (f.d * 5 - 200), u = [v[1], v[0]];
         const a = run(hx + u[0] * hw, hy + u[1] * hw, u[0], u[1], k, 2500), b = run(hx - u[0] * hw, hy - u[1] * hw, -u[0], -u[1], k, 2500);
         const foot = run(f.x + v[0] * (f.d * 5 + 20), f.y + v[1] * (f.d * 5 + 20), v[0], v[1], k, 1500);
         return main ? (w ? -80 : 0) + (a >= 450 ? 15 : 0) + (b >= 450 ? 15 : 0) - Math.abs(a - b) / 60 + Math.min(foot, 1000) / 50 : (w ? -30 : 0) + (run(f.x, f.y, 0, 1, k, 1500) < 1200 ? -8 : 0) + (Math.min(a, b) < 150 ? 20 : 0) + Math.max(a, b) / 200 + Math.min(foot, 800) / 80; });
-      if (bed) break; }
+      if (bed) break; } }
+    bal = keepBal;
     if (bed) { const v = FRONT[bed.ang], u = [v[1], v[0]];
       for (const s of main ? [-1, 1] : [-1, 1]) { const x = bed.x - v[0] * (bed.d * 5 - 200) + u[0] * s * (bed.w * 5 + 230), y = bed.y - v[1] * (bed.d * 5 - 200) + u[1] * s * (bed.w * 5 + 230);
         const n = at1('night', k, { w: 40, d: 38, h: 48, color: '#b98f62' }, x, y, bed.ang, { tight: true }); if (n) show(mk('lampmush', { w: 30, d: 30, h: 38, lift: .48 }, x + u[0] * s * 60 - v[0] * 50, y + u[1] * s * 60 - v[1] * 50, 0)); }
       frame(bed, main ? 90 : 60, 50, main ? 'art' : 'arthill');
       show(mk('rug', { w: bed.w + (main ? 90 : 60), d: 150, h: 1, color: '#ddd0ba' }, bed.x + v[0] * 420, bed.y + v[1] * 420, bed.ang)); }
+    if (one) { const d = onWall('desk', k, { w: 100, d: 50, h: 73, color: '#c9a77c' }, { gap: 600 }, (f, w) => (w ? -20 : 0) + sides(f) * 3);
+      if (d) { const v = FRONT[d.ang]; at1('chair', k, { w: 44, d: 48, h: 82, color: '#c9a77c' }, d.x + v[0] * 540, d.y + v[1] * 540, (d.ang + 180) % 360, { tight: true }); }
+      return; }
     if (main) onWall('drawer', k, { w: 90, d: 42, h: 80, color: '#c49c6c' }, { gap: 600 }, (f, w) => (w ? -50 : 0) + sides(f) * 6);
     else { const d = onWall('desk', k, { w: 105, d: 55, h: 73, color: '#c9a77c' }, { gap: 650 }, (f, w) => (w ? 6 : 0) + sides(f) * 3);
       if (d) { const v = FRONT[d.ang]; at1('chair', k, { w: 44, d: 48, h: 82, color: '#c9a77c' }, d.x + v[0] * 540, d.y + v[1] * 540, (d.ang + 180) % 360, { tight: true }); }
       onWall('shelf', k, { w: 75, d: 30, h: 140, color: '#c49c6c' }, { gap: 450 }, (f, w) => (w ? -50 : 0) + sides(f) * 6); }
-    if (main) plant(k, .85, 'areca', 150); else plant(k, .8, k % 2 ? 'sanse' : 'monstera', k % 2 ? 100 : 90); };
+    if (main) plant(k, .85, 'areca', 150); else plant(k, .8, k % 2 ? 'sanse' : 'monstera', k % 2 ? 100 : 90); }
   // 아이방: 서재가 따로 있으면 두 번째 침실을 아이방으로 꾸며요
   const kids = k => { if (k < 0) return; const c = rooms[k].posMm;
     const bed = onWall('kidbed', k, { w: 98, d: 198, h: 78, color: '#dcbd98' }, { gap: 350 }, (f, w, v) => (w ? -30 : 0) + sides(f) * 12 + (run(f.x, f.y, 0, 1, k, 1500) < 1200 ? -8 : 0));
@@ -3218,7 +3242,7 @@ function dollStage(full) {
     if (b) { shoeG = propBuild([['hShoes', wx(b[0]), 0, wz(b[1]), 0]]); dollG.add(shoeG); } }
   // 유모차: 현관 창고에 넣고, 창고가 없거나 좁으면 현관에 둬요
   for (const k of [ST, E]) { if (k < 0) continue; const c = rooms[k].posMm; let s = null;
-    if (!CALM) for (const o of k === ST ? [{ tight: true }] : [{}, { tight: true }]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: cozy() ? '#cbbfac' : '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
+    if (!CALM && !ONE) for (const o of k === ST ? [{ tight: true }] : [{}]) for (const [w, d] of [[55, 85], [48, 75]]) for (const ang of [0, 90]) if (!s) s = near('stroller', k, { w, d, h: 100, color: cozy() ? '#cbbfac' : '#c98a6b' }, c[0], c[1] - 200, ang, k === ST ? 700 : 1500, o);
     if (s) break; }
 }
 function buildDollhouse() {

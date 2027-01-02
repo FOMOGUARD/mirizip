@@ -19,16 +19,14 @@
      "name": "55B형",
      "house": "samples/goyang-55b",
      "area": 55.79,
-     "rooms": "침실 2, 알파룸, 욕실 2",
-     "draft": true
+     "rooms": "침실 2, 알파룸, 욕실 2"
     },
     {
      "id": "55c",
      "name": "55C형",
      "house": "samples/goyang-55c",
      "area": 55.83,
-     "rooms": "침실 2, 알파룸, 욕실 2",
-     "draft": true
+     "rooms": "침실 2, 알파룸, 욕실 2"
     }
    ]
   },
@@ -44,48 +42,380 @@
      "name": "55A형",
      "house": "samples/seongnam-55a",
      "area": 55.83,
-     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55AS 주거약자용도 같은 평면",
-     "review": true
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55AS 주거약자용도 같은 평면"
     },
     {
      "id": "55b",
      "name": "55B형",
      "house": "samples/seongnam-55b",
      "area": 55.99,
-     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55BS 주거약자용도 같은 평면",
-     "review": true
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55BS 주거약자용도 같은 평면"
     },
     {
      "id": "55c",
      "name": "55C형",
      "house": "samples/seongnam-55c",
      "area": 55.99,
-     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55CS 주거약자용도 같은 평면",
-     "review": true
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2 · 55CS 주거약자용도 같은 평면"
     },
     {
      "id": "55d",
      "name": "55D형",
      "house": "samples/seongnam-55d",
      "area": 55.98,
-     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "review": true
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2"
     },
     {
      "id": "55e",
      "name": "55E형",
      "house": "samples/seongnam-55e",
      "area": 55.92,
-     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "review": true
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2"
     },
     {
      "id": "55f",
      "name": "55F형",
      "house": "samples/seongnam-55f",
      "area": 55.83,
+     "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2"
+    }
+   ]
+  },
+  {
+   "id": "bucheon-a5a6",
+   "name": "부천대장 A5·A6블록 신혼희망타운",
+   "region": "경기 부천시",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "46a",
+     "name": "46A형",
+     "house": "samples/bucheon-46a",
+     "rooms": "침실 2, 욕실 1",
+     "area": 46.98
+    },
+    {
+     "id": "46b",
+     "name": "46B형",
+     "house": "samples/bucheon-46b",
+     "rooms": "침실 2, 욕실 1",
+     "area": 46.95
+    },
+    {
+     "id": "46c",
+     "name": "46C형",
+     "house": "samples/bucheon-46c",
+     "rooms": "침실 2, 욕실 1",
+     "area": 46.89
+    },
+    {
+     "id": "55a",
+     "name": "55A형",
+     "house": "samples/bucheon-55a",
+     "rooms": "침실 2, 알파룸, 드레스룸, 팬트리, 욕실 2",
+     "area": 55.93
+    },
+    {
+     "id": "55b",
+     "name": "55B형",
+     "house": "samples/bucheon-55b",
+     "rooms": "침실 2, 알파룸, 드레스룸, 팬트리, 욕실 2",
+     "area": 55.85
+    },
+    {
+     "id": "55c",
+     "name": "55C형",
+     "house": "samples/bucheon-55c",
+     "rooms": "침실 2, 알파룸, 드레스룸, 팬트리, 욕실 2",
+     "area": 55.81
+    }
+   ]
+  },
+  {
+   "id": "suwon-a5",
+   "name": "수원당수 A5블록 신혼희망타운",
+   "region": "경기 수원시 권선구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "46a",
+     "name": "46A형",
+     "house": "samples/suwon-46a",
+     "rooms": "침실 2, 팬트리, 욕실 1",
+     "area": 46.9
+    },
+    {
+     "id": "46b",
+     "name": "46B형",
+     "house": "samples/suwon-46b",
+     "rooms": "침실 2, 드레스룸, 팬트리, 욕실 1",
+     "area": 46.75
+    },
+    {
+     "id": "55a",
+     "name": "55A형",
+     "house": "samples/suwon-55a",
+     "rooms": "침실 2, 알파룸, 욕실 2",
+     "area": 55.87
+    },
+    {
+     "id": "55b",
+     "name": "55B형",
+     "house": "samples/suwon-55b",
      "rooms": "침실 2, 알파룸, 드레스룸, 욕실 2",
-     "review": true
+     "area": 55.91
+    },
+    {
+     "id": "55c",
+     "name": "55C형",
+     "house": "samples/suwon-55c",
+     "rooms": "침실 2, 알파룸, 욕실 2",
+     "area": 55.95
+    },
+    {
+     "id": "55d",
+     "name": "55D형",
+     "house": "samples/suwon-55d",
+     "rooms": "침실 2, 드레스룸, 욕실 2",
+     "area": 55.75
+    }
+   ]
+  },
+  {
+   "id": "janghang-a1",
+   "name": "고양장항 A-1BL 행복주택",
+   "region": "경기 고양시 일산동구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "21a",
+     "name": "21A형",
+     "house": "samples/janghang-21a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 21.9
+    },
+    {
+     "id": "26a",
+     "name": "26A형",
+     "house": "samples/janghang-26a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 26.9
+    },
+    {
+     "id": "36a",
+     "name": "36A형",
+     "house": "samples/janghang-36a",
+     "rooms": "침실 2, 욕실 1",
+     "area": 36.87
+    },
+    {
+     "id": "44a",
+     "name": "44A형",
+     "house": "samples/janghang-44a",
+     "rooms": "침실 2, 욕실 1",
+     "area": 44.98
+    }
+   ]
+  },
+  {
+   "id": "gongneung",
+   "name": "서울공릉 행복주택",
+   "region": "서울 노원구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "16a",
+     "name": "16A형",
+     "house": "samples/gongneung-16a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 16.77
+    },
+    {
+     "id": "17a",
+     "name": "17A형",
+     "house": "samples/gongneung-17a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 17.2
+    },
+    {
+     "id": "19a",
+     "name": "19A형",
+     "house": "samples/gongneung-19a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 19.38
+    },
+    {
+     "id": "26a",
+     "name": "26A형",
+     "house": "samples/gongneung-26a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 26.1
+    },
+    {
+     "id": "29",
+     "name": "29형",
+     "house": "samples/gongneung-29",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 29.38
+    },
+    {
+     "id": "36a",
+     "name": "36A형",
+     "house": "samples/gongneung-36a",
+     "rooms": "거실 겸 침실, 침실 1, 욕실 1",
+     "area": 36.48
+    },
+    {
+     "id": "40a",
+     "name": "40A형",
+     "house": "samples/gongneung-40a",
+     "rooms": "거실 겸 침실, 침실 1, 욕실 1",
+     "area": 40.32
+    }
+   ]
+  },
+  {
+   "id": "yangwon-s1",
+   "name": "서울양원 S1블록 행복주택",
+   "region": "서울 중랑구",
+   "supplier": "LH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "14a",
+     "name": "14A형",
+     "house": "samples/yangwon-14a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 14.96
+    },
+    {
+     "id": "26a",
+     "name": "26A형 (주거약자용)",
+     "house": "samples/yangwon-26a",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 26.75
+    },
+    {
+     "id": "26b",
+     "name": "26B형 (고령자용)",
+     "house": "samples/yangwon-26b",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 26.75
+    },
+    {
+     "id": "44",
+     "name": "44형",
+     "house": "samples/yangwon-44",
+     "rooms": "침실 2, 욕실 1",
+     "area": 44.55
+    }
+   ]
+  },
+  {
+   "id": "godeok-13",
+   "name": "고덕강일지구 13단지 국민임대",
+   "region": "서울 강동구",
+   "supplier": "SH",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "29",
+     "name": "29형",
+     "house": "samples/godeok-29",
+     "rooms": "거실 겸 침실, 욕실 1",
+     "area": 29.48
+    },
+    {
+     "id": "39",
+     "name": "39형",
+     "house": "samples/godeok-39",
+     "rooms": "거실 겸 침실, 침실 1, 욕실 1",
+     "area": 39.81
+    },
+    {
+     "id": "39s",
+     "name": "39형 (주거약자용)",
+     "house": "samples/godeok-39s",
+     "rooms": "거실 겸 침실, 침실 1, 욕실 1",
+     "area": 39.81
+    },
+    {
+     "id": "49",
+     "name": "49형",
+     "house": "samples/godeok-49",
+     "rooms": "침실 2, 욕실 1",
+     "area": 49.66
+    }
+   ]
+  },
+  {
+   "id": "dongtan2-a58",
+   "name": "동탄2 A58블록",
+   "region": "경기 화성시",
+   "supplier": "",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "82",
+     "name": "82형",
+     "house": "samples/dongtan-82",
+     "rooms": "침실 3, 드레스룸, 팬트리, 욕실 2",
+     "area": 82.84
+    }
+   ]
+  },
+  {
+   "id": "osan-a5",
+   "name": "오산세교2 A5블록",
+   "region": "경기 오산시",
+   "supplier": "",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "85a",
+     "name": "85A형",
+     "house": "samples/osan-85a",
+     "rooms": "침실 3, 팬트리, 욕실 2"
+    }
+   ]
+  },
+  {
+   "id": "etc",
+   "name": "그 밖의 평면",
+   "region": "단지 이름을 확인하고 있어요",
+   "supplier": "",
+   "moveIn": "",
+   "types": [
+    {
+     "id": "59a",
+     "name": "59A형",
+     "house": "samples/etc-59a",
+     "rooms": "침실 3, 욕실 1",
+     "area": 59.41
+    },
+    {
+     "id": "84a-1",
+     "name": "84A형 (1)",
+     "house": "samples/etc-84a-1",
+     "rooms": "침실 3, 드레스룸, 팬트리, 욕실 2",
+     "area": 84.99
+    },
+    {
+     "id": "84a-2",
+     "name": "84A형 (2)",
+     "house": "samples/etc-84a-2",
+     "rooms": "침실 3, 드레스룸, 욕실 2"
+    },
+    {
+     "id": "84a-3",
+     "name": "84A형 (3)",
+     "house": "samples/etc-84a-3",
+     "rooms": "침실 3, 드레스룸, 팬트리, 욕실 2",
+     "area": 84.97
     }
    ]
   }

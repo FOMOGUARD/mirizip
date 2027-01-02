@@ -1,5 +1,5 @@
 // 걷기 시험: 샘플집마다 벽·가구(예시 가구 포함)를 뚫지 않는지, 방마다(발코니·실외기실·창고 빼고) 걸어갈 수 있는지 실제 화면 코드로 확인해요.
-//   THREE_DIR=<three@0.147.0 폴더> node tools/test-walk.js [샘플 이름 ...]
+//   THREE_DIR=<three@0.147.0 폴더> node tools/test-walk.js [샘플 이름 ...]   (QUICK=1이면 방마다 걸어갈 수 있는지만 빨리 봐요)
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 const all = ['goyang-55a', 'goyang-55b', 'goyang-55c', 'seongnam-55a', 'seongnam-55b', 'seongnam-55c', 'seongnam-55d', 'seongnam-55e', 'seongnam-55f', 'sample-84a'], list = process.argv.length > 2 ? process.argv.slice(2) : all, T3 = process.env.THREE_DIR;
 const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': /html$/.test(f) ? 'text/html' : /js$/.test(f) ? 'text/javascript' : /css$/.test(f) ? 'text/css' : 'application/octet-stream' }); s.end(d); }); });
@@ -30,6 +30,7 @@ const HOOK = `window.dollVisible = () => dollG.visible; window.rooms = rooms; wi
     await p.route(/js\/viewer\.js/, async r => { let s = fs.readFileSync(path.join(root, 'js/viewer.js'), 'utf8'); s = s.replace('(function tick() {', HOOK + '\n(function tick() {'); if (!s.includes('declutterDims(); if (!still.frame()) renderer.render(scene, camera);')) throw new Error('그리기 줄이 바뀌었어요'); s = s.replace('declutterDims(); if (!still.frame()) renderer.render(scene, camera);', 'declutterDims();');   // 그림은 안 그려요(시험을 빠르게)
       r.fulfill({ contentType: 'text/javascript', body: s }); });
     await p.goto(`http://localhost:${srv.address().port}/viewer.html?house=samples/${h}`); await p.waitForFunction(() => window.__w); await p.evaluate(() => __w.tp()); await p.waitForFunction(() => __w.ready(), null, { timeout: 40000 }); await p.waitForTimeout(300);
+    if (process.env.QUICK) { const r = await p.evaluate(() => __w.reach()); ok(h + ' 방마다 걸어갈 수 있음', !r.length, r.join(', ')); ok(h + ' 오류 없음', !errs.length, errs.join('|')); return p.close(); }
     const w = await p.evaluate(() => __w.walkAt()); ok(h + ' 가구를 뚫지 않음', w.n > 5 && w.tries > 5 && !w.bad.length, `가구 ${w.n}개, ${w.tries}번 돌진 ${w.bad.slice(0, 4)}`);
     const r = await p.evaluate(() => __w.reach()); ok(h + ' 방마다 걸어갈 수 있음', !r.length, r.join(', '));
     ok(h + ' 가구 속이면 비켜섬', !(await p.evaluate(() => __w.stuck())).length);
