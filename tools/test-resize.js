@@ -18,7 +18,7 @@ const T3 = process.env.THREE_DIR; if (!T3) { console.log(fail ? fail + '개 실�
 const { chromium } = require('playwright');
 const srv = http.createServer((q, s) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': /html$/.test(f) ? 'text/html' : /js$/.test(f) ? 'text/javascript' : /css$/.test(f) ? 'text/css' : 'application/octet-stream' }); s.end(d); }); });
 const HOOK = `window.__r = { ready: () => dollReady && !kitWait && stageReady && !!KIT, kinds: () => allFx.map(f => fxKind(f)[0]), adopt: i => { const f = adoptFx(i); saveF(); goF(f); return 1; }, f: () => selF && { w: selF.w, d: selF.d, h: selF.h, x: selF.x, y: selF.y, ang: selF.ang, bad: selF.bad }, n: () => [furn.length, fxOff.length], undo: undoF,
-  near: () => { const v = camera.position.clone().sub(orbit.target); camera.position.copy(orbit.target).add(v.setLength(6.5)); orbit.update(); }, busy: () => !document.querySelector('.fdragtip').hidden };`;
+  near: () => { const v = camera.position.clone().sub(orbit.target); camera.position.copy(orbit.target).add(v.setLength(6.5)); orbit.update(); }, busy: () => !!document.querySelector('.grips.on .gchip.on') };`;
 (async () => {
   await new Promise(r => srv.listen(0, r)); const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] }), h = process.argv[2] || 'goyang-55a';
   for (const phone of [false, true]) {
@@ -34,14 +34,14 @@ const HOOK = `window.__r = { ready: () => dollReady && !kitWait && stageReady &&
     for (const kd of ['fxtub', 'fxcab', 'fxbasin']) {
       const i = kinds.indexOf(kd); if (i < 0) continue; await E(i => { __r.adopt(i); __r.near(); }, i); await wait(900); const f0 = await E(() => __r.f()); await shot(kd + '-1'); let tried = 0;
       for (const k of ['r', 'l', 'b', 't']) {
-        const g = await grip(k), c = await E(() => { const q = [...document.querySelectorAll('.grip3')].filter(g => !g.hidden && g.dataset.k !== 'h').map(g => g.getBoundingClientRect()); return [q.reduce((a, r) => a + r.x + 22, 0) / q.length, q.reduce((a, r) => a + r.y + 22, 0) / q.length]; }); if (!g) continue; tried++;
+        await E(k => { const c = document.querySelector(`.gchip[data-a=${k}]`); if (!c.hidden && !c.classList.contains('on')) c.click(); }, k === 'r' || k === 'l' ? 'w' : 'd'); await wait(400); let g = await grip(k); for (let q = 0; q < 20; q++) { await wait(150); const n = await grip(k); if (String(n) === String(g)) break; g = n; } const c = await E(() => { const q = [...document.querySelectorAll('.grip3')].filter(g => !g.hidden && g.dataset.k !== 'h').map(g => g.getBoundingClientRect()); return [q.reduce((a, r) => a + r.x + 22, 0) / q.length, q.reduce((a, r) => a + r.y + 22, 0) / q.length]; }); if (!g) continue; tried++;
         const a = await E(() => __r.f()), n = Math.hypot(g[0] - c[0], g[1] - c[1]) || 1, ux = (c[0] - g[0]) / n, uy = (c[1] - g[1]) / n; await down(...g); for (let q = 1; q <= 8; q++) { await move(g[0] + ux * q * 2.5, g[1] + uy * q * 2.5); await wait(16); } const tip = await E(() => __r.busy()); await shot(kd + '-2' + k); await up(); await wait(250);
         const z = await E(() => __r.f()), K = k === 'r' || k === 'l' ? 'w' : 'd', O = K === 'w' ? 'd' : 'w', q = { r: [-1, 0], l: [1, 0], b: [0, -1], t: [0, 1] }[k], p0 = corner(a, ...q), p1 = corner(z, ...q);
         ok(`${tag}${kd} ${k} 안으로 끌면 줄어듦`, z[K] < a[K] && z[O] === a[O], JSON.stringify([a, z])); ok(`${tag}${kd} ${k} 맞은편은 그대로`, Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) < 2); ok(`${tag}${kd} ${k} 끄는 동안 크기가 보임`, tip);
         await E(() => __r.undo()); await wait(200); await E(() => { }); const n1 = await E(() => __r.n()); ok(`${tag}${kd} ${k} 되돌리기 한 번`, n1[0] >= 1); await E(() => { __r.undo(); }); await E(i => { __r.adopt(i); __r.near(); }, i); await E(() => { }); await wait(500);
       }
       ok(tag + kd + ' 손잡이를 잡을 수 있음', tried >= 2, '' + tried);
-      const a = await E(() => __r.f()), vis = await E(() => { const b = document.getElementById('fFit'); if (b.offsetParent) { b.click(); return true; } return false; }); await wait(300); const z = await E(() => __r.f()); ok(tag + kd + ' 벽까지 채우기: 벽에 걸리지 않음', vis && z.w * z.d >= a.w * a.d * .9 && !z.bad.some(t => /벽/.test(t)), JSON.stringify([vis, a, z])); await shot(kd + '-3');
+      const a = await E(() => __r.f()), vis = await E(() => { const b = [...document.querySelectorAll('.fb-fit')].find(b => b.offsetParent) || {}; if (b.offsetParent) { b.click(); return true; } return false; }); await wait(300); const z = await E(() => __r.f()); ok(tag + kd + ' 벽까지 채우기: 벽에 걸리지 않음', vis && z.w * z.d >= a.w * a.d * .9 && !z.bad.some(t => /벽/.test(t)), JSON.stringify([vis, a, z])); await shot(kd + '-3');
       while ((await E(() => __r.n())).some(v => v)) await E(() => __r.undo());
     }
     ok(tag + '화면 오류 없음', !errs.length, errs.join(' / ')); await ctx.close();

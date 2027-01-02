@@ -22,13 +22,14 @@ const Q = new URLSearchParams(location.search), REVIEW = Q.get('review') === '1'
 const STEP_OF = { 1: 1, 2: 2, A: 3, 3: 3, 4: 3, 5: 3 };
 const fmt = v => Math.round(v).toLocaleString('ko-KR');
 const m1 = v => (v / 1000).toFixed(1);
+const Wait = window.MirissokWait;   // 기다리는 화면 (js/wait.js)
 
 // ---------- 화면 전환 ----------
 function show(v) {
   v = String(v);
   if (v !== '1' && !S.src) return;
   if (['4', '5'].includes(v) && !S.A) return;
-  S.view = v;
+  S.view = v; if (v !== 'A') Wait.stop();
   SECTIONS.forEach(k => { $('s' + k).hidden = k !== v; });
   const n = STEP_OF[v];
   document.querySelectorAll('#steps li').forEach(li => {
@@ -73,7 +74,7 @@ async function load(file) {
   try {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
       if (!window.pdfjsLib) throw new Error('PDF를 읽는 데 필요한 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
-      msg1.textContent = 'PDF를 읽는 중이에요…';
+      msg1.className = 'msg busy'; msg1.textContent = 'PDF를 읽는 중이에요…';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDF_CMAPS, cMapPacked: true }).promise;
       const N = pdf.numPages, scan = ++S.scanId;
       // 쪽마다 주택형(44A 등)·평면도 여부를 글자층에서 먼저 읽어요(빠름). 평면도로 보이는 쪽은 앞에 모아 보여줘요.
@@ -84,7 +85,7 @@ async function load(file) {
       const all = Array.from({ length: N }, (_, k) => k + 1), plans = all.filter(i => info[i] && info[i].plan);
       const front = plans.length && plans.length < N;
       const order = front ? [...plans, ...all.filter(i => !plans.includes(i))] : all;
-      msg1.textContent = N === 1 ? '아래 쪽을 눌러주세요.' : front ? `${N}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.` : `${N}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.`;
+      msg1.className = 'msg'; msg1.textContent = N === 1 ? '아래 쪽을 눌러주세요.' : front ? `${N}쪽짜리 PDF예요. 평면도로 보이는 쪽을 앞에 모았어요. 원하는 주택형을 눌러주세요.` : `${N}쪽짜리 PDF예요. 평면도가 있는 쪽을 골라주세요.`;
       const head = t => { const h = document.createElement('p'); h.className = 'thead'; h.textContent = t; $('thumbs').appendChild(h); };
       const btns = [];
       if (front) head('평면도로 보이는 쪽');
@@ -100,12 +101,15 @@ async function load(file) {
         b.append(c, cap); thumbTag(b, info[i] && (!plans.length || info[i].plan) ? info[i].label : ''); btns[i] = b;
         b.onclick = async () => {
           S.scanId++;   // 쪽을 골랐으면 주택형 찾기는 멈춰요
-          msg1.textContent = i + '쪽을 크게 불러오는 중이에요…';
+          if (S.opening || S.busy) return; S.opening = true;
+          msg1.textContent = ''; if (!PICK) Wait.start();
+          try {
           const s2 = Math.min(2400 / Math.max(vp.width, vp.height), 4);
           const big = await renderPage(page, s2, 0, 0, Math.round(vp.width * s2), Math.round(vp.height * s2));
-          msg1.textContent = '';
           S.typeHint = /^\d{2,3}[A-F]$/.test(b.dataset.ty || '') ? b.dataset.ty : '';
           setSource(big, page, s2);
+          } catch (e) { console.warn(e); Wait.stop(); msg1.className = 'msg bad'; msg1.textContent = '이 쪽을 불러오지 못했어요. 다시 눌러 주세요.'; }
+          finally { S.opening = false; }
         };
         $('thumbs').appendChild(b);
       }
@@ -247,7 +251,7 @@ const STEPS = ['평면도를 크게 읽기', '도면 숫자로 실제 크기 맞
 function prog(i, state, note) {
   const ul = $('prog');
   if (!ul.children.length) STEPS.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
-  const li = ul.children[i]; li.className = state;
+  const li = ul.children[i]; li.className = state; if (state === 'run') Wait.step(i);
   li.textContent = STEPS[i] + (note ? ` · ${note}` : '');
 }
 const tick = () => new Promise(r => setTimeout(r, 30));
@@ -273,7 +277,7 @@ async function makeImages(hiMax = HI_MAX) {
 }
 
 let slowTimer = null;
-$('slowCrop').onclick = () => { S.runId = (S.runId || 0) + 1; S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; askCrop('평면도 부분만 드래그로 감싸 주세요. 도면 숫자(치수)까지 포함하면 자동으로 크기를 맞춰요.'); };
+$('slowCrop').onclick = () => { S.runId = (S.runId || 0) + 1; S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; Wait.stop(); askCrop('평면도 부분만 드래그로 감싸 주세요. 도면 숫자(치수)까지 포함하면 자동으로 크기를 맞춰요.'); };
 async function runAuto(userCrop) {
   if (S.busy) return; S.busy = true;
   const chosen = userCrop && userCrop.box;   // 여러 평면도 중에 눌러서 고른 것
@@ -282,7 +286,7 @@ async function runAuto(userCrop) {
   clearTimeout(slowTimer); $('slowNote').hidden = true;
   slowTimer = setTimeout(() => { if (alive() && S.busy) $('slowNote').hidden = false; }, 45000);
   Object.assign(S, { core: null, A: null, mmPerPx: 0, cal: [], scaleAuto: false, scaleFrom: '', names: null, words: null, sch: null, pick: null, manual: false, hb: null, planP: null, calBad: '', autoMm: 0 });
-  $('prog').innerHTML = ''; $('sum').hidden = true; show('A');
+  $('prog').innerHTML = ''; $('sum').hidden = true; show('A'); Wait.start();
   try {
     prog(0, 'run'); await tick();
     // 넓게 고르면(페이지 전체 등) 숫자가 작아지니 더 크게 그려서 읽어요
@@ -365,12 +369,15 @@ async function runAuto(userCrop) {
       S.busy = false; clearTimeout(slowTimer); $('slowNote').hidden = true; $('calMm').value = ''; calUpdate(); show(3);
       return;
     }
-    await finishAuto(); clearTimeout(slowTimer); $('slowNote').hidden = true;
+    await finishAuto(); if (alive()) { clearTimeout(slowTimer); $('slowNote').hidden = true; }
   } catch (e) {
-    console.error(e); S.busy = false;
-    $('sum').hidden = true;
-    const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
+    madeError(e, alive);
   }
+}
+function madeError(e, alive) {
+  console.error(e); if (!alive()) return; S.busy = false; Wait.stop(); clearTimeout(slowTimer); $('slowNote').hidden = true;
+  $('sum').hidden = true;
+  const li = document.createElement('li'); li.className = 'bad'; li.textContent = '만들다가 문제가 생겼어요. 영역을 다시 골라 보세요.'; $('prog').appendChild(li);
 }
 // ---------- 이미지 전용: 평면도 영역 찾기 · 숫자 두 번 읽기 · 실패 이유 ----------
 // 검은 덩어리들을 가까운 것끼리 묶고, 묶음마다 '가로·세로 벽 비율'을 재요.
@@ -776,16 +783,17 @@ async function scaleFromArea(allowGuess) {
 // 방 이름: PDF 글자층에 도면 이름이 있으면 그걸 써요(그림을 읽는 것보다 정확하고 빨라요). 없으면 그림에서 읽어요.
 async function roomNames() {
   if (S.names) return S.names;
+  const runId = S.runId, keep = v => S.runId === runId ? S.names = v : v;   // 그만둔 읽기의 결과가 새로 고른 그림에 남지 않게
   let t = [];
   try { t = await textNames(); } catch (e) { console.warn(e); }
-  if (new Set(t.map(r => r.name)).size >= 5 && t.some(r => /거실|침실/.test(r.name))) return S.names = t;
+  if (new Set(t.map(r => r.name)).size >= 5 && t.some(r => /거실|침실/.test(r.name))) return keep(t);
   let o = []; S.words = []; try { o = await MirijipAuto.readRooms(S.hi, S.W / S.hi.width, null, { words: S.words }); } catch (e) { console.warn(e); }
   const all = t.concat(o.filter(r => !t.some(q => Math.hypot(q.x - r.x, q.y - r.y) < S.W * .04)));
   // '주방/'과 '식당'을 두 줄로 쓴 이름(서울공릉)은 한쪽만, 또는 따로따로 읽혀요. 식당이 혼자 있는 집은 없으니 '주방/식당'으로 봐요
   const eat = all.find(r => r.name === '식당'), cook = all.filter(r => /주방/.test(r.name));
   if (eat && !cook.length) eat.name = '주방/식당';
   else if (eat && cook.length === 1 && cook[0].name === '주방' && Math.abs(cook[0].x - eat.x) < S.W * .05 && Math.abs(cook[0].y - eat.y) < S.W * .07) { cook[0].name = '주방/식당'; all.splice(all.indexOf(eat), 1); }
-  return S.names = all;
+  return keep(all);
 }
 async function textNames() {
   if (!S.page) return [];
@@ -802,7 +810,8 @@ async function textNames() {
   return out.map(({ it, ...r }) => r);
 }
 async function finishAuto() {
-  S.busy = true; show('A');
+  const runId = S.runId, gone = () => S.runId !== runId;   // 기다리다 '직접 고르기'를 누르면 하던 일은 여기서 그만둬요
+  S.busy = true; show('A'); Wait.start();
   prog(2, 'run'); await tick();
   cleanAround(true);
   let A = null; if (S.sch) try { A = MirijipSchematic.analyze(S.plan, S.mmPerPx); } catch (e) { console.warn(e); }
@@ -824,7 +833,7 @@ async function finishAuto() {
   prog(3, 'ok', A.fx.length ? `${A.fx.length}개` : '못 찾았어요');
   overlayDirty = true; draw();
   prog(4, 'run'); await tick();
-  let ocr = await roomNames();
+  let ocr = await roomNames(); if (gone()) return;
   const place = () => { const q = S.sch ? MirijipSchematic.names(A, ocr, S.mmPerPx) : ocr; S.rooms = MirijipAuto.rooms(A, q, S.mmPerPx).map(r => ({ ...r })); if (S.sch) S.rooms.forEach(r => { if (q.some(o => o.color && o.x === r.x && o.y === r.y)) r.guessed = true; }); S.confirmed = new Set(); S.editI = null; };
   place();
   if (S.sch) try {
@@ -842,7 +851,7 @@ async function finishAuto() {
   { const fake = new Set(A.opens.filter(o => o.joins).map(o => o.rect.join())); if (fake.size) { S.opens = S.opens.filter(o => !fake.has(o.rect.join())); overlayDirty = true; } }
   // 진행 표시 개수는 최종 S.opens 기준으로 다시 써요(가짜 문을 뺀 뒤 요약과 어긋나지 않게)
   prog(2, 'ok', `창문 ${n('window')} · 문 ${n('door') + n('entry')}`);
-  S.table = await readAreaTable(S.page);
+  const table = await readAreaTable(S.page); if (gone()) return; S.table = table;
   if (window.MIRIJIP_DEBUG) window.MIRIJIP_DEBUG.table = S.table;
   if (S.table) matchTable(S.rooms, S.table);
   if (S.table && !$('hArea').value) { const ex = S.table.house.find(([k]) => k === '주거전용'); if (ex) $('hArea').value = ex[1]; }
@@ -853,10 +862,11 @@ async function finishAuto() {
   try { const F = MirijipMeasure.facts(buildHouse(formMeta()).house); S.rooms = S.rooms.filter((r, i) => !(r.guessed && /발코니/.test(r.name) && F.rooms[i] && F.rooms[i].areaM2 == null && F.rooms[i].group == null)); const bal = S.rooms.filter(r => /^발코니\d$/.test(r.name)); if (bal.length === 1) bal[0].name = '발코니'; } catch (e) { console.warn(e); }
   // 확인 단계 없이 바로 3D로 넘어가요. 확실하지 않은 곳은 3D 화면에 '!'로 떠서 거기서 고쳐요(js/check.js).
   if (!REVIEW && wallSizeMm(S.wall, S.mmPerPx)) {
-    const li = document.createElement('li'); li.className = 'run'; li.textContent = '3D로 여는 중이에요'; $('prog').appendChild(li);
-    if (await saveHouse()) return;
+    const li = document.createElement('li'); li.className = 'run'; li.textContent = '3D로 여는 중이에요'; $('prog').appendChild(li); Wait.step(5);
+    if (await saveHouse(true)) return;
     li.remove();
   }
+  Wait.stop();
   $('sum').hidden = false; $('saveMsg').className === 'msg bad' && $('saveMsg').scrollIntoView();
   summarize(); overlayDirty = true; draw();
 }
@@ -1050,7 +1060,7 @@ function calUpdate() {
   $('s3next').disabled = !S.mmPerPx;
   draw();
 }
-$('s3next').onclick = () => { S.scaleAuto = false; prog(1, 'ok', '직접 맞춤'); finishAuto(); };
+$('s3next').onclick = () => { S.scaleAuto = false; prog(1, 'ok', '직접 맞춤'); const id = S.runId; finishAuto().catch(e => madeError(e, () => S.runId === id)); };
 
 // ---------- 이미지: 숫자를 눌러 고른 구간을 확인받고, 말이 안 되는 크기는 막아요 ----------
 // (PDF는 위 calUpdate 그대로예요)
@@ -1244,7 +1254,7 @@ function applyAreaTable(house, tbl) {
 // ---------- 저장하고 3D로 보기 ----------
 $('toEdit').onclick = () => show(4);
 $('saveForm').onsubmit = e => { e.preventDefault(); saveHouse(); };
-async function saveHouse() {
+async function saveHouse(wait) {
   const m = $('saveMsg');
   try {
     m.className = 'msg'; m.textContent = '저장하는 중이에요…';
@@ -1256,6 +1266,7 @@ async function saveHouse() {
     const id = MirijipStore.newId();
     await MirijipStore.save({ id, created: Date.now(), house, image: blob });
     if (typeof mjT === 'function') mjT('create_done');
+    if (wait) { clearTimeout(slowTimer); $('slowNote').hidden = true; await Wait.finish(); }
     location.href = 'viewer.html?local=' + id + '&fresh=1'; return true;
   } catch (err) {
     console.error(err); m.className = 'msg bad';
@@ -1452,5 +1463,7 @@ cv.addEventListener('pointerup', e => {
   else draw();
 });
 cv.addEventListener('pointercancel', () => { drag = null; draw(); });
+// 3D에서 '뒤로'로 돌아오면 브라우저가 다 찬 게이지 화면을 그대로 되살려요: 처음(파일 올리기)으로 돌려놔요
+addEventListener('pageshow', e => { if (e.persisted && Wait.on()) { S.runId = (S.runId || 0) + 1; S.busy = false; Wait.stop(); msg1.textContent = ''; show(1); } });
 show(1);
 })();

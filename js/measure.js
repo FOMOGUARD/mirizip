@@ -219,6 +219,7 @@ const MirijipMeasure = (() => {
     if (/\d/.test(ch)) return w + ('013678'.includes(ch) ? a : b);
     const c = ch.charCodeAt(0); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b);
   };
+  const NARROW = 6500;
   function roomIssues(house, F) {
     F = F || facts(house);
     const ws = house.walls || []; if (!ws.length) return [];
@@ -239,6 +240,7 @@ const MirijipMeasure = (() => {
       // 벽 없이 이어진 방의 가로·세로는 옆 공간까지 잰 길이라 길 수 있어요: 한 변 검사는 벽으로 닫힌 방만 해요
       if (!f.open && !R.noSide) for (const [ax, full, word] of [['x', W, '가로'], ['y', H, '세로']]) {
         const sp = f[ax]; if (!sp) continue;
+        if (full < NARROW && /거실|발코니/.test(f.name)) continue;   // 폭이 좁은 원룸·소형 평면은 거실과 발코니가 집 폭을 다 쓰는 게 정상이에요
         const lim = R.small ? Math.max(full * SMALL_SIDE, SMALL_SIDE_MIN) : full * ROOM_SIDE;
         if (sp.len > lim) { out.push(`${f.name}의 ${word}가 ${(sp.len / 1000).toFixed(2)}m로 집 전체 ${word}(${(full / 1000).toFixed(1)}m)의 대부분을 차지해요. 벽을 놓쳤을 수 있어요.`); break; }
       }
@@ -247,7 +249,7 @@ const MirijipMeasure = (() => {
     const floors = {}; F.rooms.forEach(f => { (floors[f.lead] = floors[f.lead] || []).push(f); });
     Object.values(floors).forEach(mem => {
       if (mem.length < 2) return;
-      const names = mem.map(f => f.name), closed = mem.filter(f => /침실|안방|^방|욕실|화장실/.test(f.name));
+      const names = mem.map(f => f.name), closed = mem.filter(f => /침실|안방|^방|욕실|화장실/.test(f.name) && !/거실/.test(f.name));   // 거실/침실처럼 한 방에서 지내는 집은 주방과 트여 있는 게 정상이에요
       const kinds = mem.map(f => (rule(f.name) || { label: f.name }).label), dupKind = kinds.find((k, i) => kinds.indexOf(k) !== i && /침실|욕실/.test(k));
       // 침실에 벽 없이 딸린 드레스룸·파우더룸은 원래 트여 있는 곳이라 알리지 않아요
       if (closed.length === 1 && /침실|안방/.test(closed[0].name) && mem.every(f => f === closed[0] || /드레스|파우더/.test(f.name))) return;

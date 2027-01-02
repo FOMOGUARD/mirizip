@@ -1,0 +1,53 @@
+/* 처음 쓰는 분을 위한 사용법 (js/tour.js): 안내 카드, 누를 곳 테두리, 손짓 그림 */
+.app.touring :is(.furnbar,.chkbar,.chkpins,.dimbar,.hint,.mhint,.gatechip,.passtip){display:none}
+.tour{position:fixed;z-index:16;left:calc((100% - 340px)/2);top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(380px,calc(100% - 20px));box-sizing:border-box;padding:12px 16px;border-radius:18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 10px 32px rgb(0 0 0/.24);word-break:keep-all;-webkit-user-select:none;user-select:none;animation:tourin .25s ease-out}
+.tour[hidden],.tour [hidden],.toring[hidden],.tohand[hidden]{display:none}
+.tour h2{margin:0;font-size:18px;line-height:1.35;font-weight:800;letter-spacing:-.01em}
+.tour p{margin:3px 0 0;font-size:15px;line-height:1.5;color:var(--ink)}
+.tour.good h2{color:var(--k6)}
+.tohead{display:flex;align-items:center;justify-content:space-between;min-height:0}
+.todots{display:flex;gap:5px}.todots i{width:8px;height:8px;border-radius:4px;background:var(--line);transition:width .2s}.todots .on{background:var(--acc);opacity:.45}.todots .now{background:var(--acc);width:22px}
+.tour button{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.tour .toskip{margin:-8px -12px -4px auto;padding:0 12px;border:0;background:none;color:var(--mute);font-size:14px;font-weight:600}
+.tour .go{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.tofoot{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.tochips{display:flex;gap:6px;margin-top:9px}.tochips span{padding:3px 10px;border-radius:12px;background:var(--chip);color:var(--mute);font-size:13px;font-weight:600}.tochips .on{background:var(--k6);color:var(--bg)}
+/* 해 보는 단계에서는 '다음'을 오른쪽 아래에 작게 둬서, 카드가 집을 덜 가려요 */
+.tofoot.slim{position:absolute;right:4px;bottom:1px;margin:0}.tofoot.slim .tonext{padding:0 12px;border:0;background:none;color:var(--acc);font-size:14px}.tour:has(.slim:not([hidden])) p{padding-right:44px}
+.tour.ask{top:auto;bottom:22px}.tour.ask .tofoot{display:grid;grid-template-columns:1fr 1.5fr}
+@keyframes tourin{from{opacity:0;margin-top:-8px}}
+/* 누를 곳: 둘레만 어둡게 하고 테두리에서 빛이 고르게 번져요 */
+.toring{position:fixed;z-index:15;box-sizing:border-box;border-radius:16px;border:3px solid var(--cta);box-shadow:0 0 0 200vmax rgb(12 16 26/.34);pointer-events:none}
+.toring::after{content:"";position:absolute;inset:-3px;border-radius:inherit;animation:tourpulse 1.3s ease-out infinite}
+@keyframes tourpulse{from{box-shadow:0 0 0 0 var(--cta)}to{box-shadow:0 0 0 9px transparent}}
+/* 손짓 그림: 가운데 점이 손가락이 닿는 자리예요 */
+.tohand{position:fixed;z-index:14;width:0;height:0;pointer-events:none;transition:opacity .2s;filter:drop-shadow(0 3px 7px rgb(0 0 0/.4))}
+.tohand.off{opacity:0}
+.tohand>*{position:absolute;display:none}
+.tohand i{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;background:rgb(217 72 15/.9);border:4px solid #fff;box-sizing:border-box}
+.tohand .fin{width:50px;height:58px;left:-22px;top:-8px}.tohand .fin path{fill:#fff;stroke:#1b1d1f;stroke-width:2.6;stroke-linejoin:round}
+.tohand .mou{width:44px;height:62px;left:-22px;top:-31px;fill:#fff;stroke:#1b1d1f;stroke-width:2.6}.tohand .mou path{fill:none;stroke:none}.tohand .mou .w{fill:#1b1d1f;stroke:none}
+.touch:is(.pan,.look) :is(.d1,.fin),.touch.hold :is(.d1,.fin),.touch:is(.turn,.zoom) i,.mouse .mou{display:block}
+.tohand.hold.mouse .d1{display:block}.mouse.hold .mou{left:6px;top:8px}
+.mouse:is(.turn,.look,.hold) .l,.mouse.pan .r,.mouse.zoom .w{fill:#d9480f}
+.touch:is(.pan,.look)>*,.mouse:is(.pan,.turn,.look) .mou{animation:tourslide 1.9s ease-in-out infinite}
+@keyframes tourslide{0%,10%{transform:translateX(-52px);opacity:0}25%{transform:translateX(-52px);opacity:1}75%{transform:translateX(52px);opacity:1}90%,100%{transform:translateX(52px);opacity:0}}
+.touch.turn .d1{animation:tourtwist 2s ease-in-out infinite;--a:0deg}.touch.turn .d2{animation:tourtwist 2s ease-in-out infinite;--a:180deg}
+@keyframes tourtwist{0%,12%{transform:rotate(calc(var(--a) - 40deg)) translateX(54px);opacity:0}25%{transform:rotate(calc(var(--a) - 40deg)) translateX(54px);opacity:1}78%{transform:rotate(calc(var(--a) + 45deg)) translateX(54px);opacity:1}92%,100%{transform:rotate(calc(var(--a) + 45deg)) translateX(54px);opacity:0}}
+.touch.zoom .d1{animation:tourpinch 1.9s ease-in-out infinite;--a:-35deg}.touch.zoom .d2{animation:tourpinch 1.9s ease-in-out infinite;--a:145deg}
+@keyframes tourpinch{0%,12%{transform:rotate(var(--a)) translateX(22px);opacity:0}25%{transform:rotate(var(--a)) translateX(22px);opacity:1}78%{transform:rotate(var(--a)) translateX(78px);opacity:1}92%,100%{transform:rotate(var(--a)) translateX(78px);opacity:0}}
+.mouse.zoom .w{animation:tourwheel 1s ease-in-out infinite alternate}
+@keyframes tourwheel{from{transform:translateY(-4px)}to{transform:translateY(7px)}}
+.tohand.hold .d1{animation:tourhold 1.7s ease-in-out infinite}
+@keyframes tourhold{0%{transform:scale(.45);opacity:.2}55%,80%{transform:scale(1.15);opacity:1}100%{transform:scale(1.15);opacity:0}}
+@media(max-width:760px){.tour{left:50%}.tour.ask{bottom:calc(124px + env(safe-area-inset-bottom,0px))}}
+/* 휴대폰 가로: 왼쪽 위에 좁게 두고, 서랍이 열려도 남은 자리에 들어가요 */
+@media(max-height:500px) and (min-width:560px){
+.tour{left:max(10px,env(safe-area-inset-left,0px));top:60px;transform:none;width:min(290px,calc(100vw - var(--rail) - var(--drawer) - 20px));padding:10px 14px}
+.tour.side{left:auto;right:calc(var(--rail) + 10px)}   /* 걷는 동안에는 왼쪽 조이스틱을 가리지 않게 오른쪽으로 */
+.tour h2{font-size:16px}.tour p{font-size:14px;line-height:1.4}.tour.ask{top:auto;bottom:12px;width:300px}
+}
+@media(prefers-reduced-motion:reduce){.tour,.toring::after{animation:none}}
+/* 보기 설정의 '사용법 다시 보기' */
+.vitem#t-tour{border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px;font-weight:600;grid-column:1/-1}
+@media(max-height:500px) and (min-width:560px){.vitem#t-tour{order:-1;margin:0 0 4px;border-top:0;border-bottom:1px solid var(--line);border-radius:9px 9px 0 0}}   /* 낮은 화면에서는 밀지 않아도 보이게 맨 위로 */

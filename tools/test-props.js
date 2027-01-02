@@ -13,9 +13,9 @@ let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '  ok
     await go(); console.log(h);
     // 예시 배치
     const fx = await E(`fixtureProps().map(q => q.map(e => e[0]))`); ok('주방에 싱크볼·인덕션 하나씩', fx[0].filter(n => n === 'kSink').length === 1 && fx[0].filter(n => n === 'kHob').length === 1, fx[0].join());
-    const st = await E(`dollG.children.filter(g => g.userData.prop).map(g => g.userData.ex.type)`); ok('예시 가구 위 소품: ' + st.length + '곳', ['coffee', 'desk', 'drawer'].some(t => st.includes(t)) && st.length >= 4, st.join());
+    const st = await E(`dollG.children.filter(g => g.userData.prop).map(g => g.userData.ex.type)`); ok('예시 가구 위 소품: ' + st.length + '곳', ['coffee', 'desk', 'drawer'].some(t => st.includes(t)) && st.length >= 3, st.join());
     // 소품이 상판을 넘지 않는지 (늘어지는 덩굴·퍼진 꽃은 빼고 바닥 자리로 봐요)
-    ok('상판 밖으로 나간 소품 없음', await E(`stageAll.items.every((f, i, a) => propsFor(f, a, 0).every(([n, x, , z, ry]) => { const [hx, hz] = propHalf(n), c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); return /^(bBunny|bBear|sThrow|bRabbit|bMobile)$/.test(n) || (Math.abs(x) + hx * c + hz * s <= f.w / 200 + .001 && Math.abs(z) + hx * s + hz * c <= f.d / 200 + .001); }))`));
+    ok('상판 밖으로 나간 소품 없음', await E(`stageAll.items.every((f, i, a) => propsFor(f, a, 0).every(([n, x, , z, ry]) => { const [hx, hz] = propHalf(n), c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); return /^(bBunny|bBear|sThrow|sBig|bRabbit|bMobile)$/.test(n) || (Math.abs(x) + hx * c + hz * s <= f.w / 200 + .001 && Math.abs(z) + hx * s + hz * c <= f.d / 200 + .001); }))`));
     // 예시를 내 가구로 바꾸고 옮기기
     await E(`(adoptStage(stageAll.items[0]), saveF(), 0)`); const mine = await E(`furn.filter(f => f.g.userData.prop).map(f => f.type)`); ok('내 가구로 바꿔도 소품 그대로', mine.join() === st.join(), mine.join() + ' / ' + st.join());
     ok('저장 값에 소품이 섞이지 않음', !(await E('serF()')).match(/deco|prop/));

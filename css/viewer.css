@@ -1,8 +1,8 @@
 /* 3D 보기 화면 */
 :root{color-scheme:light dark;--bg:#ffffff;--ink:#1b1d1f;--mute:#5d636b;--line:#e3e5e8;--sky:#dfe6ee;--acc:#2346c8;--accink:#fff;--chip:#f2f4f7}
 /* 밝은·어두운 화면 색: light-dark()는 아이폰 17.4 이하·예전 삼성 인터넷이 몰라서 배경이 투명해져요. 그래서 나눠 적어요 */
-:root{--k1:#1a7f37;--k2:#b42318;--k3:#1a7f37;--k4:#fff4e5;--k5:#9a3412;--k6:#15803d}
-@media(prefers-color-scheme:dark){:root{--bg:#121418;--ink:#e9ebee;--mute:#a3a9b2;--line:#2a2f37;--sky:#1c222b;--acc:#5f7cf8;--chip:#1d2128;--k1:#56d364;--k2:#ff8a80;--k3:#6fdd8b;--k4:#3a2a12;--k5:#fdba74;--k6:#6fdd8b}}
+:root{--cta:#d9480f;--k1:#1a7f37;--k2:#b42318;--k3:#1a7f37;--k4:#fff4e5;--k5:#9a3412;--k6:#15803d}
+@media(prefers-color-scheme:dark){:root{--bg:#121418;--ink:#e9ebee;--mute:#a3a9b2;--line:#2a2f37;--sky:#1c222b;--acc:#5f7cf8;--chip:#1d2128;--cta:#ff9a5c;--k1:#56d364;--k2:#ff8a80;--k3:#6fdd8b;--k4:#3a2a12;--k5:#fdba74;--k6:#6fdd8b}}
 *{box-sizing:border-box;min-width:0}
 html.v,html.v body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
@@ -11,7 +11,7 @@ html.v,html.v body{overscroll-behavior:none}
 button,a,summary,select,input{touch-action:manipulation}
 /* 길게 누를 때 iOS가 글자·전체 선택(파란 오버레이)과 복사하기 메뉴를 띄우지 않게 해요.
    가구 길게 누르기는 가구 잡기 동작이라 브라우저 선택과 겹치면 안 돼요. 입력칸만 예외로 둬요. */
-html.v body,.view,.view canvas,.bar,.ftool,.sheet button,.stabs,.grip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.v body,.view,.view canvas,.bar,.fbar,.sheet button,.stabs,.grip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .view canvas{-webkit-user-drag:none}
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .grip{display:none}
@@ -150,15 +150,6 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 .flist li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flist li .sz{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist li.bad .nm::before{content:"⚠ ";color:var(--k2)}
-.ftool{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1px;padding:2px 4px;width:max-content;max-width:min(94vw,560px);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0/.16);z-index:3;white-space:nowrap}
-.ftool .fic{display:inline-flex;font-size:15px;line-height:1}.ftool .fic svg{width:18px;height:18px}
-.ftool:has(.fnote:not([hidden])){flex-wrap:wrap;border-radius:14px}
-.ftool[hidden],.extbox[hidden]{display:none}
-.ftool button{font:inherit;font-size:12.5px;font-weight:600;border:0;background:transparent;color:var(--ink);padding:6px 7px;border-radius:7px;cursor:pointer;min-height:44px;touch-action:none}
-.ftool button:hover{background:var(--chip)}
-.ftool #fSpin{color:var(--acc);cursor:grab}
-.ftool #fAng{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
-.ftool #fTrash{color:var(--k2)}
 .furn .fone{margin-bottom:8px}
 .fcol,.fpic{display:flex;align-items:center;gap:6px;min-height:44px}
 .furn input[type=color]{width:46px;min-height:44px;padding:2px;flex:none}
@@ -170,8 +161,6 @@ html.v,html.v body{height:100%;overflow:hidden;position:fixed;inset:0;width:100%
 #rooms .goname{font:inherit;border:0;background:none;padding:2px 0;color:var(--acc);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .tog[hidden]{display:none}
 
-.ftool button[hidden]{display:none}
-.ftool #fPin.on{color:var(--acc)}
 .vhist[hidden]{display:none}
 .vhist{margin-left:auto}
 .vhist button:disabled{opacity:.35;cursor:default}
@@ -255,8 +244,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .vpanel{max-height:calc(100dvh - 70px)}
 }
 .home{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:700;color:var(--ink)}
-.home img,.lmark img{display:block}
-.lmark{display:grid;justify-items:center;gap:12px}
+.home img{display:block}
 .home:hover{background:var(--chip)}
 .stabs,.pkarea{display:none}
 @media(max-width:760px),(max-height:500px){.stabs{display:flex}}
@@ -266,35 +254,17 @@ details.fold[open]>summary{margin-bottom:4px}
 .vhist button{display:inline-flex;align-items:center;gap:4px}
 .fhist .go{display:inline-flex;align-items:center;gap:4px}
 #fForm input[aria-invalid=true]{border-color:#d92d20;outline:2px solid rgb(217 45 32/.25)}
-/* 고른 가구 이름·크기·걸림 여부: 버튼과 같은 한 줄 바에 넣어 집을 덜 가려요 */
-.finfo{flex:0 1 auto;min-width:0;max-width:190px;display:flex;align-items:center;gap:4px;font-size:12px;padding:0 7px 0 8px;border-right:1px solid var(--line);white-space:nowrap;overflow:hidden;line-height:1.25}
-.finfo b{overflow:hidden;text-overflow:ellipsis}
-.finfo .sz{flex:none}
-.finfo span{color:var(--mute)}
-/* 도구 상자 안 잠깐 안내(예: 복사할 빈 자리가 없을 때) */
-.fnote{flex-basis:100%;margin:2px 0 0;padding:5px 6px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.4;white-space:normal;background:var(--k4);color:var(--k5)}
-.fnote[hidden]{display:none}
-.finfo .st{margin-left:auto;padding-left:6px;font-weight:700;flex:none}
-@media(max-width:380px){.finfo .sz{display:none}.ftool button{padding:6px 5px}}
-.finfo.ok .st{color:var(--k6)}
-.finfo.bad .st{color:var(--k2)}
 /* 면적 표: 재지 못한 칸(이유는 아래 안내), 벽 없이 이어진 공간 표시 */
 #rooms td.why{color:var(--mute);font-size:12px}
 #rooms .gnote{display:block;font-size:11px;color:var(--mute);font-weight:400}
 /* 휴대폰: 손가락으로 누르기 충분하게 누르는 것은 모두 44px 이상(데스크톱은 그대로).
    시트 손잡이는 모양(가는 막대)은 그대로 두고, 누르고 끄는 자리만 위에서 44px로 넓혀요(제목 줄까지 잡혀요) */
 @media(max-width:760px),(max-height:500px){
-.seg button,.tog,.ftool button,.view .meas button,.vitem,.sbody button,.sbody select,.sbody summary,.sbody input:not([type=color]):not([type=checkbox]):not([type=radio]){min-height:44px}
+.seg button,.tog,.view .meas button,.vitem,.sbody button,.sbody select,.sbody summary,.sbody input:not([type=color]):not([type=checkbox]):not([type=radio]){min-height:44px}
 .sbody button,.sbody summary{box-sizing:border-box}
 .grip{position:relative}
 .grip::after{content:'';position:absolute;left:0;right:0;top:0;height:44px}
 }
-/* 가구 도구 상자가 가구를 가릴 수밖에 없을 때(휴대폰에서 시트를 연 채 크게 볼 때 등):
-   먼저 이름·크기 줄을 접은 얇은 상자로, 그래도 겹치면 반투명하게 해 가구가 비쳐 보이게 해요(누르면 또렷해져요) */
-.ftool.thin .finfo{display:none}
-.ftool.thin:has(.finfo.bad){border:2px solid #d92d20}
-.ftool.see{opacity:.55;transition:opacity .15s}
-.ftool.see:hover,.ftool.see:active,.ftool.see:focus-within{opacity:1}
 /* 치수 안내: 큰 화면은 긴 문장, 휴대폰은 짧은 한 줄 */
 .dimbar .ds{display:none}
 @media(max-width:760px){.dimbar .dl{display:none}.dimbar .ds{display:inline;font-size:13px;line-height:1.35}.dimbar{top:66px;padding:6px 6px 6px 12px}.dimbar button{padding:8px 12px}}
@@ -316,25 +286,6 @@ details.fold[open]>summary{margin-bottom:4px}
 .sharesub{margin-top:6px}
 .sharesub span{display:block}
 .sharesub span+span{margin-top:2px}
-/* 휴대폰 가구 바: 세로 카드가 아니라 낮고 짧은 가로 한 줄 (2026-12-18 실기기 QA 3차)
-   이름 말줄임 + '✓ 잘 들어가요' 전체 문구 + 아이콘 버튼 4개(40px, 높이 44px 유지) = 폭 최대 292px.
-   크기·걸림 상세는 아래 시트에서 봐요. */
-@media(max-width:760px),(max-height:500px){
-.ftool{flex-direction:row;flex-wrap:nowrap;gap:0;max-width:min(94vw,336px);padding:1px 2px}
-.ftool:has(.fnote:not([hidden])){flex-wrap:wrap}
-.ftool .finfo{max-width:132px;padding:0 4px 0 6px;gap:3px;font-size:11px}
-.ftool .finfo b{max-width:58px}
-.ftool .finfo .sz{display:none}
-.ftool .finfo .st{margin-left:0;padding-left:0;max-width:none;overflow:visible;font-size:11px;white-space:nowrap}
-.ftool button{flex:none;width:40px;min-height:44px;padding:0;font-size:11px;line-height:1.1}
-.ftool .flab{display:none}
-.ftool .fic svg{width:18px;height:18px}
-.ftool #fSpin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
-.ftool #fAng{font-size:8.5px;line-height:1}
-.ftool .fnote{flex-basis:100%}
-}
-/* 고정한 가구는 돌리기·지우기 버튼을 감춰요 (휴대폰에서 display 규칙에 밀려 보이던 것) */
-.ftool button[hidden]{display:none!important}
 /* 가구 전체 없애기 버튼과 잠깐 뜨는 한 줄 */
 .fhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .fhead h2{margin:0}
@@ -344,8 +295,8 @@ details.fold[open]>summary{margin-bottom:4px}
 .vtoast.act{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;text-align:left}
 .vtoast.act[hidden]{display:none}
 .vtoast button{flex-shrink:0;font:inherit;font-weight:700;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#fff;color:#1b1e24;cursor:pointer}
-/* 가구를 고르면 도구 상자와 겹치지 않게 치수 안내를 잠깐 숨겨요 */
-.view:has(.ftool:not([hidden])) .dimbar{display:none}
+/* 가구를 고르면 아래 막대와 겹치지 않게 치수 안내를 잠깐 숨겨요 */
+.selon .dimbar{display:none}
 .sheet .lay h3.keeph{display:block;margin-top:22px}
 @media(max-width:760px),(max-height:500px){.vtoast{bottom:20px}}
 /* '!' 확인할 곳 (js/check.js) */
@@ -435,7 +386,7 @@ details.fold[open]>summary{margin-bottom:4px}
 .furnbar{position:absolute;right:12px;bottom:14px;z-index:2;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border-radius:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 14px rgb(0 0 0/.18);font-size:14px;font-weight:600;white-space:nowrap}
 .furnbar button{font:inherit;font-weight:700;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer}
 .furnbar .no{background:var(--acc);border-color:var(--acc);color:#fff}
-.view:has(.vtoast:not([hidden])) .furnbar,.view:has(.chkcard:not([hidden])) .furnbar,.view:has(.ftool:not([hidden])) .furnbar{display:none}
+.view:has(.vtoast:not([hidden])) .furnbar,.view:has(.chkcard:not([hidden])) .furnbar,.selon .furnbar{display:none}
 @media(max-width:760px),(max-height:500px){
 .furnbar{right:auto;left:50%;transform:translateX(-50%);bottom:12px;max-width:calc(100% - 16px)}
 .sbody .decor{margin-top:0;border-top:0}.sbody .decor h2{display:none}
@@ -458,9 +409,21 @@ details.fold[open]>summary{margin-bottom:4px}
 .grips[hidden]{display:none}
 .grip3{position:absolute;left:-22px;top:-22px;width:44px;height:44px;min-height:0;padding:0;border:0;background:none;pointer-events:auto;touch-action:none;cursor:ew-resize;display:grid;place-items:center}
 .grip3[hidden]{display:none}
-.grip3 i{display:block;width:12px;height:28px;border-radius:7px;background:#fff;border:2.5px solid #2346c8;box-shadow:0 1px 5px rgb(0 0 0/.35)}
-.grip3.up{cursor:ns-resize}.grip3.up i{border-color:#e8590c}
-.grips.on .grip3 i{background:#2346c8}.grips.on .grip3.up i{background:#e8590c}
+.grip3 i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--gc);border:3px solid #fff;box-shadow:0 2px 9px rgb(0 0 0/.32);box-sizing:border-box}
+.grip3 svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.grip3.up{cursor:ns-resize}.grip3:active i,.grips.on .grip3 i{transform:scale(1.12)}
+/* 도면처럼 붙는 치수선과 숫자 */
+.grips{--gc:#2346c8}.grips.bad{--gc:#d92d20}
+.grips>svg{position:absolute;inset:0;width:100%;height:100%}
+.grips>svg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.grips>svg .gface{fill:var(--gc);fill-opacity:.1}.grips>svg .ghalo{stroke:#fff;stroke-width:4;stroke-opacity:.85}
+.grips>svg .gthin{stroke:var(--gc);stroke-width:1;stroke-opacity:.5}.grips>svg .gedge{stroke:var(--gc);stroke-width:1.6}
+.grips>svg .ghelp{stroke:#4a5058;stroke-width:1;stroke-dasharray:3 3}.grips>svg .grule{stroke:#4a5058;stroke-width:1.8}.grips>svg .grule.on{stroke:var(--gc);stroke-width:3.2}
+.gchip{position:absolute;left:0;top:0;height:32px;min-height:0;padding:0 11px;display:flex;align-items:center;gap:5px;border:0;border-radius:16px;background:#fff;color:#1b1d1f;box-shadow:0 2px 10px rgb(0 0 0/.24);font:700 14px/1 "Noto Sans KR",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.gchip::after{content:'';position:absolute;inset:-7px -2px}
+.gchip b{font-size:12px;font-weight:600;color:#5d636b}
+.gchip.on{height:38px;border-radius:19px;padding:0 14px;background:var(--gc);color:#fff;font-size:17px}.gchip.on b{color:rgb(255 255 255/.82);font-size:13px}
+.gchip[hidden]{display:none}.gchip:focus-visible{outline:3px solid #2346c8;outline-offset:2px}
 .grip3:focus-visible{outline:3px solid #2346c8;outline-offset:-4px;border-radius:12px}
 
 /* 허물기: 표시해 두었다가 한 번에 */
@@ -558,3 +521,145 @@ body .view:has(.joy:not([hidden])) .meas{bottom:12px;left:calc(124px + env(safe-
 .gatechip[hidden]{display:none}
 .gatechip button{min-height:44px;padding:0 2px 0 10px;border:0;background:none;color:var(--acc);font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 .gatechip .x{min-width:32px;padding:0 10px 0 6px;color:var(--mute);font-weight:500}
+
+/* 휴대폰 가구 놓기 (js/furn-tray.js): 그림 줄·전체 목록·고른 가구 막대 */
+.tray{display:none}
+/* 고른 가구 막대 */
+.fbar button{font:inherit;color:var(--ink);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.fbar{display:block;position:absolute;z-index:6;left:0;right:0;bottom:var(--kb,0px);padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border:1px solid var(--line);border-width:1px 0 0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgb(0 0 0/.14)}
+.fbar[hidden],.fbar [hidden]{display:none!important}
+.fbhead{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:8px}
+.fbname{flex:1;min-width:0}.fbname b,.fbname span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbname b{font-size:16px;line-height:1.35}.fbname span{font-size:13px;line-height:1.35;color:var(--mute)}.fbname .ok{color:var(--k6)}.fbname .bad{color:var(--k2);font-weight:700}
+.fbar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fbk,.fbpin{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);flex:none}
+.fbk{border:0;margin-left:-8px}
+.fbar .fbpin[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.fbar .fbdone{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--acc);color:var(--accink);font-size:15px;font-weight:700;flex:none}
+.fbmain{display:flex;gap:6px}
+.fbar .fbmain button{flex:1;min-width:0;height:58px;padding:0;border:0;border-radius:12px;background:var(--chip);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px;font-weight:600;line-height:1.3;white-space:nowrap;touch-action:none}
+.fbmain button:active{box-shadow:inset 0 0 0 2px var(--acc)}.fbmain button:disabled{opacity:.4}
+.fbar .fb-del{color:var(--k2)}
+.fbcol,.fbsize{display:none}
+.fbar[data-sub=color] .fbmain,.fbar[data-sub=size] .fbmain{display:none}
+.fbar[data-sub=color] .fbcol,.fbar[data-sub=size] .fbsize{display:block}
+.fbsw{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:5px 10px 8px;overscroll-behavior-x:contain}
+.fbar .fbsw button{flex:none;width:62px;padding:0;border:0;background:none;font-size:12px;line-height:1.3;white-space:nowrap}
+.fbsw i{display:block;width:44px;height:44px;margin:0 auto 5px;border-radius:50%;border:1px solid rgb(128 128 128/.4);box-sizing:border-box}
+.fbar .fbsw button[aria-pressed=true]{color:var(--acc);font-weight:700}.fbsw button[aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}
+.fbown{position:relative;display:flex;align-items:center;justify-content:center;height:46px;border:1px solid var(--line);border-radius:12px;background:var(--chip);font-size:14px;font-weight:600;overflow:hidden}
+.fbown input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.fbseg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--chip)}
+.fbar .fbseg button{flex:1;min-width:0;height:44px;padding:0 4px;border:0;border-radius:11px;background:none;color:var(--mute);font-size:13px;font-weight:600;line-height:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap}
+.fbseg b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.fbar .fbseg button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 5px rgb(0 0 0/.16);color:var(--acc)}.fbseg button[aria-pressed=true] b{color:var(--acc)}
+.fbrule{display:flex;align-items:center;gap:8px;margin-top:8px}
+.fbar .fbstep{flex:none;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:var(--chip);color:var(--ink);font-size:25px;font-weight:500;line-height:1;touch-action:none;cursor:pointer}.fbstep:active{box-shadow:inset 0 0 0 2px var(--acc)}
+.fbdial{flex:1;min-width:0}
+.fbunit{display:flex;justify-content:center;align-items:baseline;gap:2px;color:var(--cta);font-weight:800;font-size:13px;line-height:1}
+.fbar .fbval{width:3em;height:34px;min-height:0;margin:0;padding:0;border:0;border-bottom:1.5px dashed transparent;border-radius:0;background:none;color:var(--cta);font:inherit;font-size:25px;font-weight:800;line-height:1;text-align:right;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
+.fbval::-webkit-inner-spin-button,.fbval::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.fbval:focus{outline:0;border-bottom-color:var(--cta)}.fbval[aria-invalid]{color:var(--k2)}
+.fbtape{position:relative;height:46px;touch-action:none;cursor:ew-resize;overflow:hidden;border-radius:8px;outline-offset:-2px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}
+.fbar .fbtape svg{display:block;width:100%;height:46px;stroke:none}
+.fbtape .a{stroke:var(--mute);stroke-width:1.2;stroke-opacity:.6}.fbtape .b{stroke:var(--ink);stroke-width:1.8}
+.fbtape text{fill:var(--mute);font-size:12px;font-weight:600;text-anchor:middle}
+.fbtape i{position:absolute;left:50%;top:0;width:3px;height:27px;margin-left:-1.5px;border-radius:2px;background:var(--cta)}
+.fbfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:4px;font-size:12.5px;color:var(--mute)}
+.fbar .fbreset{flex:none;display:flex;align-items:center;gap:5px;min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:13px;font-weight:600;line-height:1;cursor:pointer}.fbreset svg{width:17px;height:17px}.fbreset:disabled{opacity:.45}
+.fbsize .fwarn{margin:6px 0 0}
+.fbpen{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--mute);flex:none;margin-right:auto}.fbar .fbpen svg{width:18px;height:18px}
+.fbar .fbedit{flex:1;min-width:0;height:44px;padding:0 10px;border:1px solid var(--acc);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+/* PC·태블릿: 집 화면 아래 가운데에 뜨는 카드. 가로·깊이·높이는 늘 보이고, 누르면 줄자가 펼쳐져요 */
+@media(min-width:761px) and (min-height:501px){
+.fbar:not([hidden]){left:calc((100% - 340px)/2);right:auto;transform:translateX(-50%);bottom:16px;width:min(540px,calc(100% - 364px));border-width:1px;border-radius:20px;padding:10px 12px;box-shadow:0 10px 34px rgb(0 0 0/.2);display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:8px 4px;align-items:center}
+.fbhead{display:contents}.fbar .fbk,.fbar .fbmain .fb-size{display:none}.fbar[data-sub=color] .fbk{display:grid}.fbar[data-sub=color]:not([hidden]){grid-template-columns:auto minmax(0,1fr) repeat(3,auto)}
+.fbname,.fbedit,.fbpen,.fbpin,.fbdone{grid-row:1}.fbname{grid-column:1}.fbedit{grid-column:1/3}.fbpen{grid-column:2;margin:0}.fbpin{grid-column:4;border:0}.fbdone{grid-column:5}.fbar[data-sub=color] .fbname{grid-column:2}
+.fbar:not([data-sub=color]) .fbmain{display:flex;gap:0;grid-row:1;grid-column:3}.fbar .fbmain button{flex:none;width:50px;height:46px;background:none;touch-action:manipulation}.fbar .fbmain .fb-spin{touch-action:none}
+.fbar .fbmain button:hover,.fbar .fbstep:hover{background:var(--chip)}
+.fbar .fbsize,.fbar .fbcol{grid-column:1/-1}.fbar:not([data-sub=color]) .fbsize{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.fbseg,.fbsize .fwarn{grid-column:1/-1}.fbsize .fwarn{margin:0}
+.fbrule,.fbfoot{margin:0}.fbfoot>span{display:none}.fbar[data-sub=''] .fbrule,.fbar[data-sub=''] .fbfoot{display:none}
+.selon .hint{display:none}
+.selon .vtoast{bottom:calc(var(--fbar,0px) + 28px)}.selon .joy{bottom:calc(var(--fbar,0px) + 28px)}
+}
+@media(max-width:760px),(max-height:500px){
+.tray button{font:inherit;color:var(--ink);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sheet.traying .tray{display:flex;flex-direction:column;min-height:0}
+.sheet.traying .shead,.sheet.traying .sbody{display:none}
+.sheet.listing .sbody{display:block}
+.sheet.listing .tcards,.sheet.traying .tfind,.sheet.finding:not(.full) .tchiprow{display:none}
+.sheet.finding .tfind,.sheet.full .tfind{display:flex}
+.furn>#fForm,.furn>#fSel{display:none}
+.sheet.listing .flist:empty::after{content:'아직 놓은 가구가 없어요';display:block;padding:10px 0;font-size:14px;color:var(--mute)}
+.fxbox .flist:empty::after{content:none!important}
+.tfind{align-items:center;gap:8px;height:48px;margin:0 0 8px;padding:0 4px 0 14px;border:2px solid var(--line);border-radius:24px;background:var(--bg);flex:none}
+.tfind:focus-within{border-color:var(--acc)}
+.tfind input{flex:1;min-width:0;height:44px;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;outline:none;-webkit-appearance:none;appearance:none}
+.tfind input::-webkit-search-cancel-button{display:none}
+.tray .tfx,.tray .tshut{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:17px}
+.sheet.full:not(.finding) .tfx{visibility:hidden}
+.tchiprow{display:flex;align-items:center;margin:0 -14px 6px 0;flex:none}
+.tchips{display:flex;gap:7px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;margin-left:-14px;padding-left:14px;position:relative;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+.tchips::after{content:'';flex:0 0 16px}
+.tchips::-webkit-scrollbar,.tcards::-webkit-scrollbar,.fbsw::-webkit-scrollbar{display:none}
+.tchips button{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--bg);font-size:14px;font-weight:600;white-space:nowrap}
+.tchips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.tcards{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px 10px;touch-action:pan-x;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.tcard{flex:none;width:112px;min-height:130px;padding:5px 5px 8px;border:1px solid var(--line);border-radius:14px;background:var(--chip);text-align:center;touch-action:inherit;overflow:hidden}
+.tcard:active,.tcard.up{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.tcard img,.tpic{display:block;width:100%;height:78px;object-fit:contain;border-radius:10px;background:#f1f2f5;pointer-events:none}
+.tpic{font-size:40px;line-height:78px}
+.tcard b{display:block;margin-top:5px;font-size:13.5px;line-height:1.3;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard i{display:block;font-style:normal;font-size:12px;line-height:1.35;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard u{text-decoration:none}.sheet.listing .fhist span{display:none}
+.tnone{display:flex;align-items:center;gap:12px;min-height:130px;font-size:14px;color:var(--mute)}
+.tray .tnone button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--acc);color:var(--accink);font-weight:700}
+.tghost{position:absolute;left:0;top:0;z-index:20;pointer-events:none}
+.tghost img{position:absolute;width:132px;height:99px;left:-66px;top:-70px;object-fit:contain;filter:drop-shadow(0 8px 8px rgb(0 0 0/.3))}
+.selon .vtoast{bottom:calc(var(--fbar,0px) - var(--peek) + 12px)}
+.selon .joy{bottom:calc(var(--fbar,0px) - var(--peek) + 14px)}
+}
+/* 휴대폰 세로 */
+@media(max-width:559px),(max-width:760px) and (min-height:501px){
+/* 열었을 때 탭은 늘 맨 아래에 있어요 */
+.sheet.open .stabs{order:9;padding-top:8px;border-top:1px solid var(--line)}
+.sheet.open.traying{height:auto;bottom:var(--kb,0px)}
+.sheet.traying.full{height:calc(100% - 70px - var(--kb,0px))}
+.sheet.traying.drag{transition:none}
+.sheet.traying .grip{padding-bottom:6px}.sheet.traying .grip::after{height:36px}
+.sheet.listing .sbody{flex:none;height:min(300px,42vh);border-top:0}
+.sheet.full .tray{flex:1}
+.sheet.full .tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));align-content:start;flex:1;min-height:0;overflow:hidden auto;touch-action:pan-y}
+.sheet.full .tcard{width:auto}
+.kbon .sheet.traying .stabs{display:none}
+}
+/* 휴대폰 가로: 오른쪽 서랍에 목록, 막대는 아래 한 줄 */
+@media(max-height:500px) and (min-width:560px){
+.sheet.traying .tray{grid-column:1;grid-row:1/3;padding:10px 0 0 14px}
+.sheet.listing .tray{grid-row:1}
+.sheet.traying .tchiprow{margin-right:0}
+.sheet.traying .tfind{margin-right:12px}
+.sheet.traying .tcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;flex:1;min-height:0;overflow:hidden auto;touch-action:pan-y;margin:0 0 0 -14px;padding-right:12px}
+.sheet.listing .tcards{display:none}
+.tcard{width:auto}.tcard u{display:none}
+.fbar{left:calc(var(--safel,env(safe-area-inset-left,0px)) + 8px);right:calc(var(--rail) + 8px);bottom:max(8px,var(--kb,0px));border-width:1px;border-radius:16px;padding:6px 8px;display:flex;align-items:center;gap:8px;max-width:620px;margin:0 auto}
+.fbhead{margin:0;flex:1 1 130px;min-width:0}
+.fbar[data-sub='']{flex-direction:row}.fbar[data-sub=''] .fbhead{display:contents}.fbar[data-sub=''] .fbname{order:0}.fbar[data-sub=''] .fbmain{order:1;flex:0 1 290px}.fbar[data-sub=''] .fbpin{order:2}.fbar[data-sub=''] .fbdone{order:3;padding:0 14px}
+.fbmain button{height:46px;gap:0;font-size:11.5px}.fbar svg{width:18px;height:18px}
+.fbar:not([data-sub='']){display:block}.fbar:not([data-sub='']) .fbhead{margin-bottom:4px}
+.fbsw{padding:4px 8px 4px;margin:0 -8px}.fbsw i{width:36px;height:36px;margin-bottom:3px}
+.fbcol .fbsw button{width:56px}.fbown{height:44px}
+.fbar[data-sub=size] .fbsize{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) auto;gap:0 8px;align-items:center}.fbsize .fwarn{grid-column:1/-1;order:-1;margin:0 0 4px}.fbrule{margin:0;gap:4px}.fbseg button{flex-direction:column;gap:3px;height:46px}.fbfoot{margin:0}.fbfoot>span,.fbreset span{display:none}.fbar .fbreset{width:44px;padding:0;justify-content:center}.fbar .fbval{height:28px;font-size:20px}.fbar .fbstep{width:44px;height:44px}
+.selon .vtoast{bottom:calc(var(--fbar,0px) + 16px)}
+.selon .joy{bottom:calc(var(--fbar,0px) + 16px)}
+}
+/* 좁은 통로 안내: 걸어서 지날 때 폭과 편한 정도를 위쪽에 잠깐 보여줘요 */
+.passtip{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:8px 16px 9px;border-radius:14px;background:rgb(20 24 32/.9);color:#fff;text-align:center;word-break:keep-all;line-height:1.4;pointer-events:none}
+.passtip[hidden]{display:none}
+.passtip b{display:block;font-size:16px}
+.passtip i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#51cf66}
+.passtip[data-lv=snug] i,.passtip[data-lv=side] i{background:#ffa94d}
+.passtip[data-lv=no] i{background:#ff6b6b}
+.passtip span{font-size:13px;color:#d5dae2}
+.view:has(.passtip:not([hidden])) .mhint{display:none}
+@media(max-width:760px),(max-height:500px){.passtip{top:calc(66px + env(safe-area-inset-top,0px))}}

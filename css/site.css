@@ -63,6 +63,23 @@ h3{font-size:19px;margin:0 0 6px;font-weight:700}
 .cxcard div,.tcard div{padding:14px 16px 16px}
 .cxcard p,.tcard p{margin:0;color:var(--mute);font-size:14px}
 .cxn{margin-top:6px!important}
+/* 입주 시기 단추와 카드의 입주 시기 */
+.cxwhen{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.cxwhen button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
+.cxwhen button:hover{border-color:var(--acc)}
+.cxwhen button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.cxwhen small{font-size:13px;font-weight:600;opacity:.75}
+.cxcard .cxin{color:var(--acc);font-weight:700}.cxcard .cxin.tbd{color:var(--mute)}
+.cxmore{display:block;width:min(100%,1100px);min-height:48px;margin-top:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--acc);font:inherit;font-weight:700;cursor:pointer}
+.cxmore:hover{border-color:var(--acc)}
+@media(max-width:640px){
+  .cxwhen{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.cxwhen button{flex:none}.cxwhen::-webkit-scrollbar{display:none}
+  .cxgrid{gap:10px}
+  .cxcard{flex-direction:row;align-items:center;background:linear-gradient(90deg,#fdf3e7 38%,var(--card) 38%)}
+  .cxcard img{width:38%;aspect-ratio:1.42;flex:none;background:none}
+  .cxcard div{flex:1;padding:12px 14px}.cxcard h3{font-size:16px}
+  .cxcard .cxn{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+}
 .tcard .more{margin-top:8px}
 .draft{font-size:12px;font-weight:600;color:#fff;background:#e8590c;border-radius:99px;padding:1px 8px;vertical-align:2px}
 .crumb{margin:0 0 6px}.crumb a,.cxnone a,.flinks a{color:var(--acc);font-weight:700;text-decoration:none}
@@ -309,8 +326,8 @@ h1{font-size:32px;word-break:keep-all}
 .hero-pic{overflow:visible}
 .hero-pic img{filter:drop-shadow(0 22px 22px rgb(120 72 20/.24))}
 .hero-pic .live{position:absolute;right:3%;top:-3%}
-.tag.t1{left:54.7%;top:auto;bottom:47%;transform:translateX(-50%);border:none;box-shadow:0 4px 16px rgb(80 48 16/.22)}
-.pin{position:absolute;left:54.7%;top:66%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--orange);border:3px solid #fff;box-shadow:0 2px 8px rgb(80 48 16/.4)}
+.tag.t1{left:64.6%;top:auto;bottom:54.5%;transform:translateX(-50%);border:none;box-shadow:0 4px 16px rgb(80 48 16/.22)}
+.pin{position:absolute;left:64.6%;top:56%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--orange);border:3px solid #fff;box-shadow:0 2px 8px rgb(80 48 16/.4)}
 .pin::before{content:"";position:absolute;left:50%;bottom:100%;width:2px;height:calc(var(--pin,60px));margin-left:-1px;background:#fff}
 .hero-cap{margin:28px 0 0;font-size:13px}
 .startsub{justify-content:center;gap:0 24px;margin:4px 0 0;font-size:15px}
@@ -341,7 +358,7 @@ h1{font-size:clamp(34px,10vw,42px);line-height:1.2;margin-bottom:12px}
 .hero-show{margin-inline:-14px}
 .hero-pic .live{right:6px;top:-12px;font-size:12px;padding:7px 10px}
 .pin{width:13px;height:13px;margin:-6px 0 0 -6px;border-width:2px}
-.tag.t1{left:54.7%;top:auto;bottom:46%;font-size:11.5px;padding:5px 9px}
+.tag.t1{left:64.6%;top:auto;bottom:56%;font-size:11.5px;padding:5px 9px}
 .hero-cap{margin-top:18px}
 h2{font-size:26px;margin-bottom:28px;text-wrap:balance}
 .steps li{column-gap:10px;grid-template-columns:46px 1fr}
@@ -383,3 +400,26 @@ h2{font-size:26px;margin-bottom:28px;text-wrap:balance}
 .final-cta .btn.big{width:auto;min-width:300px}
 }
 .faq-list summary,.cxn,.checklist li{word-break:keep-all}
+/* 메인 그림(84형)의 소파 자리와 맛보기 버튼 */
+.pin{left:65%;top:59.5%}
+.tag.t1{left:65%;bottom:59.5%}
+.taste{max-width:640px;margin:26px auto 0;text-align:center}
+.say{position:relative;display:inline-block;margin:0 0 14px;padding:9px 18px;border-radius:12px;background:#fff;color:#2b2118;font-size:16px;font-weight:700;box-shadow:0 3px 14px rgb(80 48 16/.1)}
+.say::after{content:"";position:absolute;left:50%;bottom:-6px;width:13px;height:13px;margin-left:-6px;background:#fff;transform:rotate(45deg)}
+.taste .go{display:flex;align-items:center;justify-content:center;gap:10px;min-height:62px;border-radius:16px;background:#2f6b4f;color:#fff;font-size:19px;font-weight:800;text-decoration:none;box-shadow:0 8px 20px rgb(47 107 79/.28)}
+.taste .go:hover{filter:brightness(1.08)}
+.taste .go svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.taste .more{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--mute);font-size:15px;font-weight:700;text-decoration:none}
+@media(max-width:820px){
+.tag.t1{left:65%;bottom:57.5%}
+.pin{--pin:36px}
+.taste{margin-top:8px;padding-inline:14px}
+}
+@media(max-height:500px) and (min-width:560px){
+.hero,body.season-on .hero{align-items:start}
+.say{display:none}
+.taste{margin-top:6px;padding:0}
+.taste .go{min-height:48px;font-size:16px}
+.taste .more{margin-top:0}
+}
+@media(min-width:600px) and (max-width:820px){.pin{--pin:76px}}
